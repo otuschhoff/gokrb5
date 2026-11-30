@@ -194,13 +194,13 @@ func parsePrincipal(b []byte, p *int, c *CCache, e *binary.ByteOrder) (Principal
 	if nc < 0 || nc > (len(b)-*p)/ccacheInt32Size {
 		return Principal{}, fmt.Errorf("invalid principal component count %d", nc)
 	}
-	realm, err := readData(b, p, *e)
+	realm, err := readDataView(b, p, *e)
 	if err != nil {
 		return Principal{}, err
 	}
 	princ.Realm = string(realm)
 	for i := 0; i < nc; i++ {
-		component, err := readData(b, p, *e)
+		component, err := readDataView(b, p, *e)
 		if err != nil {
 			return Principal{}, err
 		}
@@ -418,11 +418,17 @@ func (h *headerField) valid() bool {
 }
 
 func readData(b []byte, p *int, e binary.ByteOrder) ([]byte, error) {
+	data, err := readDataView(b, p, e)
+	return append([]byte(nil), data...), err
+}
+
+// readDataView borrows the payload until the caller copies it or converts it to a string.
+func readDataView(b []byte, p *int, e binary.ByteOrder) ([]byte, error) {
 	l, err := readInt32(b, p, e)
 	if err != nil || l < 0 {
 		return nil, errors.New("invalid data length")
 	}
-	return readBytes(b, p, int(l))
+	return readBytesView(b, p, int(l))
 }
 
 func readAddress(b []byte, p *int, e binary.ByteOrder) (types.HostAddress, error) {
@@ -484,10 +490,15 @@ func readInt32(b []byte, p *int, e binary.ByteOrder) (int32, error) {
 }
 
 func readBytes(b []byte, p *int, size int) ([]byte, error) {
+	data, err := readBytesView(b, p, size)
+	return append([]byte(nil), data...), err
+}
+
+func readBytesView(b []byte, p *int, size int) ([]byte, error) {
 	if size < 0 || *p < 0 || size > len(b)-*p {
 		return nil, io.ErrUnexpectedEOF
 	}
-	r := append([]byte(nil), b[*p:*p+size]...)
+	r := b[*p : *p+size : *p+size]
 	*p += size
 	return r, nil
 }

@@ -9,22 +9,25 @@ import (
 const ndrNameSpace = "ndr"
 
 type tags struct {
-	Values []string
-	Map    map[string]string
+	// Most fields have at most two flags. Overflow holds the full list if needed.
+	inline   [2]string
+	count    int
+	overflow []string
+	Map      map[string]string
 }
 
 // parse the struct field tags and extract the ndr related ones.
 // format of tag ndr:"value,key:value1,value2"
 func parseTags(st reflect.StructTag) tags {
 	s := st.Get(ndrNameSpace)
-	t := tags{Values: []string{}, Map: nil}
+	var t tags
 	if s != "" {
 		ndrTags := strings.Trim(s, `"`)
 		for tag := range strings.SplitSeq(ndrTags, ",") {
 			if key, value, ok := strings.Cut(tag, ":"); ok {
 				t.set(key, value)
 			} else {
-				t.Values = append(t.Values, tag)
+				t.addFlag(tag)
 			}
 		}
 	}
@@ -38,16 +41,42 @@ func appendTag(t reflect.StructTag, s string) reflect.StructTag {
 }
 
 func (t *tags) StructTag() reflect.StructTag {
-	mv := t.Values
-	for key, val := range t.Map {
-		mv = append(mv, key+":"+val)
+	mv := t.flags()
+	if len(t.Map) != 0 {
+		// Copy into separate storage before appending so inline tags can stay on the stack.
+		values := make([]string, len(mv), len(mv)+len(t.Map))
+		copy(values, mv)
+		for key, val := range t.Map {
+			values = append(values, key+":"+val)
+		}
+		mv = values
 	}
 	s := ndrNameSpace + ":" + `"` + strings.Join(mv, ",") + `"`
 	return reflect.StructTag(s)
 }
 
 func (t *tags) HasValue(s string) bool {
-	return slices.Contains(t.Values, s)
+	return slices.Contains(t.flags(), s)
+}
+
+func (t *tags) flags() []string {
+	if t.overflow != nil {
+		return t.overflow
+	}
+	return t.inline[:t.count]
+}
+
+func (t *tags) addFlag(flag string) {
+	if t.overflow == nil && t.count < len(t.inline) {
+		t.inline[t.count] = flag
+		t.count++
+		return
+	}
+	if t.overflow == nil {
+		t.overflow = make([]string, len(t.inline), len(t.inline)+1)
+		copy(t.overflow, t.inline[:])
+	}
+	t.overflow = append(t.overflow, flag)
 }
 
 func (t *tags) set(key, value string) {
@@ -58,10 +87,12 @@ func (t *tags) set(key, value string) {
 }
 
 func (t *tags) delete(s string) {
-	for i, x := range t.Values {
-		if x == s {
-			t.Values = append(t.Values[:i], t.Values[i+1:]...)
+	if t.overflow != nil {
+		if i := slices.Index(t.overflow, s); i >= 0 {
+			t.overflow = slices.Delete(t.overflow, i, i+1)
 		}
+	} else if i := slices.Index(t.inline[:t.count], s); i >= 0 {
+		t.count = len(slices.Delete(t.inline[:t.count], i, i+1))
 	}
 	delete(t.Map, s)
 }

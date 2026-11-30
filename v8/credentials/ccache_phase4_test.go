@@ -74,6 +74,34 @@ func TestCCacheReadInt32LittleEndian(t *testing.T) {
 	}
 }
 
+func TestCCacheReadDataCursor(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		data []byte
+		pos  int
+		err  string
+	}{
+		{name: "short length", data: []byte{0}, pos: 0, err: "invalid data length"},
+		{name: "negative length", data: []byte{0xff, 0xff, 0xff, 0xff}, pos: 4, err: "invalid data length"},
+		{name: "short payload", data: []byte{0, 0, 0, 2, 1}, pos: 4, err: io.ErrUnexpectedEOF.Error()},
+		{name: "empty payload", data: []byte{0, 0, 0, 0}, pos: 4, err: ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			pos := 0
+			got, err := readData(tt.data, &pos, binary.BigEndian)
+			assert.Nil(t, got)
+			assert.Equal(t, tt.pos, pos)
+			if tt.err == "" {
+				assert.NoError(t, err)
+			} else {
+				assert.EqualError(t, err, tt.err)
+			}
+		})
+	}
+}
+
 func checkCCacheInvalidReadBounds(t *testing.T, data []byte) {
 	t.Helper()
 	for _, invalid := range []int{-1, len(data)} {
@@ -144,11 +172,14 @@ func TestCCacheMarshalByteExactFixtures(t *testing.T) {
 			if ierr := cache.Unmarshal(data); ierr != nil {
 				t.Fatal(ierr)
 			}
+			// The cache owns both decoded principal strings and retained binary fields.
+			want := bytes.Clone(data)
+			clear(data)
 			marshaled, err := cache.Marshal()
 			if err != nil {
 				t.Fatal(err)
 			}
-			assert.Equal(t, data, marshaled)
+			assert.Equal(t, want, marshaled)
 		})
 	}
 }

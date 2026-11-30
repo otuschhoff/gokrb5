@@ -3,6 +3,7 @@ package ndr
 import (
 	"bytes"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -130,6 +131,32 @@ func TestTagHelpers(t *testing.T) {
 	roundTrip := parseTags(parsed.StructTag())
 	if !roundTrip.HasValue(TagConformant) || roundTrip.HasValue(TagPointer) || len(roundTrip.Map) != 0 {
 		t.Fatalf("round-tripped tags = %+v", roundTrip)
+	}
+}
+
+func TestTagFlagOrderAndDeletion(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		tag  reflect.StructTag
+		want reflect.StructTag
+	}{
+		{name: "inline", tag: `ndr:"pointer,unknown,size:4"`, want: `ndr:"unknown"`},
+		{name: "overflow", tag: `ndr:"pointer,unknown,,pointer,tail,size:4"`, want: `ndr:"unknown,,pointer,tail"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			parsed := parseTags(tt.tag)
+			roundTrip := parseTags(parsed.StructTag())
+			if !slices.Equal(roundTrip.flags(), parsed.flags()) || roundTrip.Map["size"] != "4" {
+				t.Fatalf("round-tripped tags = %+v, want %+v", roundTrip, parsed)
+			}
+			parsed.delete(TagPointer)
+			parsed.delete("size")
+			if got := parsed.StructTag(); got != tt.want {
+				t.Fatalf("tags after deletion = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 
