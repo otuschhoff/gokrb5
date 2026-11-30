@@ -156,21 +156,21 @@ func (dec *Decoder) readInteger(kind reflect.Kind) (any, error) {
 	return nil, errors.New("unsupported type")
 }
 
-func (dec *Decoder) fillString(v reflect.Value, tag reflect.StructTag, localDef *deferredQueue) error {
+func (dec *Decoder) fillString(v reflect.Value, tag reflect.StructTag) error {
 	// Strings are always varying, even without an explicit tag.
 	ndrTag := parseTags(tag)
-	var s string
-	var err error
-	if ndrTag.HasValue(TagConformant) {
-		s, err = dec.readConformantVaryingString(localDef)
-		if err != nil {
+	conformant := ndrTag.HasValue(TagConformant)
+	s, err := dec.readScalarString(conformant)
+	if err != nil {
+		if conformant {
 			return fmt.Errorf("could not fill with conformant varying string: %w", err)
 		}
-	} else {
-		s, err = dec.readVaryingString(localDef)
-		if err != nil {
-			return fmt.Errorf("could not fill with varying string: %w", err)
-		}
+		return fmt.Errorf("could not fill with varying string: %w", err)
+	}
+	// Avoid boxing without accepting defined string types that reflect.Set rejects.
+	if v.CanSet() && v.Type() == reflect.TypeFor[string]() {
+		v.SetString(s)
+		return nil
 	}
 	v.Set(reflect.ValueOf(s))
 	return nil

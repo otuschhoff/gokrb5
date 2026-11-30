@@ -252,7 +252,7 @@ func (dec *Decoder) fill(v reflect.Value, tag reflect.StructTag, localDef *defer
 		reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64, reflect.Float32, reflect.Float64:
 		return dec.fillScalar(v)
 	case reflect.String:
-		return dec.fillString(v, tag, localDef)
+		return dec.fillString(v, tag)
 	case reflect.Array:
 		return dec.fillFixedArray(v, tag, localDef)
 	case reflect.Slice:

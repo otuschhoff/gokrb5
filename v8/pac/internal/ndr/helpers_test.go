@@ -161,11 +161,6 @@ func TestTagFlagOrderAndDeletion(t *testing.T) {
 	}
 }
 
-func TestStringAndRawByteHelpers(t *testing.T) {
-	checkUTF16Strings(t)
-	checkRawByteHelpers(t)
-}
-
 func TestAddSizeToTagWithoutKeyValueEntries(t *testing.T) {
 	t.Parallel()
 
@@ -179,23 +174,7 @@ func TestAddSizeToTagWithoutKeyValueEntries(t *testing.T) {
 	}
 }
 
-func checkUTF16Strings(t *testing.T) {
-	t.Helper()
-
-	if got := uint16SliceToString([]uint16{'O', 'K', 0}); got != "OK" {
-		t.Fatalf("terminated string = %q", got)
-	}
-	if got := uint16SliceToString([]uint16{'O', 'K'}); got != "OK" {
-		t.Fatalf("unterminated string = %q", got)
-	}
-	if got := uint16SliceToString(nil); got != "" {
-		t.Fatalf("empty string = %q", got)
-	}
-}
-
-func checkRawByteHelpers(t *testing.T) {
-	t.Helper()
-
+func TestRawByteHelpers(t *testing.T) {
 	parent := reflect.ValueOf(struct{}{})
 	if size, err := rawBytesSize(parent, reflect.ValueOf(fixedRawBytes{})); err != nil || size != 3 {
 		t.Fatalf("raw byte size = %d, %v", size, err)

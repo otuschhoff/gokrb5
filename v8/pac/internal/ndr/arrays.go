@@ -312,34 +312,56 @@ func (dec *Decoder) fillVaryingArray(v reflect.Value, tag reflect.StructTag, def
 
 // fillUniDimensionalVaryingArray fills the uni-dimensional slice value.
 func (dec *Decoder) fillUniDimensionalVaryingArray(v reflect.Value, tag reflect.StructTag, def *deferredQueue) error {
+	offset, end, err := dec.readVaryingBounds(false)
+	if err != nil {
+		return err
+	}
+	return dec.fillVaryingElements(v, tag, def, offset, end, varyingArrayKind)
+}
+
+const (
+	varyingArrayKind           = "varying"
+	conformantVaryingArrayKind = "conformant varying"
+)
+
+func (dec *Decoder) readVaryingBounds(conformant bool) (int, int, error) {
+	kind := varyingArrayKind
+	var maximum uint32
+	if conformant {
+		kind = conformantVaryingArrayKind
+		maximum = dec.precedingMax()
+	}
 	o, err := dec.readUint32()
 	if err != nil {
-		return fmt.Errorf("could not read offset of uni-dimensional varying array: %w", err)
+		return 0, 0, fmt.Errorf("could not read offset of uni-dimensional %s array: %w", kind, err)
 	}
-	s, err := dec.readUint32()
+	count, err := dec.readUint32()
 	if err != nil {
-		return fmt.Errorf("could not establish actual count of uni-dimensional varying array: %w", err)
+		return 0, 0, fmt.Errorf("could not establish actual count of uni-dimensional %s array: %w", kind, err)
 	}
-	t := v.Type()
-	// Total size of the array is the offset in the index being passed plus the actual count of elements being passed.
-	n64 := uint64(s) + uint64(o)
-	if n64 > uint64(dec.size) { // #nosec G115 -- decoder size is validated as nonnegative when created.
-		return fmt.Errorf("varying array length %d exceeds NDR input size %d", n64, dec.size)
+	total := uint64(o) + uint64(count)
+	if conformant {
+		if total > uint64(maximum) {
+			return 0, 0, errors.New("max count is less than the offset plus actual count")
+		}
+	} else if total > uint64(dec.size) { // #nosec G115 -- decoder size comes from len.
+		return 0, 0, fmt.Errorf("varying array length %d exceeds NDR input size %d", total, dec.size)
 	}
-	n, err := ndrUint64ToInt(n64)
+	end, err := ndrUint64ToInt(total)
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
-	a := reflect.MakeSlice(t, n, n)
-	// Populate the array starting at the offset specified
 	offset, err := ndrUint32ToInt(o)
-	if err != nil {
-		return err
-	}
-	for i := offset; i < n; i++ {
-		err := dec.fill(a.Index(i), tag, def)
-		if err != nil {
-			return fmt.Errorf("could not fill index %d of uni-dimensional varying array: %w", i, err)
+	return offset, end, err
+}
+
+func (dec *Decoder) fillVaryingElements(
+	v reflect.Value, tag reflect.StructTag, def *deferredQueue, offset, end int, kind string,
+) error {
+	a := reflect.MakeSlice(v.Type(), end, end)
+	for i := offset; i < end; i++ {
+		if err := dec.fill(a.Index(i), tag, def); err != nil {
+			return fmt.Errorf("could not fill index %d of uni-dimensional %s array: %w", i, kind, err)
 		}
 	}
 	v.Set(a)
@@ -414,29 +436,11 @@ func (dec *Decoder) fillConformantVaryingArray(v reflect.Value, tag reflect.Stru
 func (dec *Decoder) fillUniDimensionalConformantVaryingArray(
 	v reflect.Value, tag reflect.StructTag, def *deferredQueue,
 ) error {
-	m := dec.precedingMax()
-	o, err := dec.readUint32()
+	offset, end, err := dec.readVaryingBounds(true)
 	if err != nil {
-		return fmt.Errorf("could not read offset of uni-dimensional conformant varying array: %w", err)
+		return err
 	}
-	s, err := dec.readUint32()
-	if err != nil {
-		return fmt.Errorf("could not establish actual count of uni-dimensional conformant varying array: %w", err)
-	}
-	if uint64(m) < uint64(o)+uint64(s) {
-		return errors.New("max count is less than the offset plus actual count")
-	}
-	t := v.Type()
-	n := int(o) + int(s)
-	a := reflect.MakeSlice(t, n, n)
-	for i := int(o); i < n; i++ {
-		err := dec.fill(a.Index(i), tag, def)
-		if err != nil {
-			return fmt.Errorf("could not fill index %d of uni-dimensional conformant varying array: %w", i, err)
-		}
-	}
-	v.Set(a)
-	return nil
+	return dec.fillVaryingElements(v, tag, def, offset, end, conformantVaryingArrayKind)
 }
 
 // fillMultiDimensionalConformantVaryingArray fills a slice from conformant varying array data.
