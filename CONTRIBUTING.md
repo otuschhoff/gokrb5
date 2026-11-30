@@ -149,3 +149,56 @@ The Linux CI jobs run the MIT tests and examples with
 test process tree its own fixture resolver without changing runner DNS.
 There are vagrant and docker resources available to spin up these network services. See the
 [readme](https://github.com/otuschhoff/gokrb5/blob/master/testenv/README.md) in the testenv directory for instructions.
+
+### Measuring v8 heap allocations
+
+From the repository root, run the offline benchmarks against the existing test
+fixtures. They require no KDC, network connection, or downstream application
+once the Go toolchain and module dependencies are cached. Hex decoding happens
+outside the measured loop; each iteration decodes the wire-format bytes into a
+fresh result. These benchmarks measure individual decode operations, not a
+full authentication exchange or memory retained after a request.
+
+```sh
+export GOWORK=off GOTOOLCHAIN=go1.26.11
+go -C v8 test -p=1 -cpu=1 -run='^$' -bench=. -benchmem -count=8 \
+  -benchtime=250ms ./credentials ./pac ./spnego
+```
+
+Initial baseline (Go 1.26.11, Linux/amd64, QEMU Virtual CPU version 2.5+,
+one logical CPU; both allocation metrics matched in all eight runs):
+
+| Benchmark | allocs/op | B/op |
+|---|---:|---:|
+| `BenchmarkCCacheUnmarshal/V4TGT` | 70 | 2,248 |
+| `BenchmarkCCacheUnmarshal/V4ServiceTicket` | 184 | 6,008 |
+| `BenchmarkKerbValidationInfoUnmarshal/MicrosoftExample` | 2,688 | 89,624 |
+| `BenchmarkKerbValidationInfoUnmarshal/TestRealm` | 1,324 | 45,240 |
+| `BenchmarkUnmarshalNegToken/Init` | 43 | 2,640 |
+| `BenchmarkUnmarshalNegToken/Resp` | 21 | 824 |
+
+These are reference measurements, not CI limits. Compare like-for-like: use
+the same fixture, toolchain, architecture, and build flags.
+
+To find where allocations occur, profile one fixture at a time in a separate
+run. For example:
+
+```sh
+profile_dir=$(mktemp -d)
+go -C v8 test -cpu=1 -run='^$' \
+  -bench='^BenchmarkKerbValidationInfoUnmarshal$/^MicrosoftExample$' \
+  -benchtime=10000x -memprofile="$profile_dir/pac.prof" \
+  -o "$profile_dir/pac.test" ./pac
+go tool pprof -alloc_objects -top "$profile_dir/pac.test" "$profile_dir/pac.prof"
+go tool pprof -alloc_space -top "$profile_dir/pac.test" "$profile_dir/pac.prof"
+```
+
+`alloc_objects` ranks sites by the sampled count of objects allocated;
+`alloc_space` ranks them by bytes. Profiles include test harness and fixture
+setup, so use `-benchmem` for per-operation totals. In the initial profiles:
+
+| Fixture | Main allocation sources |
+|---|---|
+| Credential cache with service ticket | `bytes.NewReader` was the largest single source by both count and bytes. |
+| PAC Microsoft validation info | NDR `parseTags`, including its inlined loop, accounted for about 62% of objects and 69% of bytes. |
+| SPNEGO Init | ASN.1 field parameter parsing (including string splitting) accounted for about 58% of objects; reflection-backed array allocation was the largest single source of bytes. |
