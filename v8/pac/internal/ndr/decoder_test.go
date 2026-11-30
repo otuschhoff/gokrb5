@@ -154,3 +154,41 @@ func TestDecodeDeferredReferentsAcrossQueueOverflow(t *testing.T) {
 		}
 	}
 }
+
+func TestDeferredReferentTagMatchesGenericSerialization(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		tag  reflect.StructTag
+	}{
+		{name: "pointer only", tag: `ndr:"` + TagPointer + `"`},
+		{name: "conformant", tag: `ndr:"` + TagPointer + `,` + TagConformant + `"`},
+		{name: "conformant varying", tag: `ndr:"pointer,conformant,varying"`},
+		{name: "other namespace", tag: `json:"value" ndr:"pointer,conformant"`},
+		{name: "reordered", tag: `ndr:"conformant,pointer,varying"`},
+		{name: "metadata", tag: `ndr:"pointer,conformant,varying,size:4"`},
+		{name: "duplicate pointer and empty flag", tag: `ndr:"pointer,,pointer,conformant,varying"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			parsed := parseTags(tt.tag)
+			parsed.delete(TagPointer)
+			want := parsed.StructTag()
+
+			var queue deferredQueue
+			target := reflect.ValueOf(new(uint32)).Elem()
+			dec := newFillDecoder(littleEndianWords(0, 1, 7))
+			for _, count := range []int{0, 1} {
+				if ptr, err := dec.isPointer(target, tt.tag, &queue); err != nil || !ptr || queue.used != count {
+					t.Fatalf("pointer: recognized=%t, err=%v, queued=%d, want %d", ptr, err, queue.used, count)
+				}
+			}
+			if got := queue.inline[0].tag; got != want {
+				t.Fatalf("queued tag = %q, want %q", got, want)
+			}
+			if next, err := dec.readUint32(); err != nil || next != 7 {
+				t.Fatalf("following value = %d, err=%v; want 7", next, err)
+			}
+		})
+	}
+}

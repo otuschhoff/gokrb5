@@ -213,10 +213,9 @@ func (dec *Decoder) isPointer(v reflect.Value, tag reflect.StructTag, def *defer
 		if err != nil {
 			return true, fmt.Errorf("could not read pointer: %w", err)
 		}
-		ndrTag.delete(TagPointer)
 		if p != 0 {
 			// if pointer is not zero add to the deferred items at end of stream
-			def.push(deferredPtr{v: v, tag: ndrTag.StructTag()})
+			def.push(deferredPtr{v: v, tag: deferredReferentTag(tag, &ndrTag)})
 		}
 		return true, nil
 	}

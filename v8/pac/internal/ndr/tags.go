@@ -40,6 +40,22 @@ func appendTag(t reflect.StructTag, s string) reflect.StructTag {
 	return reflect.StructTag(ts)
 }
 
+// deferredReferentTag avoids serializing the common PAC pointer tags. Match
+// the whole tag so all other flag combinations and metadata use the parser.
+func deferredReferentTag(original reflect.StructTag, parsed *tags) reflect.StructTag {
+	switch original {
+	case `ndr:"` + TagPointer + `"`:
+		return `ndr:""`
+	case `ndr:"` + TagPointer + `,` + TagConformant + `"`:
+		return `ndr:"` + TagConformant + `"`
+	case `ndr:"` + TagPointer + `,` + TagConformant + `,` + TagVarying + `"`:
+		return `ndr:"` + TagConformant + `,` + TagVarying + `"`
+	default:
+		parsed.delete(TagPointer)
+		return parsed.StructTag()
+	}
+}
+
 func (t *tags) StructTag() reflect.StructTag {
 	mv := t.flags()
 	if len(t.Map) != 0 {
