@@ -94,6 +94,16 @@ func (dec *Decoder) fillRawField(
 }
 
 func (dec *Decoder) fillScalar(v reflect.Value) error {
+	// Avoid boxing uint32 without changing reflect.Set's behavior for defined types.
+	if v.CanSet() && v.Type() == reflect.TypeFor[uint32]() {
+		n, err := dec.readUint32()
+		if err != nil {
+			return fmt.Errorf("could not fill uint32: %w", err)
+		}
+		v.SetUint(uint64(n))
+		return nil
+	}
+
 	i, err := dec.readScalar(v.Kind())
 	if err != nil {
 		return fmt.Errorf("could not fill %s: %w", v.Type().Name(), err)

@@ -142,7 +142,8 @@ func TestTagFlagOrderAndDeletion(t *testing.T) {
 		tag  reflect.StructTag
 		want reflect.StructTag
 	}{
-		{name: "inline", tag: `ndr:"pointer,unknown,size:4"`, want: `ndr:"unknown"`},
+		{name: "three flags", tag: `ndr:"pointer,conformant,varying,size:4"`, want: `ndr:"conformant,varying"`},
+		{name: "four flags", tag: `ndr:"pointer,unknown,,tail,size:4"`, want: `ndr:"unknown,,tail"`},
 		{name: "overflow", tag: `ndr:"pointer,unknown,,pointer,tail,size:4"`, want: `ndr:"unknown,,pointer,tail"`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

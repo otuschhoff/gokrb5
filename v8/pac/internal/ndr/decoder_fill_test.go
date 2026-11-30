@@ -78,11 +78,28 @@ func TestFillPreservesReflectionAliases(t *testing.T) {
 		_ = dec.fill(reflect.ValueOf(&value).Elem(), "", &deferred)
 	})
 	t.Run("settable reflect value updates original", func(t *testing.T) {
+		const want uint32 = 0xfedcba98
 		var value uint32
-		dec := newFillDecoder(littleEndianWords(7))
+		dec := newFillDecoder(littleEndianWords(want, 7))
 		var deferred []deferedPtr
-		if err := dec.fill(reflect.ValueOf(&value).Elem(), "", &deferred); err != nil || value != 7 {
-			t.Fatalf("fill = %v, value = %d", err, value)
+		if err := dec.fill(reflect.ValueOf(&value).Elem(), "", &deferred); err != nil {
+			t.Fatal(err)
+		}
+		if value != want || dec.r.Len() != SizeUint32 {
+			t.Fatalf("value = %#x, remaining = %d; want %#x and one uint32", value, dec.r.Len(), want)
+		}
+	})
+	t.Run("short uint32 leaves destination and cursor unchanged", func(t *testing.T) {
+		const want uint32 = 0xfedcba98
+		const shortReadSize = SizeUint32 - 1
+		value := want
+		dec := newFillDecoder(make([]byte, shortReadSize))
+		var deferred []deferedPtr
+		if err := dec.fill(reflect.ValueOf(&value).Elem(), "", &deferred); !errors.Is(err, io.ErrUnexpectedEOF) {
+			t.Fatalf("fill = %v, want unexpected EOF", err)
+		}
+		if value != want || dec.r.Len() != shortReadSize {
+			t.Fatalf("value = %#x, remaining = %d; want %#x and %d bytes", value, dec.r.Len(), want, shortReadSize)
 		}
 	})
 }

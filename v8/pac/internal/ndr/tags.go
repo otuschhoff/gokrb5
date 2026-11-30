@@ -9,8 +9,8 @@ import (
 const ndrNameSpace = "ndr"
 
 type tags struct {
-	// Most fields have at most two flags. Overflow holds the full list if needed.
-	inline   [2]string
+	// Keep common combinations such as pointer,conformant,varying inline.
+	inline   [3]string
 	count    int
 	overflow []string
 	Map      map[string]string
