@@ -1,7 +1,6 @@
 package pac
 
 import (
-	"bytes"
 	"fmt"
 
 	"github.com/jcmturner/rpc/v2/mstypes"
@@ -34,7 +33,7 @@ type DeviceInfo struct {
 // Unmarshal bytes into the DeviceInfo struct
 func (k *DeviceInfo) Unmarshal(b []byte) error {
 	var err error
-	dec := ndr.NewDecoder(bytes.NewReader(b))
+	dec := ndr.NewDecoderBytes(b)
 	err = dec.Decode(k)
 	if err != nil {
 		err = fmt.Errorf("error unmarshaling DeviceInfo: %w", err)

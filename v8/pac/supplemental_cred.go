@@ -83,7 +83,7 @@ type SECPKGSupplementalCred struct {
 // Unmarshal converts the bytes provided into a SECPKGSupplementalCred.
 func (c *SECPKGSupplementalCred) Unmarshal(b []byte) error {
 	var err error
-	dec := ndr.NewDecoder(bytes.NewReader(b))
+	dec := ndr.NewDecoderBytes(b)
 	err = dec.Decode(c)
 	if err != nil {
 		err = fmt.Errorf("error unmarshaling SECPKGSupplementalCred: %w", err)

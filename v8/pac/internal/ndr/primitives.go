@@ -188,9 +188,9 @@ func (dec *Decoder) ensureAlignment(n int) {
 	if dec.resourceErr != nil {
 		return
 	}
-	p := dec.size - dec.r.Buffered()
+	p := dec.size - dec.r.Len()
 	if s := p % n; s != 0 {
-		if _, err := dec.r.Discard(n - s); err != nil {
+		if err := dec.discard(n - s); err != nil {
 			dec.resourceErr = fmt.Errorf("read NDR alignment: %w", err)
 		}
 	}

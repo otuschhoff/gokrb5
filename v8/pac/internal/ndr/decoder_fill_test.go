@@ -71,7 +71,7 @@ func TestFillPreservesReflectionAliases(t *testing.T) {
 			if got := fmt.Sprint(recover()); got != want {
 				t.Fatalf("panic = %q, want %q", got, want)
 			}
-			if dec.r.Buffered() != 0 || value != 0 {
+			if dec.r.Len() != 0 || value != 0 {
 				t.Fatal("alias assignment changed read timing or destination")
 			}
 		}()
@@ -198,8 +198,8 @@ func TestFillUnionSelectionAndTracker(t *testing.T) {
 	if value.Skipped != 99 || value.Selected != 7 || value.Tail != 8 {
 		t.Fatalf("union = %+v", value)
 	}
-	if !reflect.DeepEqual(dec.current, []string{trackerRoot}) || dec.r.Buffered() != 0 {
-		t.Fatalf("tracker = %v, remaining = %d", dec.current, dec.r.Buffered())
+	if !reflect.DeepEqual(dec.current, []string{trackerRoot}) || dec.r.Len() != 0 {
+		t.Fatalf("tracker = %v, remaining = %d", dec.current, dec.r.Len())
 	}
 }
 
@@ -228,8 +228,8 @@ func TestFillUnionSelectionFailureContract(t *testing.T) {
 			if err == nil || err.Error() != want || errors.Unwrap(err) != nil {
 				t.Fatalf("fill = %v, want unwrapped %q", err, want)
 			}
-			if !reflect.DeepEqual(dec.current, []string{tt.typ, valueField}) || dec.r.Buffered() != 6 {
-				t.Fatalf("tracker = %v, remaining = %d", dec.current, dec.r.Buffered())
+			if !reflect.DeepEqual(dec.current, []string{tt.typ, valueField}) || dec.r.Len() != 6 {
+				t.Fatalf("tracker = %v, remaining = %d", dec.current, dec.r.Len())
 			}
 		})
 	}
@@ -276,8 +276,8 @@ func TestFillSliceDispatchPrecedence(t *testing.T) {
 			if got := reflect.ValueOf(tt.target).Elem().Interface(); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("value = %#v, want %#v", got, tt.want)
 			}
-			if dec.r.Buffered() != tt.left || len(deferred) != 0 {
-				t.Fatalf("remaining = %d, deferred = %v", dec.r.Buffered(), deferred)
+			if dec.r.Len() != tt.left || len(deferred) != 0 {
+				t.Fatalf("remaining = %d, deferred = %v", dec.r.Len(), deferred)
 			}
 		})
 	}
@@ -293,8 +293,8 @@ func TestFillDeferredRawPointerOrder(t *testing.T) {
 	if err := dec.process(&value, ""); err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(value.Raw, []byte{1, 2, 3}) || value.Tail != 7 || dec.r.Buffered() != 0 {
-		t.Fatalf("decoded = %+v, remaining = %d", value, dec.r.Buffered())
+	if !bytes.Equal(value.Raw, []byte{1, 2, 3}) || value.Tail != 7 || dec.r.Len() != 0 {
+		t.Fatalf("decoded = %+v, remaining = %d", value, dec.r.Len())
 	}
 	if !reflect.DeepEqual(dec.current, []string{trackerRoot}) {
 		t.Fatalf("tracker = %v", dec.current)

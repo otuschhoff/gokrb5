@@ -2,7 +2,6 @@
 package pac
 
 import (
-	"bytes"
 	"fmt"
 	"slices"
 
@@ -78,7 +77,7 @@ type KerbValidationInfo struct {
 // Unmarshal bytes into the DeviceInfo struct
 func (k *KerbValidationInfo) Unmarshal(b []byte) error {
 	var err error
-	dec := ndr.NewDecoder(bytes.NewReader(b))
+	dec := ndr.NewDecoderBytes(b)
 	err = dec.Decode(k)
 	if err != nil {
 		err = fmt.Errorf("error unmarshaling KerbValidationInfo: %w", err)

@@ -38,7 +38,7 @@ func decodeClaimsSet(m *mstypes.ClaimsSetMetadata) (mstypes.ClaimsSet, error) {
 		}
 		m.ClaimsSetBytes = buff.Bytes()
 	}
-	if err := ndr.NewDecoder(bytes.NewReader(m.ClaimsSetBytes)).Decode(&c); err != nil {
+	if err := ndr.NewDecoderBytes(m.ClaimsSetBytes).Decode(&c); err != nil {
 		return c, fmt.Errorf("error decoding ClaimsSet: %w", err)
 	}
 	return c, nil

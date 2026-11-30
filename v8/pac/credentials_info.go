@@ -68,7 +68,7 @@ type CredentialData struct {
 
 // Unmarshal converts the bytes provided into a CredentialData type.
 func (c *CredentialData) Unmarshal(b []byte) error {
-	dec := ndr.NewDecoder(bytes.NewReader(b))
+	dec := ndr.NewDecoderBytes(b)
 	if err := dec.Decode(c); err != nil {
 		return fmt.Errorf("error unmarshaling PAC credential data: %w", err)
 	}

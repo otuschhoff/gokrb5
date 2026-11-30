@@ -1,7 +1,6 @@
 package pac
 
 import (
-	"bytes"
 	"fmt"
 
 	"github.com/jcmturner/rpc/v2/mstypes"
@@ -20,7 +19,7 @@ type DeviceClaimsInfo struct {
 // Unmarshal bytes into the DeviceClaimsInfo struct
 func (k *DeviceClaimsInfo) Unmarshal(b []byte) error {
 	var err error
-	dec := ndr.NewDecoder(bytes.NewReader(b))
+	dec := ndr.NewDecoderBytes(b)
 	m := new(mstypes.ClaimsSetMetadata)
 	err = dec.Decode(m)
 	if err != nil {

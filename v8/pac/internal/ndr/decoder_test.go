@@ -1,7 +1,12 @@
 package ndr
 
 import (
+	"bufio"
 	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"reflect"
 	"testing"
 )
 
@@ -12,8 +17,8 @@ func TestDecoderTracksCompleteInput(t *testing.T) {
 	if dec.size != len(input) {
 		t.Fatalf("decoder input size = %d, want %d", dec.size, len(input))
 	}
-	if dec.r.Buffered() != len(input) {
-		t.Fatalf("buffered input = %d, want %d", dec.r.Buffered(), len(input))
+	if dec.r.Len() != len(input) {
+		t.Fatalf("remaining input = %d, want %d", dec.r.Len(), len(input))
 	}
 }
 
@@ -22,5 +27,65 @@ func TestReadBytesRejectsUnavailableLength(t *testing.T) {
 
 	if _, err := dec.readBytes(2); err == nil {
 		t.Fatal("readBytes accepted a length larger than the remaining input")
+	}
+}
+
+func TestDecoderBytesMatchesReader(t *testing.T) {
+	t.Parallel()
+
+	// Common and private headers, a referent, three raw bytes, one byte of
+	// alignment padding, and a uint32.
+	input := []byte{
+		1, 0x10, 8, 0, 0xcc, 0xcc, 0xcc, 0xcc,
+		16, 0, 0, 0, 0, 0, 0, 0,
+		1, 0, 0, 0, 2, 3, 4, 0, 5, 0, 0, 0,
+	}
+	type result struct {
+		Raw  fixedRawBytes
+		Tail uint32
+	}
+	for end := range len(input) {
+		var got, want result
+		reader := NewDecoder(bytes.NewReader(input[:end]))
+		direct := NewDecoderBytes(input[:end])
+		wantErr, gotErr := reader.Decode(&want), direct.Decode(&got)
+		if gotErr == nil || wantErr == nil || fmt.Sprint(gotErr) != fmt.Sprint(wantErr) ||
+			!reflect.DeepEqual(got, want) {
+			t.Fatalf("input length %d: slice decode = %+v, %v; reader decode = %+v, %v",
+				end, got, gotErr, want, wantErr)
+		}
+	}
+	var got result
+	if err := NewDecoderBytes(input).Decode(&got); err != nil {
+		t.Fatal(err)
+	}
+	clear(input)
+	if !bytes.Equal(got.Raw, []byte{2, 3, 4}) || got.Tail != 5 {
+		t.Fatalf("decoded value after clearing source = %+v", got)
+	}
+}
+
+func TestDecoderDiscard(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		n    int
+		left int
+		err  error
+	}{
+		{name: "negative", n: -1, left: 3, err: bufio.ErrNegativeCount},
+		{name: "zero", n: 0, left: 3, err: nil},
+		{name: "partial", n: 1, left: 2, err: nil},
+		{name: "exact", n: 3, left: 0, err: nil},
+		{name: "short", n: 4, left: 0, err: io.EOF},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dec := NewDecoderBytes([]byte{1, 2, 3})
+			if err := dec.discard(tt.n); !errors.Is(err, tt.err) || dec.r.Len() != tt.left {
+				t.Fatalf("discard(%d) = %v with %d left, want %v with %d left",
+					tt.n, err, dec.r.Len(), tt.err, tt.left)
+			}
+		})
 	}
 }

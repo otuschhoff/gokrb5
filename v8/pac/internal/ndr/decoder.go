@@ -21,8 +21,8 @@ const (
 
 // Decoder unmarshals NDR byte stream data into a Go struct representation
 type Decoder struct {
-	r             *bufio.Reader // source of the data
-	size          int           // initial size of bytes in buffer
+	r             bytes.Reader  // source of the data
+	size          int           // initial size of the input
 	ch            CommonHeader  // NDR common header
 	ph            PrivateHeader // NDR private header
 	conformantMax []uint32      // conformant max values that were moved to the beginning of the structure
@@ -39,17 +39,18 @@ type deferedPtr struct {
 
 // NewDecoder creates a new instance of a NDR Decoder.
 func NewDecoder(r io.Reader) *Decoder {
-	dec := new(Decoder)
 	b, err := io.ReadAll(r)
-	if err != nil {
-		dec.initErr = err
-	}
+	dec := NewDecoderBytes(b)
+	dec.initErr = err
+	return dec
+}
+
+// NewDecoderBytes borrows b without copying it. Keep b unchanged while the
+// decoder is in use. Decoded values do not alias b.
+func NewDecoderBytes(b []byte) *Decoder {
+	dec := new(Decoder)
 	dec.size = len(b)
-	bufferSize := max(dec.size, int(commonHeaderBytes))
-	dec.r = bufio.NewReaderSize(bytes.NewReader(b), bufferSize)
-	if dec.initErr == nil {
-		_, dec.initErr = dec.r.Peek(dec.size)
-	}
+	dec.r.Reset(b)
 	return dec
 }
 
@@ -71,7 +72,7 @@ func (dec *Decoder) Decode(s any) error {
 	if err != nil {
 		return err
 	}
-	_, err = dec.r.Discard(SizePtr) // Skip the RPC unique pointer referent.
+	err = dec.discard(SizePtr) // Skip the RPC unique pointer referent.
 	if err != nil {
 		return Errorf("unable to process byte stream: %w", err)
 	}
@@ -228,25 +229,36 @@ func (dec *Decoder) fill(s any, tag reflect.StructTag, localDef *[]deferedPtr) e
 	return errors.New("unsupported type")
 }
 
-// readBytes returns a number of bytes from the NDR byte stream.
+// discard matches bufio.Reader.Discard: a short skip consumes the remaining bytes.
+func (dec *Decoder) discard(n int) error {
+	if n < 0 {
+		return bufio.ErrNegativeCount
+	}
+	skip := min(n, dec.r.Len())
+	if _, err := dec.r.Seek(int64(skip), io.SeekCurrent); err != nil {
+		return fmt.Errorf("skip NDR input: %w", err)
+	}
+	if skip != n {
+		return io.EOF
+	}
+	return nil
+}
+
+// readBytes returns an owned copy of bytes from the NDR byte stream.
 func (dec *Decoder) readBytes(n int) ([]byte, error) {
 	// TODO make this take an int64 as input to allow for larger values on all systems?
 	if n < 0 {
 		return nil, fmt.Errorf("cannot read a negative NDR byte count: %d", n)
 	}
-	if n > dec.r.Buffered() {
+	if remaining := dec.r.Len(); n > remaining {
 		cause := io.ErrUnexpectedEOF
-		if dec.r.Buffered() == 0 {
+		if remaining == 0 {
 			cause = io.EOF
 		}
-		return nil, fmt.Errorf("cannot read %d bytes from %d remaining NDR bytes: %w", n, dec.r.Buffered(), cause)
+		return nil, fmt.Errorf("cannot read %d bytes from %d remaining NDR bytes: %w", n, remaining, cause)
 	}
 	b := make([]byte, n)
-	m, err := dec.r.Read(b)
-	if err != nil || m != n {
-		if err == nil {
-			err = io.ErrUnexpectedEOF
-		}
+	if _, err := io.ReadFull(&dec.r, b); err != nil {
 		return b, fmt.Errorf("error reading bytes from stream: %w", err)
 	}
 	return b, nil
