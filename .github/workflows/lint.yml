@@ -35,7 +35,7 @@ jobs:
 
       - name: Cache custom linter
         id: lint-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .bin/golangci-lint-report
           key: lint-${{ runner.os }}-${{ runner.arch }}-go1.26.11-${{ hashFiles('.custom-gcl.yml') }}

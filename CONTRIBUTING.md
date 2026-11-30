@@ -134,6 +134,8 @@ pushes, pull requests, weekly schedules, and manual dispatches. It uploads
 uncapped JSON and text reports. Canonical findings fail the job anywhere in
 v8, even on untouched lines. Supplemental findings are advisory; tooling or
 configuration failures fail the job for either profile.
+When changing workflow dependencies, use JavaScript actions that declare
+Node.js 24 or newer in their action metadata.
 Repository administrators should require the `golangci-lint` status check in
 branch protection; adding a workflow alone cannot enforce merge restrictions.
 
