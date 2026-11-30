@@ -165,15 +165,15 @@ go -C v8 test -p=1 -cpu=1 -run='^$' -bench=. -benchmem -count=8 \
   -benchtime=250ms ./credentials ./pac ./spnego
 ```
 
-Initial baseline (Go 1.26.11, Linux/amd64, QEMU Virtual CPU version 2.5+,
+Reference measurements (Go 1.26.11, Linux/amd64, QEMU Virtual CPU version 2.5+,
 one logical CPU; both allocation metrics matched in all eight runs):
 
 | Benchmark | allocs/op | B/op |
 |---|---:|---:|
-| `BenchmarkCCacheUnmarshal/V4TGT` | 70 | 2,248 |
-| `BenchmarkCCacheUnmarshal/V4ServiceTicket` | 184 | 6,008 |
-| `BenchmarkKerbValidationInfoUnmarshal/MicrosoftExample` | 2,688 | 89,624 |
-| `BenchmarkKerbValidationInfoUnmarshal/TestRealm` | 1,324 | 45,240 |
+| `BenchmarkCCacheUnmarshal/V4TGT` | 26 | 1,112 |
+| `BenchmarkCCacheUnmarshal/V4ServiceTicket` | 66 | 2,952 |
+| `BenchmarkKerbValidationInfoUnmarshal/MicrosoftExample` | 1,587 | 36,776 |
+| `BenchmarkKerbValidationInfoUnmarshal/TestRealm` | 796 | 19,896 |
 | `BenchmarkUnmarshalNegToken/Init` | 43 | 2,640 |
 | `BenchmarkUnmarshalNegToken/Resp` | 21 | 824 |
 
@@ -195,7 +195,8 @@ go tool pprof -alloc_space -top "$profile_dir/pac.test" "$profile_dir/pac.prof"
 
 `alloc_objects` ranks sites by the sampled count of objects allocated;
 `alloc_space` ranks them by bytes. Profiles include test harness and fixture
-setup, so use `-benchmem` for per-operation totals. In the initial profiles:
+setup, so use `-benchmem` for per-operation totals. The original profiles
+identified the following allocation sources before the cache and PAC changes:
 
 | Fixture | Main allocation sources |
 |---|---|

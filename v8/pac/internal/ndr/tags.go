@@ -17,15 +17,12 @@ type tags struct {
 // format of tag ndr:"value,key:value1,value2"
 func parseTags(st reflect.StructTag) tags {
 	s := st.Get(ndrNameSpace)
-	t := tags{
-		Values: []string{},
-		Map:    make(map[string]string),
-	}
+	t := tags{Values: []string{}, Map: nil}
 	if s != "" {
 		ndrTags := strings.Trim(s, `"`)
 		for tag := range strings.SplitSeq(ndrTags, ",") {
 			if key, value, ok := strings.Cut(tag, ":"); ok {
-				t.Map[key] = value
+				t.set(key, value)
 			} else {
 				t.Values = append(t.Values, tag)
 			}
@@ -51,6 +48,13 @@ func (t *tags) StructTag() reflect.StructTag {
 
 func (t *tags) HasValue(s string) bool {
 	return slices.Contains(t.Values, s)
+}
+
+func (t *tags) set(key, value string) {
+	if t.Map == nil {
+		t.Map = make(map[string]string)
+	}
+	t.Map[key] = value
 }
 
 func (t *tags) delete(s string) {

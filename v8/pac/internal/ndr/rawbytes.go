@@ -38,7 +38,7 @@ func addSizeToTag(parent reflect.Value, v reflect.Value, tag reflect.StructTag) 
 		return tag, err
 	}
 	ndrTag := parseTags(tag)
-	ndrTag.Map["size"] = strconv.Itoa(size)
+	ndrTag.set("size", strconv.Itoa(size))
 	return ndrTag.StructTag(), nil
 }
 

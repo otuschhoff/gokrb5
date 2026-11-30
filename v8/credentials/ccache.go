@@ -1,7 +1,6 @@
 package credentials
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -479,10 +478,7 @@ func readInt32(b []byte, p *int, e binary.ByteOrder) (int32, error) {
 	if *p < 0 || len(b)-*p < ccacheInt32Size {
 		return 0, io.ErrUnexpectedEOF
 	}
-	var value int32
-	if err := binary.Read(bytes.NewReader(b[*p:*p+ccacheInt32Size]), e, &value); err != nil {
-		return 0, fmt.Errorf("read credential cache int32: %w", err)
-	}
+	value := int32(e.Uint32(b[*p : *p+ccacheInt32Size])) // #nosec G115 -- interpret the same 32 wire bits as signed.
 	*p += ccacheInt32Size
 	return value, nil
 }

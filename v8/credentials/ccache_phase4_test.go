@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -45,11 +47,31 @@ func TestCCacheReadHelpersBoundsAndValues(t *testing.T) {
 	if value, err := readInt32(data, &position, binary.BigEndian); err != nil || value != -2 {
 		t.Fatalf("readInt32 = %d, %v", value, err)
 	}
+	if position != len(data) {
+		t.Fatalf("offset after readInt32 = %d, want %d", position, len(data))
+	}
 	if _, err := readUint8(data, &position); err == nil {
 		t.Fatal("readUint8 accepted EOF")
 	}
 	checkCCacheInvalidReadBounds(t, data)
 	checkCCacheTruncatedReadFields(t)
+}
+
+func TestCCacheReadInt32LittleEndian(t *testing.T) {
+	t.Parallel()
+
+	data := []byte{0x00, 0x00, 0x00, 0x80}
+	position := 0
+	value, err := readInt32(data, &position, binary.LittleEndian)
+	if err != nil || value != math.MinInt32 {
+		t.Fatalf("readInt32 = %d, %v; want MinInt32", value, err)
+	}
+
+	position = 1
+	_, err = readInt32(data, &position, binary.LittleEndian)
+	if !errors.Is(err, io.ErrUnexpectedEOF) || position != 1 {
+		t.Fatalf("short read: offset = %d, error = %v; want unchanged offset and unexpected EOF", position, err)
+	}
 }
 
 func checkCCacheInvalidReadBounds(t *testing.T, data []byte) {

@@ -138,6 +138,19 @@ func TestStringAndRawByteHelpers(t *testing.T) {
 	checkRawByteHelpers(t)
 }
 
+func TestAddSizeToTagWithoutKeyValueEntries(t *testing.T) {
+	t.Parallel()
+
+	tag, err := addSizeToTag(reflect.ValueOf(struct{}{}), reflect.ValueOf(fixedRawBytes{}), `ndr:"conformant"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed := parseTags(tag)
+	if !parsed.HasValue(TagConformant) || parsed.Map["size"] != "3" {
+		t.Fatalf("tag with computed size = %q", tag)
+	}
+}
+
 func checkUTF16Strings(t *testing.T) {
 	t.Helper()
 
