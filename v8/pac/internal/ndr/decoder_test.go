@@ -65,6 +65,33 @@ func TestDecoderBytesMatchesReader(t *testing.T) {
 	}
 }
 
+func TestDecodeSettableReflectValue(t *testing.T) {
+	t.Parallel()
+
+	const want = uint32(37)
+	var got uint32
+	dec := NewDecoderBytes(wrapNDRBody(littleEndianWords(want)))
+	if err := dec.Decode(reflect.ValueOf(&got).Elem()); err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("Decode settable value = %d, want %d", got, want)
+	}
+}
+
+func TestReadBytesShortReadDoesNotAdvance(t *testing.T) {
+	t.Parallel()
+
+	dec := NewDecoderBytes([]byte{1, 2})
+	if _, err := dec.readBytesView(SizeUint32); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("short read error = %v, want unexpected EOF", err)
+	}
+	got, err := dec.readBytes(SizeUint16)
+	if err != nil || !bytes.Equal(got, []byte{1, 2}) {
+		t.Fatalf("read after short read = %v, %v; want [1 2], nil", got, err)
+	}
+}
+
 func TestDecoderDiscard(t *testing.T) {
 	t.Parallel()
 

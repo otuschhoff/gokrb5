@@ -88,7 +88,7 @@ func (dec *Decoder) readUint8() (uint8, error) {
 // readUint16 reads bytes representing a 16bit unsigned integer.
 func (dec *Decoder) readUint16() (uint16, error) {
 	dec.ensureAlignment(SizeUint16)
-	b, err := dec.readBytes(SizeUint16)
+	b, err := dec.readBytesView(SizeUint16)
 	if err != nil {
 		return uint16(0), err
 	}
@@ -98,7 +98,7 @@ func (dec *Decoder) readUint16() (uint16, error) {
 // readUint32 reads bytes representing a 32bit unsigned integer.
 func (dec *Decoder) readUint32() (uint32, error) {
 	dec.ensureAlignment(SizeUint32)
-	b, err := dec.readBytes(SizeUint32)
+	b, err := dec.readBytesView(SizeUint32)
 	if err != nil {
 		return uint32(0), err
 	}
@@ -108,7 +108,7 @@ func (dec *Decoder) readUint32() (uint32, error) {
 // readUint32 reads bytes representing a 32bit unsigned integer.
 func (dec *Decoder) readUint64() (uint64, error) {
 	dec.ensureAlignment(SizeUint64)
-	b, err := dec.readBytes(SizeUint64)
+	b, err := dec.readBytesView(SizeUint64)
 	if err != nil {
 		return uint64(0), err
 	}
@@ -142,7 +142,7 @@ func (dec *Decoder) readInt64() (int64, error) {
 func readSignedPrimitive[T int8 | int16 | int32 | int64](dec *Decoder, value *T) error {
 	size := binary.Size(*value)
 	dec.ensureAlignment(size)
-	data, err := dec.readBytes(size)
+	data, err := dec.readBytesView(size)
 	if err != nil {
 		return err
 	}
@@ -157,7 +157,7 @@ func (dec *Decoder) readFloat32() (float32, error) {
 	var f float32
 	var err error
 	dec.ensureAlignment(SizeSingle)
-	b, err := dec.readBytes(SizeSingle)
+	b, err := dec.readBytesView(SizeSingle)
 	if err != nil {
 		return f, err
 	}
@@ -170,7 +170,7 @@ func (dec *Decoder) readFloat64() (float64, error) {
 	var f float64
 	var err error
 	dec.ensureAlignment(SizeDouble)
-	b, err := dec.readBytes(SizeDouble)
+	b, err := dec.readBytesView(SizeDouble)
 	if err != nil {
 		return f, err
 	}

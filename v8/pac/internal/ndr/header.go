@@ -70,7 +70,7 @@ func (dec *Decoder) readCommonHeader() error {
 	if encodingErr := dec.readCommonHeaderEncoding(); encodingErr != nil {
 		return encodingErr
 	}
-	lb, err := dec.readBytes(SizeUint16)
+	lb, err := dec.readBytesView(SizeUint16)
 	if err != nil {
 		return Errorf("could not read common header length: %w", err)
 	}

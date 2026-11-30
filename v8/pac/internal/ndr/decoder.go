@@ -3,7 +3,6 @@ package ndr
 
 import (
 	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -21,12 +20,11 @@ const (
 
 // Decoder unmarshals NDR byte stream data into a Go struct representation
 type Decoder struct {
-	r             bytes.Reader  // source of the data
+	r             byteCursor    // unread input
 	size          int           // initial size of the input
 	ch            CommonHeader  // NDR common header
 	ph            PrivateHeader // NDR private header
 	conformantMax []uint32      // conformant max values that were moved to the beginning of the structure
-	s             any           // pointer to the structure being populated
 	current       []string      // keeps track of the current field being populated
 	resourceErr   error
 	initErr       error
@@ -35,6 +33,28 @@ type Decoder struct {
 type deferedPtr struct {
 	v   reflect.Value
 	tag reflect.StructTag
+}
+
+type byteCursor []byte
+
+func (r *byteCursor) Len() int { return len(*r) }
+
+func (r *byteCursor) Read(b []byte) (int, error) {
+	if len(*r) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(b, *r)
+	*r = (*r)[n:]
+	return n, nil
+}
+
+func (r *byteCursor) ReadByte() (byte, error) {
+	if len(*r) == 0 {
+		return 0, io.EOF
+	}
+	b := (*r)[0]
+	*r = (*r)[1:]
+	return b, nil
 }
 
 // NewDecoder creates a new instance of a NDR Decoder.
@@ -50,7 +70,7 @@ func NewDecoder(r io.Reader) *Decoder {
 func NewDecoderBytes(b []byte) *Decoder {
 	dec := new(Decoder)
 	dec.size = len(b)
-	dec.r.Reset(b)
+	dec.r = b
 	return dec
 }
 
@@ -63,7 +83,6 @@ func (dec *Decoder) Decode(s any) error {
 	if dec.initErr != nil {
 		return fmt.Errorf("could not read NDR input: %w", dec.initErr)
 	}
-	dec.s = s
 	err := dec.readCommonHeader()
 	if err != nil {
 		return err
@@ -77,19 +96,19 @@ func (dec *Decoder) Decode(s any) error {
 		return Errorf("unable to process byte stream: %w", err)
 	}
 
-	return dec.process(s, reflect.StructTag(""))
+	return dec.process(target, reflect.StructTag(""))
 }
 
-func (dec *Decoder) process(s any, tag reflect.StructTag) error {
+func (dec *Decoder) process(v reflect.Value, tag reflect.StructTag) error {
 	// Scan for conformant fields as their max counts are moved to the beginning
 	// http://pubs.opengroup.org/onlinepubs/9629399/chap14.htm#tagfcjh_37
-	err := dec.scanConformantArrays(s, tag)
+	err := dec.scanConformantArrays(v, tag)
 	if err != nil {
 		return err
 	}
 	// Recursively fill the struct fields
 	var localDef []deferedPtr
-	err = dec.fill(s, tag, &localDef)
+	err = dec.fill(v, tag, &localDef)
 	if err != nil {
 		return Errorf("could not decode: %w", err)
 	}
@@ -108,8 +127,8 @@ func (dec *Decoder) process(s any, tag reflect.StructTag) error {
 
 // scanConformantArrays scans the structure for embedded conformant fields and captures the maximum element counts for
 // dimensions of the array that are moved to the beginning of the structure.
-func (dec *Decoder) scanConformantArrays(s any, tag reflect.StructTag) error {
-	err := dec.conformantScan(s, tag)
+func (dec *Decoder) scanConformantArrays(v reflect.Value, tag reflect.StructTag) error {
+	err := dec.conformantScan(v, tag)
 	if err != nil {
 		return fmt.Errorf("failed to scan for embedded conformant arrays: %w", err)
 	}
@@ -123,12 +142,11 @@ func (dec *Decoder) scanConformantArrays(s any, tag reflect.StructTag) error {
 }
 
 // conformantScan inspects the structure's fields for whether they are conformant.
-func (dec *Decoder) conformantScan(s any, tag reflect.StructTag) error {
+func (dec *Decoder) conformantScan(v reflect.Value, tag reflect.StructTag) error {
 	ndrTag := parseTags(tag)
 	if ndrTag.HasValue(TagPointer) {
 		return nil
 	}
-	v := getReflectValue(s)
 	if v.Kind() != reflect.Struct {
 		dec.noteConformantValue(v, ndrTag)
 		return nil
@@ -197,9 +215,7 @@ func getReflectValue(s any) reflect.Value {
 }
 
 // fill populates fields with values from the NDR byte stream.
-func (dec *Decoder) fill(s any, tag reflect.StructTag, localDef *[]deferedPtr) error {
-	v := getReflectValue(s)
-
+func (dec *Decoder) fill(v reflect.Value, tag reflect.StructTag, localDef *[]deferedPtr) error {
 	//// Pointer so defer filling the referent
 	ptr, err := dec.isPointer(v, tag, localDef)
 	if err != nil {
@@ -235,9 +251,7 @@ func (dec *Decoder) discard(n int) error {
 		return bufio.ErrNegativeCount
 	}
 	skip := min(n, dec.r.Len())
-	if _, err := dec.r.Seek(int64(skip), io.SeekCurrent); err != nil {
-		return fmt.Errorf("skip NDR input: %w", err)
-	}
+	dec.r = dec.r[skip:]
 	if skip != n {
 		return io.EOF
 	}
@@ -246,7 +260,17 @@ func (dec *Decoder) discard(n int) error {
 
 // readBytes returns an owned copy of bytes from the NDR byte stream.
 func (dec *Decoder) readBytes(n int) ([]byte, error) {
-	// TODO make this take an int64 as input to allow for larger values on all systems?
+	b, err := dec.readBytesView(n)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]byte, len(b))
+	copy(result, b)
+	return result, nil
+}
+
+// readBytesView borrows input for immediate consumption, not for decoded fields.
+func (dec *Decoder) readBytesView(n int) ([]byte, error) {
 	if n < 0 {
 		return nil, fmt.Errorf("cannot read a negative NDR byte count: %d", n)
 	}
@@ -257,9 +281,7 @@ func (dec *Decoder) readBytes(n int) ([]byte, error) {
 		}
 		return nil, fmt.Errorf("cannot read %d bytes from %d remaining NDR bytes: %w", n, remaining, cause)
 	}
-	b := make([]byte, n)
-	if _, err := io.ReadFull(&dec.r, b); err != nil {
-		return b, fmt.Errorf("error reading bytes from stream: %w", err)
-	}
+	b := dec.r[:n:n]
+	dec.r = dec.r[n:]
 	return b, nil
 }

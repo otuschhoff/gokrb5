@@ -48,7 +48,7 @@ func TestFillScalarFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dec := newFillDecoder(nil)
 			var deferred []deferedPtr
-			err := dec.fill(tt.target, "", &deferred)
+			err := dec.fill(getReflectValue(tt.target), "", &deferred)
 			want := "could not fill " + tt.name + ": EOF"
 			if tt.name != "bool" && tt.name != "uint8" {
 				want = fmt.Sprintf("could not fill %s: cannot read %d bytes from 0 remaining NDR bytes: EOF",
@@ -75,7 +75,7 @@ func TestFillPreservesReflectionAliases(t *testing.T) {
 				t.Fatal("alias assignment changed read timing or destination")
 			}
 		}()
-		_ = dec.fill(&value, "", &deferred)
+		_ = dec.fill(reflect.ValueOf(&value).Elem(), "", &deferred)
 	})
 	t.Run("settable reflect value updates original", func(t *testing.T) {
 		var value uint32
@@ -157,7 +157,7 @@ func TestFillErrorTracker(t *testing.T) {
 			dec := newFillDecoder(tt.data)
 			dec.current = []string{trackerRoot}
 			var deferred []deferedPtr
-			err := dec.fill(tt.target, tt.tag, &deferred)
+			err := dec.fill(getReflectValue(tt.target), tt.tag, &deferred)
 			if err == nil || err.Error() != tt.want || !reflect.DeepEqual(dec.current, tt.current) {
 				t.Fatalf("fill = %v, tracker = %v; want %q, %v", err, dec.current, tt.want, tt.current)
 			}
@@ -192,7 +192,7 @@ func TestFillUnionSelectionAndTracker(t *testing.T) {
 	dec := newFillDecoder(littleEndianWords(1, 7, 8))
 	dec.current = []string{trackerRoot}
 	var deferred []deferedPtr
-	if err := dec.fill(&value, "", &deferred); err != nil {
+	if err := dec.fill(reflect.ValueOf(&value).Elem(), "", &deferred); err != nil {
 		t.Fatal(err)
 	}
 	if value.Skipped != 99 || value.Selected != 7 || value.Tail != 8 {
@@ -222,7 +222,7 @@ func TestFillUnionSelectionFailureContract(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dec := newFillDecoder(littleEndianWords(1, 7))
 			var deferred []deferedPtr
-			err := dec.fill(tt.target, "", &deferred)
+			err := dec.fill(getReflectValue(tt.target), "", &deferred)
 			want := "could not determine selected union value field for " + tt.typ +
 				" with discriminat tag %!s(uint16=1): " + tt.reason
 			if err == nil || err.Error() != want || errors.Unwrap(err) != nil {
@@ -270,7 +270,7 @@ func TestFillSliceDispatchPrecedence(t *testing.T) {
 			dec := newFillDecoder(tt.data)
 			dec.conformantMax = []uint32{1, 2}
 			var deferred []deferedPtr
-			if err := dec.fill(tt.target, tt.tag, &deferred); err != nil {
+			if err := dec.fill(getReflectValue(tt.target), tt.tag, &deferred); err != nil {
 				t.Fatal(err)
 			}
 			if got := reflect.ValueOf(tt.target).Elem().Interface(); !reflect.DeepEqual(got, tt.want) {
@@ -290,7 +290,7 @@ func TestFillDeferredRawPointerOrder(t *testing.T) {
 	}
 	dec := newFillDecoder(append(littleEndianWords(1, 7), 1, 2, 3))
 	dec.current = []string{trackerRoot}
-	if err := dec.process(&value, ""); err != nil {
+	if err := dec.process(reflect.ValueOf(&value).Elem(), ""); err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(value.Raw, []byte{1, 2, 3}) || value.Tail != 7 || dec.r.Len() != 0 {
@@ -306,7 +306,7 @@ func TestFillConformantStringFailure(t *testing.T) {
 	dec := newFillDecoder(nil)
 	dec.conformantMax = []uint32{1}
 	var deferred []deferedPtr
-	err := dec.fill(&value, `ndr:"conformant"`, &deferred)
+	err := dec.fill(reflect.ValueOf(&value).Elem(), `ndr:"conformant"`, &deferred)
 	want := "could not fill with conformant varying string: " +
 		"could not read offset of uni-dimensional conformant varying array: " +
 		"cannot read 4 bytes from 0 remaining NDR bytes: EOF"
