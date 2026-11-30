@@ -21,12 +21,10 @@ func intFromTag(tag reflect.StructTag, key string) (int, error) {
 	return d, nil
 }
 
-// parseDimensions returns the a slice of the size of each dimension and type of the member at the deepest level.
-func parseDimensions(v reflect.Value) ([]int, reflect.Type) {
-	var l []int
-	var tb reflect.Type
+// parseDimensions appends each dimension's length to lengths and returns the innermost element type.
+func parseDimensions(v reflect.Value, lengths []int) ([]int, reflect.Type) {
 	if !v.IsValid() {
-		return l, tb
+		return lengths, nil
 	}
 	for v.Kind() == reflect.Pointer {
 		if v.IsNil() {
@@ -37,22 +35,22 @@ func parseDimensions(v reflect.Value) ([]int, reflect.Type) {
 	}
 	t := v.Type()
 	if t.Kind() != reflect.Array && t.Kind() != reflect.Slice {
-		return l, tb
+		return lengths, nil
 	}
-	l = append(l, v.Len())
-	if t.Elem().Kind() == reflect.Array || t.Elem().Kind() == reflect.Slice {
-		// contains array or slice
-		var m []int
-		element := reflect.Zero(t.Elem())
-		if v.Len() > 0 {
-			element = v.Index(0)
+	for {
+		length := v.Len()
+		lengths = append(lengths, length)
+		elem := t.Elem()
+		if elem.Kind() != reflect.Array && elem.Kind() != reflect.Slice {
+			return lengths, elem
 		}
-		m, tb = parseDimensions(element)
-		l = append(l, m...)
-	} else {
-		tb = t.Elem()
+		if length == 0 {
+			v = reflect.Zero(elem)
+		} else {
+			v = v.Index(0)
+		}
+		t = elem
 	}
-	return l, tb
 }
 
 // sliceDimensions returns the count of dimensions a slice has.
@@ -169,7 +167,9 @@ func (dec *Decoder) precedingMax() uint32 {
 
 // fillFixedArray establishes if the fixed array is uni or multi dimensional and then fills it.
 func (dec *Decoder) fillFixedArray(v reflect.Value, tag reflect.StructTag, def *deferredQueue) error {
-	l, t := parseDimensions(v)
+	// Most fixed arrays fit in this scratch; append handles deeper shapes.
+	var dimensions [4]int
+	l, t := parseDimensions(v, dimensions[:0])
 	if t == nil {
 		return errors.New("could not establish fixed array element type")
 	}

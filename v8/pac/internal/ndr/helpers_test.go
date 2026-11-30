@@ -41,14 +41,14 @@ func checkArrayDimensions(t *testing.T) {
 	t.Helper()
 
 	array := [2][3]uint16{}
-	lengths, elementType := parseDimensions(reflect.ValueOf(array))
+	lengths, elementType := parseDimensions(reflect.ValueOf(array), nil)
 	if elementType == nil {
 		t.Fatal("array element type is nil")
 	}
 	if !reflect.DeepEqual(lengths, []int{2, 3}) || elementType.Kind() != reflect.Uint16 {
 		t.Fatalf("array dimensions = %v, %v", lengths, elementType)
 	}
-	lengths, elementType = parseDimensions(reflect.ValueOf(&array))
+	lengths, elementType = parseDimensions(reflect.ValueOf(&array), nil)
 	if elementType == nil {
 		t.Fatal("pointer array element type is nil")
 	}
@@ -60,14 +60,14 @@ func checkArrayDimensions(t *testing.T) {
 func checkOtherDimensions(t *testing.T) {
 	t.Helper()
 
-	if lengths, elementType := parseDimensions(reflect.ValueOf(1)); lengths != nil || elementType != nil {
+	if lengths, elementType := parseDimensions(reflect.ValueOf(1), nil); lengths != nil || elementType != nil {
 		t.Fatalf("scalar dimensions = %v, %v", lengths, elementType)
 	}
-	if lengths, elementType := parseDimensions(reflect.Value{}); lengths != nil || elementType != nil {
+	if lengths, elementType := parseDimensions(reflect.Value{}, nil); lengths != nil || elementType != nil {
 		t.Fatalf("invalid dimensions = %v, %v", lengths, elementType)
 	}
 	var nilArray *[2][3]uint16
-	lengths, elementType := parseDimensions(reflect.ValueOf(nilArray))
+	lengths, elementType := parseDimensions(reflect.ValueOf(nilArray), nil)
 	if elementType == nil || !reflect.DeepEqual(lengths, []int{2, 3}) || elementType.Kind() != reflect.Uint16 {
 		t.Fatalf("nil pointer dimensions = %v, %v", lengths, elementType)
 	}

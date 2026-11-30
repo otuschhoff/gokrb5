@@ -172,8 +172,8 @@ one logical CPU; both allocation metrics matched in all eight runs):
 |---|---:|---:|
 | `BenchmarkCCacheUnmarshal/V4TGT` | 19 | 1,000 |
 | `BenchmarkCCacheUnmarshal/V4ServiceTicket` | 48 | 2,656 |
-| `BenchmarkKerbValidationInfoUnmarshal/MicrosoftExample` | 77 | 2,752 |
-| `BenchmarkKerbValidationInfoUnmarshal/TestRealm` | 37 | 1,416 |
+| `BenchmarkKerbValidationInfoUnmarshal/MicrosoftExample` | 59 | 2,608 |
+| `BenchmarkKerbValidationInfoUnmarshal/TestRealm` | 30 | 1,360 |
 | `BenchmarkUnmarshalNegToken/Init` | 43 | 2,640 |
 | `BenchmarkUnmarshalNegToken/Resp` | 21 | 824 |
 
