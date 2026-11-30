@@ -75,7 +75,7 @@ func TestMultidimensionalVaryingArrayCharacterization(t *testing.T) {
 	dec := NewDecoder(bytes.NewReader(body))
 	dec.ch.Endianness = binary.LittleEndian
 	var got [][]uint32
-	var deferred []deferedPtr
+	var deferred deferredQueue
 	if err := dec.fillMultiDimensionalVaryingArray(reflect.ValueOf(&got).Elem(), 2, "", &deferred); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestMultidimensionalVaryingArrayErrors(t *testing.T) {
 			dec := NewDecoder(bytes.NewReader(test.body))
 			dec.ch.Endianness = binary.LittleEndian
 			var got [][]uint32
-			var deferred []deferedPtr
+			var deferred deferredQueue
 			err := dec.fillMultiDimensionalVaryingArray(reflect.ValueOf(&got).Elem(), 2, "", &deferred)
 			if err == nil || !bytes.Contains([]byte(err.Error()), []byte(test.want)) {
 				t.Fatalf("error = %v, want %q", err, test.want)
@@ -114,7 +114,7 @@ func TestMultidimensionalConformantVaryingArrayCharacterization(t *testing.T) {
 	dec.ch.Endianness = binary.LittleEndian
 	dec.conformantMax = []uint32{2, 3}
 	var got [][]uint32
-	var deferred []deferedPtr
+	var deferred deferredQueue
 	if err := dec.fillMultiDimensionalConformantVaryingArray(reflect.ValueOf(&got).Elem(), 2, "", &deferred); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +140,7 @@ func TestMultidimensionalConformantVaryingArrayErrors(t *testing.T) {
 			dec.ch.Endianness = binary.LittleEndian
 			dec.conformantMax = test.max
 			var got [][]uint32
-			var deferred []deferedPtr
+			var deferred deferredQueue
 			err := dec.fillMultiDimensionalConformantVaryingArray(reflect.ValueOf(&got).Elem(), 2, "", &deferred)
 			if err == nil || !bytes.Contains([]byte(err.Error()), []byte(test.want)) {
 				t.Fatalf("error = %v, want %q", err, test.want)

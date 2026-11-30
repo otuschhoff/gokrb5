@@ -30,9 +30,26 @@ type Decoder struct {
 	initErr       error
 }
 
-type deferedPtr struct {
+type deferredPtr struct {
 	v   reflect.Value
 	tag reflect.StructTag
+}
+
+// deferredQueue keeps common PAC queues inline. Overflow stores only the tail
+// so growing it never copies the inline entries.
+type deferredQueue struct {
+	inline   [16]deferredPtr
+	used     int
+	overflow []deferredPtr
+}
+
+func (q *deferredQueue) push(p deferredPtr) {
+	if q.used < len(q.inline) {
+		q.inline[q.used] = p
+		q.used++
+		return
+	}
+	q.overflow = append(q.overflow, p)
 }
 
 type byteCursor []byte
@@ -96,7 +113,7 @@ func (dec *Decoder) Decode(s any) error {
 		return Errorf("unable to process byte stream: %w", err)
 	}
 
-	return dec.process(target, reflect.StructTag(""))
+	return dec.process(target, "")
 }
 
 func (dec *Decoder) process(v reflect.Value, tag reflect.StructTag) error {
@@ -107,7 +124,7 @@ func (dec *Decoder) process(v reflect.Value, tag reflect.StructTag) error {
 		return err
 	}
 	// Recursively fill the struct fields
-	var localDef []deferedPtr
+	var localDef deferredQueue
 	err = dec.fill(v, tag, &localDef)
 	if err != nil {
 		return Errorf("could not decode: %w", err)
@@ -116,10 +133,12 @@ func (dec *Decoder) process(v reflect.Value, tag reflect.StructTag) error {
 		return dec.resourceErr
 	}
 	// Read any deferred referents associated with pointers
-	for _, p := range localDef {
-		err = dec.process(p.v, p.tag)
-		if err != nil {
-			return fmt.Errorf("could not decode deferred referent: %w", err)
+	for _, pending := range [2][]deferredPtr{localDef.inline[:localDef.used], localDef.overflow} {
+		for _, p := range pending {
+			err = dec.process(p.v, p.tag)
+			if err != nil {
+				return fmt.Errorf("could not decode deferred referent: %w", err)
+			}
 		}
 	}
 	return nil
@@ -186,7 +205,7 @@ func (dec *Decoder) noteConformantValue(v reflect.Value, tag tags) {
 	}
 }
 
-func (dec *Decoder) isPointer(v reflect.Value, tag reflect.StructTag, def *[]deferedPtr) (bool, error) {
+func (dec *Decoder) isPointer(v reflect.Value, tag reflect.StructTag, def *deferredQueue) (bool, error) {
 	// Pointer so defer filling the referent
 	ndrTag := parseTags(tag)
 	if ndrTag.HasValue(TagPointer) {
@@ -197,7 +216,7 @@ func (dec *Decoder) isPointer(v reflect.Value, tag reflect.StructTag, def *[]def
 		ndrTag.delete(TagPointer)
 		if p != 0 {
 			// if pointer is not zero add to the deferred items at end of stream
-			*def = append(*def, deferedPtr{v, ndrTag.StructTag()})
+			def.push(deferredPtr{v: v, tag: ndrTag.StructTag()})
 		}
 		return true, nil
 	}
@@ -215,7 +234,7 @@ func getReflectValue(s any) reflect.Value {
 }
 
 // fill populates fields with values from the NDR byte stream.
-func (dec *Decoder) fill(v reflect.Value, tag reflect.StructTag, localDef *[]deferedPtr) error {
+func (dec *Decoder) fill(v reflect.Value, tag reflect.StructTag, localDef *deferredQueue) error {
 	//// Pointer so defer filling the referent
 	ptr, err := dec.isPointer(v, tag, localDef)
 	if err != nil {

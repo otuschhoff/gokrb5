@@ -25,7 +25,7 @@ func uint16SliceToString(a []uint16) string {
 	return string(s)
 }
 
-func (dec *Decoder) readVaryingString(def *[]deferedPtr) (string, error) {
+func (dec *Decoder) readVaryingString(def *deferredQueue) (string, error) {
 	a := new([]uint16)
 	v := reflect.ValueOf(a)
 	var t reflect.StructTag
@@ -37,7 +37,7 @@ func (dec *Decoder) readVaryingString(def *[]deferedPtr) (string, error) {
 	return s, nil
 }
 
-func (dec *Decoder) readConformantVaryingString(def *[]deferedPtr) (string, error) {
+func (dec *Decoder) readConformantVaryingString(def *deferredQueue) (string, error) {
 	a := new([]uint16)
 	v := reflect.ValueOf(a)
 	var t reflect.StructTag
@@ -49,7 +49,7 @@ func (dec *Decoder) readConformantVaryingString(def *[]deferedPtr) (string, erro
 	return s, nil
 }
 
-func (dec *Decoder) readStringsArray(v reflect.Value, tag reflect.StructTag, def *[]deferedPtr) error {
+func (dec *Decoder) readStringsArray(v reflect.Value, tag reflect.StructTag, def *deferredQueue) error {
 	d, _ := sliceDimensions(v.Type())
 	ndrTag := parseTags(tag)
 	if ndrTag.HasValue(TagConformant) {

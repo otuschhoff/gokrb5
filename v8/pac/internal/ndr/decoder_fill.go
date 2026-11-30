@@ -12,7 +12,7 @@ type unionSelection struct {
 	field string
 }
 
-func (dec *Decoder) fillStruct(v reflect.Value, localDef *[]deferedPtr) error {
+func (dec *Decoder) fillStruct(v reflect.Value, localDef *deferredQueue) error {
 	dec.current = append(dec.current, v.Type().Name())
 	var selection unionSelection
 	for i := 0; i < v.NumField(); i++ {
@@ -57,7 +57,7 @@ func (dec *Decoder) skipUnionField(v reflect.Value, i int, selection *unionSelec
 	return ndrTag.HasValue(TagUnionField) && v.Type().Field(i).Name != selection.field, nil
 }
 
-func (dec *Decoder) fillStructField(parent reflect.Value, i int, localDef *[]deferedPtr) error {
+func (dec *Decoder) fillStructField(parent reflect.Value, i int, localDef *deferredQueue) error {
 	v := parent.Field(i)
 	tag := parent.Type().Field(i).Tag
 	if v.Type().Implements(reflect.TypeFor[RawBytes]()) &&
@@ -74,7 +74,7 @@ func (dec *Decoder) fillRawField(
 	parent reflect.Value,
 	v reflect.Value,
 	tag reflect.StructTag,
-	localDef *[]deferedPtr,
+	localDef *deferredQueue,
 ) error {
 	tag, err := addSizeToTag(parent, v, tag)
 	if err != nil {
@@ -156,7 +156,7 @@ func (dec *Decoder) readInteger(kind reflect.Kind) (any, error) {
 	return nil, errors.New("unsupported type")
 }
 
-func (dec *Decoder) fillString(v reflect.Value, tag reflect.StructTag, localDef *[]deferedPtr) error {
+func (dec *Decoder) fillString(v reflect.Value, tag reflect.StructTag, localDef *deferredQueue) error {
 	// Strings are always varying, even without an explicit tag.
 	ndrTag := parseTags(tag)
 	var s string
@@ -176,7 +176,7 @@ func (dec *Decoder) fillString(v reflect.Value, tag reflect.StructTag, localDef 
 	return nil
 }
 
-func (dec *Decoder) fillSlice(v reflect.Value, tag reflect.StructTag, localDef *[]deferedPtr) error {
+func (dec *Decoder) fillSlice(v reflect.Value, tag reflect.StructTag, localDef *deferredQueue) error {
 	if v.Type().Implements(reflect.TypeFor[RawBytes]()) && v.Type().Elem().Kind() == reflect.Uint8 {
 		if err := dec.readRawBytes(v, tag); err != nil {
 			return fmt.Errorf("could not fill raw bytes struct field(%s): %w", strings.Join(dec.current, "/"), err)

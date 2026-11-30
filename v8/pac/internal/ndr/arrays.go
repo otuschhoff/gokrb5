@@ -168,7 +168,7 @@ func (dec *Decoder) precedingMax() uint32 {
 }
 
 // fillFixedArray establishes if the fixed array is uni or multi dimensional and then fills it.
-func (dec *Decoder) fillFixedArray(v reflect.Value, tag reflect.StructTag, def *[]deferedPtr) error {
+func (dec *Decoder) fillFixedArray(v reflect.Value, tag reflect.StructTag, def *deferredQueue) error {
 	l, t := parseDimensions(v)
 	if t == nil {
 		return errors.New("could not establish fixed array element type")
@@ -204,7 +204,7 @@ func (dec *Decoder) fillFixedArray(v reflect.Value, tag reflect.StructTag, def *
 }
 
 // readUniDimensionalFixedArray reads an array (not slice) from the byte stream.
-func (dec *Decoder) fillUniDimensionalFixedArray(v reflect.Value, tag reflect.StructTag, def *[]deferedPtr) error {
+func (dec *Decoder) fillUniDimensionalFixedArray(v reflect.Value, tag reflect.StructTag, def *deferredQueue) error {
 	for i := 0; i < v.Len(); i++ {
 		err := dec.fill(v.Index(i), tag, def)
 		if err != nil {
@@ -215,7 +215,7 @@ func (dec *Decoder) fillUniDimensionalFixedArray(v reflect.Value, tag reflect.St
 }
 
 // fillConformantArray establishes if the conformant array is uni or multi dimensional and then fills the slice.
-func (dec *Decoder) fillConformantArray(v reflect.Value, tag reflect.StructTag, def *[]deferedPtr) error {
+func (dec *Decoder) fillConformantArray(v reflect.Value, tag reflect.StructTag, def *deferredQueue) error {
 	d, _ := sliceDimensions(v.Type())
 	if d > 1 {
 		err := dec.fillMultiDimensionalConformantArray(v, d, tag, def)
@@ -232,7 +232,9 @@ func (dec *Decoder) fillConformantArray(v reflect.Value, tag reflect.StructTag, 
 }
 
 // fillUniDimensionalConformantArray fills the uni-dimensional slice value.
-func (dec *Decoder) fillUniDimensionalConformantArray(v reflect.Value, tag reflect.StructTag, def *[]deferedPtr) error {
+func (dec *Decoder) fillUniDimensionalConformantArray(
+	v reflect.Value, tag reflect.StructTag, def *deferredQueue,
+) error {
 	m := dec.precedingMax()
 	n, err := ndrUint32ToInt(m)
 	if err != nil {
@@ -253,7 +255,7 @@ func (dec *Decoder) fillUniDimensionalConformantArray(v reflect.Value, tag refle
 // The number of dimensions must be specified. This must be less than or equal to the dimensions in the slice for this
 // method not to panic.
 func (dec *Decoder) fillMultiDimensionalConformantArray(
-	v reflect.Value, d int, tag reflect.StructTag, def *[]deferedPtr,
+	v reflect.Value, d int, tag reflect.StructTag, def *deferredQueue,
 ) error {
 	// Read the max size of each dimensions from the ndr stream
 	l := make([]int, d)
@@ -292,7 +294,7 @@ func (dec *Decoder) fillMultiDimensionalConformantArray(
 }
 
 // fillVaryingArray establishes if the varying array is uni or multi dimensional and then fills the slice.
-func (dec *Decoder) fillVaryingArray(v reflect.Value, tag reflect.StructTag, def *[]deferedPtr) error {
+func (dec *Decoder) fillVaryingArray(v reflect.Value, tag reflect.StructTag, def *deferredQueue) error {
 	d, _ := sliceDimensions(v.Type())
 	if d > 1 {
 		err := dec.fillMultiDimensionalVaryingArray(v, d, tag, def)
@@ -309,7 +311,7 @@ func (dec *Decoder) fillVaryingArray(v reflect.Value, tag reflect.StructTag, def
 }
 
 // fillUniDimensionalVaryingArray fills the uni-dimensional slice value.
-func (dec *Decoder) fillUniDimensionalVaryingArray(v reflect.Value, tag reflect.StructTag, def *[]deferedPtr) error {
+func (dec *Decoder) fillUniDimensionalVaryingArray(v reflect.Value, tag reflect.StructTag, def *deferredQueue) error {
 	o, err := dec.readUint32()
 	if err != nil {
 		return fmt.Errorf("could not read offset of uni-dimensional varying array: %w", err)
@@ -348,7 +350,7 @@ func (dec *Decoder) fillUniDimensionalVaryingArray(v reflect.Value, tag reflect.
 // The number of dimensions must be specified. This must be less than or equal to the dimensions in the slice for this
 // method not to panic.
 func (dec *Decoder) fillMultiDimensionalVaryingArray(
-	v reflect.Value, d int, tag reflect.StructTag, def *[]deferedPtr,
+	v reflect.Value, d int, tag reflect.StructTag, def *deferredQueue,
 ) error {
 	offsets, lengths, err := dec.readVaryingDimensions(d)
 	if err != nil {
@@ -392,7 +394,7 @@ func (dec *Decoder) readVaryingDimensions(d int) ([]int, []int, error) {
 }
 
 // fillConformantVaryingArray establishes if the varying array is uni or multi dimensional and then fills the slice.
-func (dec *Decoder) fillConformantVaryingArray(v reflect.Value, tag reflect.StructTag, def *[]deferedPtr) error {
+func (dec *Decoder) fillConformantVaryingArray(v reflect.Value, tag reflect.StructTag, def *deferredQueue) error {
 	d, _ := sliceDimensions(v.Type())
 	if d > 1 {
 		err := dec.fillMultiDimensionalConformantVaryingArray(v, d, tag, def)
@@ -410,7 +412,7 @@ func (dec *Decoder) fillConformantVaryingArray(v reflect.Value, tag reflect.Stru
 
 // fillUniDimensionalConformantVaryingArray fills the uni-dimensional slice value.
 func (dec *Decoder) fillUniDimensionalConformantVaryingArray(
-	v reflect.Value, tag reflect.StructTag, def *[]deferedPtr,
+	v reflect.Value, tag reflect.StructTag, def *deferredQueue,
 ) error {
 	m := dec.precedingMax()
 	o, err := dec.readUint32()
@@ -441,7 +443,7 @@ func (dec *Decoder) fillUniDimensionalConformantVaryingArray(
 // The number of dimensions must be specified. This must be less than or equal to the dimensions in the slice for this
 // method not to panic.
 func (dec *Decoder) fillMultiDimensionalConformantVaryingArray(
-	v reflect.Value, d int, tag reflect.StructTag, def *[]deferedPtr,
+	v reflect.Value, d int, tag reflect.StructTag, def *deferredQueue,
 ) error {
 	maximums, offsets, lengths, err := dec.readConformantVaryingDimensions(d)
 	if err != nil {
@@ -509,7 +511,7 @@ func initializeMultiDimensionalSlice(v reflect.Value, dimensions []int) {
 // fillMultiDimensionalValues visits every in-range index and decodes values in
 // row-major order while retaining the original zero-filled offset regions.
 func (dec *Decoder) fillMultiDimensionalValues(
-	v reflect.Value, offsets, lengths, dimensions []int, tag reflect.StructTag, def *[]deferedPtr,
+	v reflect.Value, offsets, lengths, dimensions []int, tag reflect.StructTag, def *deferredQueue,
 ) error {
 	for _, index := range multiDimensionalIndexPermutations(dimensions) {
 		value, ok := multidimensionalValue(v, index, offsets, lengths)

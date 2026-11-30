@@ -47,7 +47,7 @@ func TestFillScalarFailures(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dec := newFillDecoder(nil)
-			var deferred []deferedPtr
+			var deferred deferredQueue
 			err := dec.fill(getReflectValue(tt.target), "", &deferred)
 			want := "could not fill " + tt.name + ": EOF"
 			if tt.name != "bool" && tt.name != "uint8" {
@@ -65,7 +65,7 @@ func TestFillPreservesReflectionAliases(t *testing.T) {
 	t.Run("defined scalar still panics on assignment", func(t *testing.T) {
 		var value fillAlias
 		dec := newFillDecoder(littleEndianWords(7))
-		var deferred []deferedPtr
+		var deferred deferredQueue
 		defer func() {
 			want := "reflect.Set: value of type uint32 is not assignable to type ndr.fillAlias"
 			if got := fmt.Sprint(recover()); got != want {
@@ -81,7 +81,7 @@ func TestFillPreservesReflectionAliases(t *testing.T) {
 		const want uint32 = 0xfedcba98
 		var value uint32
 		dec := newFillDecoder(littleEndianWords(want, 7))
-		var deferred []deferedPtr
+		var deferred deferredQueue
 		if err := dec.fill(reflect.ValueOf(&value).Elem(), "", &deferred); err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +94,7 @@ func TestFillPreservesReflectionAliases(t *testing.T) {
 		const shortReadSize = SizeUint32 - 1
 		value := want
 		dec := newFillDecoder(make([]byte, shortReadSize))
-		var deferred []deferedPtr
+		var deferred deferredQueue
 		if err := dec.fill(reflect.ValueOf(&value).Elem(), "", &deferred); !errors.Is(err, io.ErrUnexpectedEOF) {
 			t.Fatalf("fill = %v, want unexpected EOF", err)
 		}
@@ -173,7 +173,7 @@ func TestFillErrorTracker(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dec := newFillDecoder(tt.data)
 			dec.current = []string{trackerRoot}
-			var deferred []deferedPtr
+			var deferred deferredQueue
 			err := dec.fill(getReflectValue(tt.target), tt.tag, &deferred)
 			if err == nil || err.Error() != tt.want || !reflect.DeepEqual(dec.current, tt.current) {
 				t.Fatalf("fill = %v, tracker = %v; want %q, %v", err, dec.current, tt.want, tt.current)
@@ -208,7 +208,7 @@ func TestFillUnionSelectionAndTracker(t *testing.T) {
 	value := fillUnion{Tag: 0, Skipped: 99, Selected: 0, Tail: 0}
 	dec := newFillDecoder(littleEndianWords(1, 7, 8))
 	dec.current = []string{trackerRoot}
-	var deferred []deferedPtr
+	var deferred deferredQueue
 	if err := dec.fill(reflect.ValueOf(&value).Elem(), "", &deferred); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +238,7 @@ func TestFillUnionSelectionFailureContract(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			dec := newFillDecoder(littleEndianWords(1, 7))
-			var deferred []deferedPtr
+			var deferred deferredQueue
 			err := dec.fill(getReflectValue(tt.target), "", &deferred)
 			want := "could not determine selected union value field for " + tt.typ +
 				" with discriminat tag %!s(uint16=1): " + tt.reason
@@ -286,14 +286,14 @@ func TestFillSliceDispatchPrecedence(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dec := newFillDecoder(tt.data)
 			dec.conformantMax = []uint32{1, 2}
-			var deferred []deferedPtr
+			var deferred deferredQueue
 			if err := dec.fill(getReflectValue(tt.target), tt.tag, &deferred); err != nil {
 				t.Fatal(err)
 			}
 			if got := reflect.ValueOf(tt.target).Elem().Interface(); !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("value = %#v, want %#v", got, tt.want)
 			}
-			if dec.r.Len() != tt.left || len(deferred) != 0 {
+			if dec.r.Len() != tt.left || deferred.used != 0 || len(deferred.overflow) != 0 {
 				t.Fatalf("remaining = %d, deferred = %v", dec.r.Len(), deferred)
 			}
 		})
@@ -322,7 +322,7 @@ func TestFillConformantStringFailure(t *testing.T) {
 	var value string
 	dec := newFillDecoder(nil)
 	dec.conformantMax = []uint32{1}
-	var deferred []deferedPtr
+	var deferred deferredQueue
 	err := dec.fill(reflect.ValueOf(&value).Elem(), `ndr:"conformant"`, &deferred)
 	want := "could not fill with conformant varying string: " +
 		"could not read offset of uni-dimensional conformant varying array: " +

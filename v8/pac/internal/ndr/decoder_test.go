@@ -116,3 +116,41 @@ func TestDecoderDiscard(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeDeferredReferentsAcrossQueueOverflow(t *testing.T) {
+	t.Parallel()
+
+	const siblings = 20
+	const nestedValue uint32 = 99
+	var value struct {
+		Head struct {
+			Leaf uint32 `ndr:"pointer"`
+		} `ndr:"pointer"`
+		Siblings [siblings]struct {
+			Value uint32 `ndr:"pointer"`
+		}
+	}
+
+	// Queue the head and all siblings. The head's leaf must be decoded
+	// before the first sibling, even though its pointer is encountered later.
+	words := make([]uint32, 0, 2*siblings+3)
+	for range siblings + 2 {
+		words = append(words, 1)
+	}
+	words = append(words, nestedValue)
+	for i := range siblings {
+		words = append(words, uint32(i+1))
+	}
+	dec := NewDecoderBytes(wrapNDRBody(littleEndianWords(words...)))
+	if err := dec.Decode(&value); err != nil {
+		t.Fatal(err)
+	}
+	if value.Head.Leaf != nestedValue || dec.r.Len() != 0 {
+		t.Fatalf("nested leaf = %d, bytes remaining = %d", value.Head.Leaf, dec.r.Len())
+	}
+	for i, sibling := range value.Siblings {
+		if want := uint32(i + 1); sibling.Value != want {
+			t.Fatalf("sibling %d = %d, want %d", i, sibling.Value, want)
+		}
+	}
+}
