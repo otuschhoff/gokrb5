@@ -10,7 +10,7 @@ import (
 )
 
 func attachPACCredentials(c *credentials.Credentials, ticket *messages.Ticket, s *Settings) error {
-	found, decoded, err := ticket.GetPACType(s.Keytab, s.KeytabPrincipal(), s.Logger())
+	found, decoded, err := ticket.GetPACType(s.Keytab, s.KeytabPrincipal())
 	if err != nil {
 		return fmt.Errorf("process service ticket PAC: %w", err)
 	}

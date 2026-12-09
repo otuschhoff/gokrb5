@@ -45,7 +45,7 @@ type KRB5Token struct {
 	APRep                 messages.APRep
 	KRBError              messages.KRBError
 	settings              *service.Settings
-	context               context.Context
+	creds                 *credentials.Credentials
 	raw                   bool
 	checksum              gssapi.AuthenticatorChecksum
 	replyKey              types.EncryptionKey
@@ -323,8 +323,7 @@ func (m *KRB5Token) Verify() (bool, gssapi.Status) {
 		if len(m.APReq.Authenticator.SubKey.KeyValue) > 0 {
 			m.replyKey = m.APReq.Authenticator.SubKey
 		}
-		m.context = context.Background()
-		m.context = context.WithValue(m.context, ctxCredentials, result.Credentials)
+		m.creds = result.Credentials
 		return true, gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
 	case TOK_ID_KRB_AP_REP:
 		if len(m.replyKey.KeyValue) == 0 {
@@ -358,9 +357,29 @@ func (m *KRB5Token) IsKRBError() bool {
 	return hex.EncodeToString(m.tokID) == TOK_ID_KRB_ERROR
 }
 
-// Context returns the KRB5 token's context which will contain any verify user identity information.
+// Credentials returns the verified client credentials, if any.
+func (m *KRB5Token) Credentials() *credentials.Credentials {
+	return m.creds
+}
+
+// Context returns a context carrying any verified user identity information.
 func (m *KRB5Token) Context() context.Context {
-	return m.context
+	return credentialsContext(m.creds)
+}
+
+func credentialsContext(creds *credentials.Credentials) context.Context {
+	if creds == nil {
+		return nil
+	}
+	return context.WithValue(context.Background(), ctxCredentials, creds)
+}
+
+func credentialsFromContext(ctx context.Context) *credentials.Credentials {
+	if ctx == nil {
+		return nil
+	}
+	creds, _ := ctx.Value(ctxCredentials).(*credentials.Credentials)
+	return creds
 }
 
 func (m *KRB5Token) marshalRaw() ([]byte, error) {

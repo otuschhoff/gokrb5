@@ -3,6 +3,7 @@
 package credentials
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"os"
@@ -27,10 +28,11 @@ func kcmSocketPath() string {
 }
 
 func newDefaultKCMClient() *kcmClient {
+	dialer := &net.Dialer{Timeout: kcmIOTimeout}
 	return &kcmClient{
-		dial: func() (net.Conn, error) {
+		dialContext: func(ctx context.Context) (net.Conn, error) {
 			path := kcmSocketPath()
-			conn, err := net.DialTimeout("unix", path, kcmIOTimeout)
+			conn, err := dialer.DialContext(ctx, "unix", path)
 			if err != nil {
 				return nil, fmt.Errorf("connect to KCM socket %s: %w", path, err)
 			}
@@ -39,18 +41,18 @@ func newDefaultKCMClient() *kcmClient {
 	}
 }
 
-func loadKCMCCache(residual string) (*CCache, error) {
-	return newDefaultKCMClient().load(residual)
+func loadKCMCCacheContext(ctx context.Context, residual string) (*CCache, error) {
+	return newDefaultKCMClient().loadContext(ctx, residual)
 }
 
-func writeKCMCCache(residual string, c *CCache) error {
-	return newDefaultKCMClient().write(residual, c)
+func writeKCMCCacheContext(ctx context.Context, residual string, c *CCache) error {
+	return newDefaultKCMClient().writeContext(ctx, residual, c)
 }
 
-func destroyKCMCCache(residual string) error {
-	return newDefaultKCMClient().destroy(residual)
+func destroyKCMCCacheContext(ctx context.Context, residual string) error {
+	return newDefaultKCMClient().destroyContext(ctx, residual)
 }
 
-func listKCMCCaches() ([]string, error) {
-	return newDefaultKCMClient().list()
+func listKCMCCachesContext(ctx context.Context) ([]string, error) {
+	return newDefaultKCMClient().listContext(ctx)
 }

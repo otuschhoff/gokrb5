@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
+	"log/slog"
 	"strings"
 	"testing"
 	"time"
@@ -40,7 +40,8 @@ func shortDiagnosticWriter(prefix string) diagnosticFailureWriter {
 
 func TestPrintLogsOutputFailure(t *testing.T) {
 	var logged bytes.Buffer
-	kerberos := mustNewWithPassword(t, "user", clientTestComRealm, "password", config.New(), Logger(log.New(&logged, "", 0)))
+	kerberos := mustNewWithPassword(t, "user", clientTestComRealm, "password", config.New(),
+		Logger(slog.New(slog.NewTextHandler(&logged, nil))))
 	cause := errors.New("injected diagnostic failure")
 	kerberos.Print(failingDiagnosticWriter(diagnosticCredentials, cause))
 	if !strings.Contains(logged.String(), cause.Error()) {

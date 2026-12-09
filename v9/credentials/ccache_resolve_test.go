@@ -221,9 +221,11 @@ func TestResolveDefaultCCacheConfigErrorsFailClosed(t *testing.T) {
 	t.Run("parsed config with unresolved includedir fails closed", func(t *testing.T) {
 		t.Parallel()
 
-		cfg, parseErr := config.NewFromString("includedir /etc/krb5.conf.d/\n[libdefaults]\ndefault_realm = EXAMPLE.COM\n")
+		cfg, warnings, parseErr := config.Parse("includedir /etc/krb5.conf.d/\n[libdefaults]\ndefault_realm = EXAMPLE.COM\n")
+		require.NoError(t, parseErr)
 		require.NotNil(t, cfg)
-		require.ErrorIs(t, parseErr, config.ErrUnsupportedDirective)
+		require.Len(t, warnings, 1)
+		assert.Equal(t, "includedir", warnings[0].Directive)
 
 		_, err := ResolveDefaultCCache(
 			WithEnvLookup(mapEnvLookup(nil)),

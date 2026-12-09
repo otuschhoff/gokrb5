@@ -2,18 +2,20 @@
 
 package credentials
 
-func loadKCMCCache(string) (*CCache, error) {
+import "context"
+
+func loadKCMCCacheContext(context.Context, string) (*CCache, error) {
 	return new(CCache), &UnsupportedCCacheSchemeError{Scheme: CCacheSchemeKCM}
 }
 
-func writeKCMCCache(string, *CCache) error {
+func writeKCMCCacheContext(context.Context, string, *CCache) error {
 	return &UnsupportedCCacheSchemeError{Scheme: CCacheSchemeKCM}
 }
 
-func destroyKCMCCache(string) error {
+func destroyKCMCCacheContext(context.Context, string) error {
 	return &UnsupportedCCacheSchemeError{Scheme: CCacheSchemeKCM}
 }
 
-func listKCMCCaches() ([]string, error) {
+func listKCMCCachesContext(context.Context) ([]string, error) {
 	return nil, &UnsupportedCCacheSchemeError{Scheme: CCacheSchemeKCM}
 }

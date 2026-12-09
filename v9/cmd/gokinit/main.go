@@ -234,7 +234,7 @@ var errNilConfig = errors.New("Kerberos configuration is nil") //nolint:staticch
 
 func loadPKINITSettings(
 	opts initOptions, cfg *config.Config, stdin io.Reader, stderr io.Writer,
-) ([]func(*client.Settings), bool, error) {
+) ([]client.Option, bool, error) {
 	if cfg == nil {
 		return nil, false, errNilConfig
 	}
@@ -269,7 +269,7 @@ func loadPKINITSettings(
 	policy.Hostname = cfg.LibDefaults.PKINITKDCHostname
 	policy.EKUChecking = pkinit.KDCEKUChecking(cfg.LibDefaults.PKINITEKUChecking)
 	policy.RequireRevocation = cfg.LibDefaults.PKINITRequireCRLCheck
-	return []func(*client.Settings){
+	return []client.Option{
 		client.PKINITIdentity(identity),
 		client.PKINITKDCCertificatePolicy(policy),
 		client.PKINITMinimumDHBits(cfg.LibDefaults.PKINITDHMinBits),

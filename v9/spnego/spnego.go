@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/client"
+	"github.com/otuschhoff/gokrb5/v9/credentials"
 	krbcrypto "github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
@@ -22,6 +23,15 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/service"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
+
+// AcceptResult holds the typed outcome of accepting or continuing a GSS-API
+// security context without storing a context.Context in mechanism state.
+type AcceptResult struct {
+	Accepted      bool
+	Identity      *credentials.Credentials
+	ResponseToken gssapi.ContextToken
+	Status        gssapi.Status
+}
 
 // SPNEGO implements the GSS-API mechanism for RFC 4178
 type SPNEGO struct {
@@ -40,7 +50,7 @@ type SPNEGO struct {
 	preferredMechs   []asn1.ObjectIdentifier
 	pendingMechMIC   bool
 	dcePending       bool
-	context          context.Context
+	creds            *credentials.Credentials
 	securityContext  gssapi.Context
 	contextSend      int64
 	contextReceive   int64
@@ -63,7 +73,7 @@ func NewInitiatorWithOptions(cl *client.Client, spn string, options KRB5TokenAPR
 }
 
 // NewAcceptor configures the SPNEGO mechanism suitable for service side use.
-func NewAcceptor(kt *keytab.Keytab, options ...func(*service.Settings)) *SPNEGO {
+func NewAcceptor(kt *keytab.Keytab, options ...service.Option) *SPNEGO {
 	return NewAcceptorWithMechTypes(kt, nil, options...)
 }
 
@@ -72,7 +82,7 @@ func NewAcceptor(kt *keytab.Keytab, options ...func(*service.Settings)) *SPNEGO 
 func NewAcceptorWithMechTypes(
 	kt *keytab.Keytab,
 	mechTypes []asn1.ObjectIdentifier,
-	options ...func(*service.Settings),
+	options ...service.Option,
 ) *SPNEGO {
 	s := new(SPNEGO)
 	s.serviceSettings = service.NewSettings(kt, options...)
@@ -132,11 +142,34 @@ func (s *SPNEGO) InitSecContext() (gssapi.ContextToken, error) {
 		mechanismToken.raw = true
 		return mechanismToken, nil
 	}
-	token := new(SPNEGOToken)
-	token.Init = true
-	token.NegTokenInit = negTokenInit
-	token.settings = s.serviceSettings
-	return token, nil
+	return &SPNEGOToken{
+		Init:         true,
+		NegTokenInit: negTokenInit,
+	}, nil
+}
+
+// Accept verifies the context token provided by the client and returns a typed
+// [AcceptResult] containing the authenticated identity, output token, and status.
+func (s *SPNEGO) Accept(ct gssapi.ContextToken) AcceptResult {
+	ok, ctx, status := s.AcceptSecContext(ct)
+	return AcceptResult{
+		Accepted:      ok,
+		Identity:      credentialsFromContext(ctx),
+		ResponseToken: s.responseToken,
+		Status:        status,
+	}
+}
+
+// Continue processes a mutual-authentication response or DCE final leg and
+// returns a typed [AcceptResult].
+func (s *SPNEGO) Continue(ct gssapi.ContextToken) AcceptResult {
+	ok, ctx, status := s.ContinueSecContext(ct)
+	return AcceptResult{
+		Accepted:      ok,
+		Identity:      credentialsFromContext(ctx),
+		ResponseToken: s.responseToken,
+		Status:        status,
+	}
 }
 
 // AcceptSecContext is the GSS-API method for the service to verify the context token provided by the client and
@@ -162,7 +195,7 @@ func (s *SPNEGO) AcceptSecContext(ct gssapi.ContextToken) (bool, context.Context
 	if err != nil {
 		return false, ctx, gssapi.Status{Code: gssapi.StatusBadMIC, Message: err.Error()}
 	}
-	s.context = ctx
+	s.creds = credentialsFromContext(ctx)
 	s.contextReceive = mechanismToken.APReq.Authenticator.SeqNumber
 	mutual := mechanismToken.checksum.Flags&(gssapi.ContextFlagMutual|gssapi.ContextFlagDCEStyle) != 0 ||
 		types.IsFlagSet(&mechanismToken.APReq.APOptions, flags.APOptionMutualRequired)
@@ -204,7 +237,7 @@ func (s *SPNEGO) ContinueSecContext(ct gssapi.ContextToken) (bool, context.Conte
 	}
 	mechanismToken, err := s.continuationAPRep(ct)
 	if err != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
 	}
 	if s.client != nil {
 		return s.continueDCEInitiator(ct, &mechanismToken.APRep)
@@ -212,12 +245,9 @@ func (s *SPNEGO) ContinueSecContext(ct gssapi.ContextToken) (bool, context.Conte
 	return s.continueDCEAcceptor(&mechanismToken.APRep)
 }
 
-// Log will write to the service's logger if it is configured.
+// Log writes a formatted message to the service's structured logger.
 func (s *SPNEGO) Log(format string, v ...any) {
-	if s.serviceSettings.Logger() != nil {
-		const callerDepth = 2
-		_ = s.serviceSettings.Logger().Output(callerDepth, fmt.Sprintf(format, v...)) // Best effort behind this void API.
-	}
+	s.serviceSettings.Logger().Info(fmt.Sprintf(format, v...))
 }
 
 func (s *SPNEGO) verifyInitialToken(ct gssapi.ContextToken) (*KRB5Token, context.Context, bool, gssapi.Status) {
@@ -423,7 +453,7 @@ func (s *SPNEGO) selectMech(offered []asn1.ObjectIdentifier) asn1.ObjectIdentifi
 func (s *SPNEGO) acceptMechListMIC(ct gssapi.ContextToken) (bool, context.Context, gssapi.Status) {
 	token, ok := ct.(*SPNEGOToken)
 	if !ok || token == nil || !token.Resp || token.NegTokenResp.State() != NegStateAcceptCompleted {
-		return false, s.context, gssapi.Status{
+		return false, credentialsContext(s.creds), gssapi.Status{
 			Code:    gssapi.StatusDefectiveToken,
 			Message: "expected an accept-completed SPNEGO mechListMIC response",
 		}
@@ -436,14 +466,14 @@ func (s *SPNEGO) acceptMechListMIC(ct gssapi.ContextToken) (bool, context.Contex
 		keyusage.GSSAPI_INITIATOR_SIGN,
 	)
 	if err != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusBadMIC, Message: err.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusBadMIC, Message: err.Error()}
 	}
 	s.pendingMechMIC = false
 	s.responseToken = nil
 	if contextErr := s.completeSecurityContext(false); contextErr != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusFailure, Message: contextErr.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusFailure, Message: contextErr.Error()}
 	}
-	return true, s.context, gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
+	return true, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
 }
 
 func (s *SPNEGO) completeSecurityContext(initiator bool) error {
@@ -485,20 +515,20 @@ func (s *SPNEGO) continueDCEInitiator(
 	reply *messages.APRep,
 ) (bool, context.Context, gssapi.Status) {
 	if err := reply.VerifyDCE(s.replyKey, -1, false, s.serviceSettings.MaxClockSkew()); err != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
 	}
 	s.useAcceptorReply(&reply.DecryptedEncPart, s.replyKey)
 	if token, ok := ct.(*SPNEGOToken); ok {
 		if err := s.verifyResponseMIC(&token.NegTokenResp, s.requireMechMIC); err != nil {
-			return false, s.context, gssapi.Status{Code: gssapi.StatusBadMIC, Message: err.Error()}
+			return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusBadMIC, Message: err.Error()}
 		}
 	}
 	finalToken, err := s.dceFinalReply()
 	if err != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusFailure, Message: err.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusFailure, Message: err.Error()}
 	}
 	s.responseToken = &finalToken
-	return true, s.context, gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
+	return true, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
 }
 
 func (s *SPNEGO) dceFinalReply() (KRB5Token, error) {
@@ -521,53 +551,53 @@ func (s *SPNEGO) dceFinalReply() (KRB5Token, error) {
 
 func (s *SPNEGO) continueDCEAcceptor(reply *messages.APRep) (bool, context.Context, gssapi.Status) {
 	if !s.dcePending {
-		return false, s.context, gssapi.Status{
+		return false, credentialsContext(s.creds), gssapi.Status{
 			Code:    gssapi.StatusNoContext,
 			Message: "no DCE context continuation is pending",
 		}
 	}
 	if err := reply.VerifyDCE(s.contextKey, s.sequenceNumber, true, s.serviceSettings.MaxClockSkew()); err != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
 	}
 	s.dcePending = false
 	s.responseToken = nil
 	if err := s.completeSecurityContext(false); err != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusFailure, Message: err.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusFailure, Message: err.Error()}
 	}
-	return true, s.context, gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
+	return true, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
 }
 
 func (s *SPNEGO) continueInitiator(ct gssapi.ContextToken) (bool, context.Context, gssapi.Status) {
 	token, ok := ct.(*SPNEGOToken)
 	if !ok || !isResponseToken(token) {
-		return false, s.context, gssapi.Status{
+		return false, credentialsContext(s.creds), gssapi.Status{
 			Code:    gssapi.StatusDefectiveToken,
 			Message: "continuation token is not a NegTokenResp",
 		}
 	}
 	response := &token.NegTokenResp
 	if err := s.validateInitiatorResponse(response); err != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusBadMech, Message: err.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusBadMech, Message: err.Error()}
 	}
 	if err := s.applyInitiatorReply(token); err != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
 	}
 	state := response.State()
 	if err := s.verifyResponseMIC(response, state == NegStateRequestMIC || s.requireMechMIC); err != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusBadMIC, Message: err.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusBadMIC, Message: err.Error()}
 	}
 	if state == NegStateRequestMIC {
 		if err := s.sendInitiatorMIC(); err != nil {
-			return false, s.context, gssapi.Status{Code: gssapi.StatusFailure, Message: err.Error()}
+			return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusFailure, Message: err.Error()}
 		}
-		return false, s.context, gssapi.Status{Code: gssapi.StatusContinueNeeded, Message: ""}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusContinueNeeded, Message: ""}
 	}
 
 	if err := s.completeSecurityContext(true); err != nil {
-		return false, s.context, gssapi.Status{Code: gssapi.StatusFailure, Message: err.Error()}
+		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusFailure, Message: err.Error()}
 	}
 	s.responseToken = nil
-	return true, s.context, gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
+	return true, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
 }
 
 func isResponseToken(token *SPNEGOToken) bool {
@@ -760,7 +790,7 @@ type SPNEGOToken struct {
 	NegTokenInit NegTokenInit
 	NegTokenResp NegTokenResp
 	settings     *service.Settings
-	context      context.Context
+	creds        *credentials.Credentials
 }
 
 // Marshal SPNEGO context token
@@ -842,7 +872,7 @@ func (s *SPNEGOToken) Verify() (bool, gssapi.Status) {
 		s.NegTokenInit.settings = s.settings
 		ok, status := s.NegTokenInit.Verify()
 		if ok {
-			s.context = s.NegTokenInit.Context()
+			s.creds = credentialsFromContext(s.NegTokenInit.Context())
 		}
 		return ok, status
 	}
@@ -850,7 +880,7 @@ func (s *SPNEGOToken) Verify() (bool, gssapi.Status) {
 		s.NegTokenResp.settings = s.settings
 		ok, status := s.NegTokenResp.Verify()
 		if ok {
-			s.context = s.NegTokenResp.Context()
+			s.creds = credentialsFromContext(s.NegTokenResp.Context())
 		}
 		return ok, status
 	}
@@ -858,7 +888,12 @@ func (s *SPNEGOToken) Verify() (bool, gssapi.Status) {
 	return false, gssapi.Status{Code: gssapi.StatusFailure, Message: "unable to verify SPNEGO token"}
 }
 
-// Context returns the SPNEGO context which will contain any verify user identity information.
+// Credentials returns the verified client credentials carried by this token, if any.
+func (s *SPNEGOToken) Credentials() *credentials.Credentials {
+	return s.creds
+}
+
+// Context returns a context carrying any verified user identity information.
 func (s *SPNEGOToken) Context() context.Context {
-	return s.context
+	return credentialsContext(s.creds)
 }

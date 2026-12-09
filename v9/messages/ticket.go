@@ -3,7 +3,6 @@ package messages
 import (
 	"encoding/asn1"
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
@@ -235,9 +234,9 @@ func (t *Ticket) Decrypt(key types.EncryptionKey) error {
 }
 
 // GetPACType extracts and verifies the ticket's Microsoft PAC using the ticket context.
-func (t *Ticket) GetPACType(kt *keytab.Keytab, sname *types.PrincipalName, l *log.Logger) (bool, pac.PACType, error) {
+func (t *Ticket) GetPACType(kt *keytab.Keytab, sname *types.PrincipalName) (bool, pac.PACType, error) {
 	var options pac.VerifyOptions
-	return t.GetPACTypeWithOptions(kt, sname, l, options)
+	return t.GetPACTypeWithOptions(kt, sname, options)
 }
 
 // GetPACTypeWithOptions returns a processed PAC with additional verification context.
@@ -245,7 +244,6 @@ func (t *Ticket) GetPACType(kt *keytab.Keytab, sname *types.PrincipalName, l *lo
 func (t *Ticket) GetPACTypeWithOptions(
 	kt *keytab.Keytab,
 	sname *types.PrincipalName,
-	l *log.Logger,
 	options pac.VerifyOptions,
 ) (bool, pac.PACType, error) {
 	var p pac.PACType
@@ -263,7 +261,7 @@ func (t *Ticket) GetPACTypeWithOptions(
 	if err != nil {
 		return true, p, err
 	}
-	if err := p.ProcessPACInfoBuffers(key, l); err != nil {
+	if err := p.ProcessPACInfoBuffers(key); err != nil {
 		return true, p, fmt.Errorf("process ticket PAC buffers: %w", err)
 	}
 	if options.ExpectedClientName == "" {

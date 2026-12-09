@@ -5,7 +5,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"log"
 	"math"
 
 	"github.com/otuschhoff/gokrb5/v9/types"
@@ -156,16 +155,14 @@ func (pac *PACType) Unmarshal(b []byte) error {
 
 // ProcessPACInfoBuffers processes the PAC Info Buffers.
 // https://msdn.microsoft.com/en-us/library/cc237954.aspx
-func (pac *PACType) ProcessPACInfoBuffers(key types.EncryptionKey, l *log.Logger) error {
+func (pac *PACType) ProcessPACInfoBuffers(key types.EncryptionKey) error {
 	var credentialKey types.EncryptionKey
-	return pac.ProcessPACInfoBuffersWithCredentialKey(key, credentialKey, l)
+	return pac.ProcessPACInfoBuffersWithCredentialKey(key, credentialKey)
 }
 
 // ProcessPACInfoBuffersWithCredentialKey processes PAC buffers and decrypts
 // PAC_CREDENTIAL_INFO with the PKINIT AS reply key when one is provided.
-func (pac *PACType) ProcessPACInfoBuffersWithCredentialKey(
-	key, credentialKey types.EncryptionKey, _ *log.Logger,
-) error {
+func (pac *PACType) ProcessPACInfoBuffersWithCredentialKey(key, credentialKey types.EncryptionKey) error {
 	if err := pac.validateInfoBuffers(); err != nil {
 		return err
 	}

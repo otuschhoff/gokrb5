@@ -2,12 +2,15 @@ package client
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"io"
 	"net"
+	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
@@ -207,6 +210,40 @@ func TestSendUDPSuccess(t *testing.T) {
 	}
 	if err := <-serverErr; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSendToKDCContextCancellationAndOptions(t *testing.T) {
+	t.Parallel()
+	dialer := &net.Dialer{Timeout: 25 * time.Millisecond}
+	httpCl := &http.Client{Timeout: 50 * time.Millisecond}
+	cfg := config.New()
+	cfg.Realms = []config.Realm{kdcTestRealmConfig(clientTestOrgRealm, []string{"127.0.0.1:1"})}
+	cl := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", cfg,
+		WithDialer(dialer),
+		WithHTTPClient(httpCl),
+		WithAttemptTimeout(30*time.Millisecond),
+	)
+	if cl.settings.netDialer() != dialer || cl.settings.httpClient() != httpCl || cl.settings.attemptTimeoutDuration() != 30*time.Millisecond {
+		t.Fatal("network options were not applied")
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := cl.sendToKDCContext(ctx, []byte("req"), clientTestOrgRealm); !errors.Is(err, context.Canceled) {
+		t.Fatalf("sendToKDCContext(canceled) = %v, want context.Canceled", err)
+	}
+	if err := cl.LoginContext(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("LoginContext(canceled) = %v, want context.Canceled", err)
+	}
+	if err := cl.AffirmLoginContext(ctx); !errors.Is(err, context.Canceled) {
+		t.Fatalf("AffirmLoginContext(canceled) = %v, want context.Canceled", err)
+	}
+	if _, err := cl.ChangePasswdContext(ctx, "newpw"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ChangePasswdContext(canceled) = %v, want context.Canceled", err)
+	}
+	if _, _, err := cl.GetServiceTicketContext(ctx, "HTTP/host.example.org"); err == nil {
+		t.Fatal("GetServiceTicketContext without session unexpectedly succeeded")
 	}
 }
 

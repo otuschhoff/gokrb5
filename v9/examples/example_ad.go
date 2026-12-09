@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -34,7 +35,7 @@ func main() {
 	kt := keytab.New()
 	kt.Unmarshal(b)
 	c, _ := config.NewFromString(testdata.KRB5_CONF)
-	cl, err := client.NewWithKeytab("testuser1", "USER.GOKRB5", kt, c, client.DisablePAReqEncPARep(true), client.Logger(l))
+	cl, err := client.NewWithKeytab("testuser1", "USER.GOKRB5", kt, c, client.DisablePAReqEncPARep(true), client.Logger(slog.Default()))
 	if err != nil {
 		l.Fatalf("could not create client: %v", err)
 	}
@@ -44,7 +45,7 @@ func main() {
 	kt = keytab.New()
 	kt.Unmarshal(b)
 	c, _ = config.NewFromString(testdata.KRB5_CONF)
-	cl, err = client.NewWithKeytab("testuser2", "USER.GOKRB5", kt, c, client.DisablePAReqEncPARep(true), client.Logger(l))
+	cl, err = client.NewWithKeytab("testuser2", "USER.GOKRB5", kt, c, client.DisablePAReqEncPARep(true), client.Logger(slog.Default()))
 	if err != nil {
 		l.Fatalf("could not create client: %v", err)
 	}
@@ -82,12 +83,11 @@ func httpRequest(url string, cl *client.Client) {
 }
 
 func httpServer() *httptest.Server {
-	l := log.New(os.Stderr, "GOKRB5 Service Tests: ", log.Ldate|log.Ltime|log.Lshortfile)
 	b, _ := hex.DecodeString(testdata.KEYTAB_SYSHTTP_RES_GOKRB5)
 	kt := keytab.New()
 	kt.Unmarshal(b)
 	th := http.HandlerFunc(testAppHandler)
-	s := httptest.NewServer(spnego.SPNEGOKRB5Authenticate(th, kt, service.Logger(l), service.KeytabPrincipal("sysHTTP"), service.SessionManager(NewSessionMgr("gokrb5"))))
+	s := httptest.NewServer(spnego.SPNEGOKRB5Authenticate(th, kt, service.Logger(slog.Default()), service.KeytabPrincipal("sysHTTP"), service.SessionManager(NewSessionMgr("gokrb5"))))
 	return s
 }
 

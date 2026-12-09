@@ -1,6 +1,7 @@
 package credentials
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -141,6 +142,36 @@ func TestDirCCacheBackendLifecycle(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "primary"), []byte("../escape\n"), 0o600))
 	_, err = LoadCCache(dirName)
 	require.ErrorIs(t, err, ErrInvalidCCachePath)
+}
+
+func TestCCacheContextCancellation(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, err := LoadCCacheContext(ctx, "MEMORY:ctx-test")
+	require.ErrorIs(t, err, context.Canceled)
+
+	err = WriteCCacheContext(ctx, "MEMORY:ctx-test", new(CCache))
+	require.ErrorIs(t, err, context.Canceled)
+
+	err = DestroyCCacheContext(ctx, "MEMORY:ctx-test")
+	require.ErrorIs(t, err, context.Canceled)
+
+	_, err = ListCCachesContext(ctx, "MEMORY:ctx-test")
+	require.ErrorIs(t, err, context.Canceled)
+
+	bg := context.Background()
+	memName := "MEMORY:ctx-roundtrip"
+	cache := NewCCache(types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice"), "EXAMPLE.COM")
+	require.NoError(t, WriteCCacheContext(bg, memName, cache))
+	loaded, err := LoadCCacheContext(bg, memName)
+	require.NoError(t, err)
+	assert.Equal(t, "alice", loaded.DefaultPrincipal.PrincipalName.PrincipalNameString())
+	listed, err := ListCCachesContext(bg, memName)
+	require.NoError(t, err)
+	assert.Contains(t, listed, memName)
+	require.NoError(t, DestroyCCacheContext(bg, memName))
 }
 
 // fakeKeyringOps is an in-memory simulation of Linux kernel keyctl for deterministic unit tests.

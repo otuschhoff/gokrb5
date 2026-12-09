@@ -21,7 +21,7 @@ func mustClientTestConfig(t testing.TB, content string) *config.Config {
 }
 
 func mustNewWithPassword(
-	t testing.TB, username, realm, password string, cfg *config.Config, settings ...func(*Settings),
+	t testing.TB, username, realm, password string, cfg *config.Config, settings ...Option,
 ) *Client {
 	t.Helper()
 	cl, err := NewWithPassword(username, realm, password, cfg, settings...)
@@ -32,7 +32,7 @@ func mustNewWithPassword(
 }
 
 func mustNewWithKeytab(
-	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...func(*Settings),
+	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...Option,
 ) *Client {
 	t.Helper()
 	cl, err := NewWithKeytab(username, realm, kt, cfg, settings...)
@@ -43,7 +43,7 @@ func mustNewWithKeytab(
 }
 
 func mustNewFromPrincipalName(
-	t testing.TB, princ types.PrincipalName, realm string, cfg *config.Config, settings ...func(*Settings),
+	t testing.TB, princ types.PrincipalName, realm string, cfg *config.Config, settings ...Option,
 ) *Client {
 	t.Helper()
 	cl, err := NewFromPrincipalName(princ, realm, cfg, settings...)

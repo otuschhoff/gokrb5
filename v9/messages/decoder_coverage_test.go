@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
 	"maps"
 	"slices"
 	"strings"
@@ -297,14 +296,13 @@ func TestTicketDecryptFailures(t *testing.T) {
 
 // TestTicketGetPACTypeWithOptions covers PAC extraction and validation states.
 func TestTicketGetPACTypeWithOptions(t *testing.T) {
-	logger := log.New(log.Writer(), "", 0)
 	sname := types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "krbtgt/EXAMPLE.COM")
 
-	checkTicketMissingOrMalformedPAC(t, logger, sname)
-	checkTicketPACVerification(t, logger, sname)
+	checkTicketMissingOrMalformedPAC(t, sname)
+	checkTicketPACVerification(t, sname)
 }
 
-func checkTicketMissingOrMalformedPAC(t *testing.T, logger *log.Logger, sname types.PrincipalName) {
+func checkTicketMissingOrMalformedPAC(t *testing.T, sname types.PrincipalName) {
 	t.Helper()
 
 	t.Run("no PAC present", func(t *testing.T) {
@@ -318,7 +316,7 @@ func checkTicketMissingOrMalformedPAC(t *testing.T, logger *log.Logger, sname ty
 			SName:            sname,
 			Realm:            decoderExampleRealm,
 		}
-		ok, _, err := ticket.GetPACTypeWithOptions(keytab.New(), nil, logger, pacVerifyOptions())
+		ok, _, err := ticket.GetPACTypeWithOptions(keytab.New(), nil, pacVerifyOptions())
 		require.NoError(t, err)
 		assert.False(t, ok)
 	})
@@ -336,7 +334,7 @@ func checkTicketMissingOrMalformedPAC(t *testing.T, logger *log.Logger, sname ty
 		ticket.DecryptedEncPart.AuthorizationData = types.AuthorizationData{
 			{ADType: adtype.ADIfRelevant, ADData: []byte{0xFF, 0xFF}},
 		}
-		_, _, err := ticket.GetPACTypeWithOptions(keytab.New(), nil, logger, pacVerifyOptions())
+		_, _, err := ticket.GetPACTypeWithOptions(keytab.New(), nil, pacVerifyOptions())
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "PAC authorization data could not be traversed")
 	})
@@ -354,19 +352,19 @@ func checkTicketMissingOrMalformedPAC(t *testing.T, logger *log.Logger, sname ty
 		ticket.DecryptedEncPart.AuthorizationData = types.AuthorizationData{
 			{ADType: adtype.ADWin2KPAC, ADData: []byte{0xFF, 0xFF, 0xFF}},
 		}
-		ok, _, err := ticket.GetPACTypeWithOptions(keytab.New(), nil, logger, pacVerifyOptions())
+		ok, _, err := ticket.GetPACTypeWithOptions(keytab.New(), nil, pacVerifyOptions())
 		require.Error(t, err)
 		assert.True(t, ok)
 		assert.Contains(t, err.Error(), "error unmarshaling PAC")
 	})
 }
 
-func checkTicketPACVerification(t *testing.T, logger *log.Logger, sname types.PrincipalName) {
+func checkTicketPACVerification(t *testing.T, sname types.PrincipalName) {
 	t.Helper()
 
 	t.Run("valid PAC without key", func(t *testing.T) {
 		ticket := ticketWithPAC(t, sname)
-		ok, _, err := ticket.GetPACTypeWithOptions(keytab.New(), nil, logger, pacVerifyOptions())
+		ok, _, err := ticket.GetPACTypeWithOptions(keytab.New(), nil, pacVerifyOptions())
 		require.Error(t, err)
 		assert.True(t, ok)
 		var krbErr KRBError
@@ -382,7 +380,7 @@ func checkTicketPACVerification(t *testing.T, logger *log.Logger, sname types.Pr
 			Components: []string{decoderTicketGrantingService, decoderExampleRealm},
 			NameType:   nametype.KRB_NT_SRV_INST,
 		}, 1, types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}, time.Now()))
-		found, _, err := ticket.GetPACTypeWithOptions(kt, nil, logger, pacVerifyOptions())
+		found, _, err := ticket.GetPACTypeWithOptions(kt, nil, pacVerifyOptions())
 		require.Error(t, err, "PAC verification with the wrong key must fail")
 		if !found || !strings.HasPrefix(err.Error(), "process ticket PAC buffers:") || errors.Unwrap(err) == nil {
 			t.Fatalf("expected a wrapped PAC processing failure, got %v", err)

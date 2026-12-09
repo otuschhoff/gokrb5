@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
 	"reflect"
 	"testing"
 
@@ -45,7 +44,7 @@ func TestPACProcessingValidationBeforeReset(t *testing.T) {
 	seedProcessedPAC(&value)
 	value.CBuffers++
 	before := value
-	err := value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), noEncryptionKey(), nil)
+	err := value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), noEncryptionKey())
 	if !errors.Is(err, ErrPACMalformed) || !reflect.DeepEqual(value, before) {
 		t.Fatalf("validation changed prior state: error=%v, before=%+v, after=%+v", err, before, value)
 	}
@@ -56,14 +55,12 @@ func TestPACProcessingResetAndMetadata(t *testing.T) {
 	expected := value
 	seedProcessedPAC(&value)
 	value.ZeroSigData = bytes.Repeat([]byte{0xff}, len(value.Data)+16)
-	var logged bytes.Buffer
-	logger := log.New(&logged, "", 0)
-	err := value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), noEncryptionKey(), logger)
+	err := value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), noEncryptionKey())
 	if err == nil || err.Error() != "PAC Info Buffers does not contain a KerbValidationInfo" {
 		t.Fatalf("verification error = %v", err)
 	}
-	if !reflect.DeepEqual(value, expected) || logged.Len() != 0 {
-		t.Fatalf("reset/metadata/log mismatch: value=%+v, log=%q", value, logged.String())
+	if !reflect.DeepEqual(value, expected) {
+		t.Fatalf("reset/metadata mismatch: value=%+v", value)
 	}
 	value.ZeroSigData[0] ^= 0xff
 	if !bytes.Equal(value.Data, expected.Data) {
@@ -85,7 +82,7 @@ func TestPACProcessingSkippedDuplicates(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			value := processingPAC(t, pacBuffer{typeID: tt.typeID, data: tt.data}, pacBuffer{typeID: tt.typeID, data: tt.data})
-			err := value.ProcessPACInfoBuffers(noEncryptionKey(), nil)
+			err := value.ProcessPACInfoBuffers(noEncryptionKey())
 			if err == nil || err.Error() != tt.want || value.CredentialsInfo != nil || value.ClientClaimsInfo != nil {
 				t.Fatalf("error=%v, credentials=%+v, claims=%+v", err, value.CredentialsInfo, value.ClientClaimsInfo)
 			}
@@ -131,7 +128,7 @@ func TestPACProcessingDecoderErrorChains(t *testing.T) {
 				t.Fatal("malformed fixture decoded successfully")
 			}
 			want := processingErrorChain(fmt.Errorf("error processing %s: %w", tt.name, cause))
-			err := value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), key, nil)
+			err := value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), key)
 			if !reflect.DeepEqual(processingErrorChain(err), want) || !reflect.DeepEqual(value, expected) {
 				t.Fatalf("error chain=%q, want=%q; partial state=%+v", processingErrorChain(err), want, value)
 			}
@@ -178,7 +175,7 @@ func TestPACProcessingSignatureOrder(t *testing.T) {
 			expected := value
 			_, cause := new(SignatureData).Unmarshal([]byte{1})
 			want := processingErrorChain(fmt.Errorf("error processing %s: %w", tt.name, cause))
-			err := value.ProcessPACInfoBuffers(noEncryptionKey(), nil)
+			err := value.ProcessPACInfoBuffers(noEncryptionKey())
 			if !reflect.DeepEqual(processingErrorChain(err), want) || !reflect.DeepEqual(value, expected) {
 				t.Fatalf("failed signature decode changed state: error=%v, state=%+v", err, value)
 			}
@@ -188,7 +185,7 @@ func TestPACProcessingSignatureOrder(t *testing.T) {
 
 func checkDuplicateSignature(t *testing.T, value *PACType, typeID uint32, field string, signature *SignatureData) {
 	t.Helper()
-	err := value.ProcessPACInfoBuffers(noEncryptionKey(), nil)
+	err := value.ProcessPACInfoBuffers(noEncryptionKey())
 	wantErr := fmt.Sprintf("PAC is malformed: duplicate buffer type %d", typeID)
 	decoded := reflect.ValueOf(value).Elem().FieldByName(field).Interface()
 	if err == nil || err.Error() != wantErr || !errors.Is(err, ErrPACMalformed) ||
@@ -211,7 +208,7 @@ func TestPACProcessingEarlierMutationSurvivesError(t *testing.T) {
 	if err = expected.Unmarshal(client); err != nil {
 		t.Fatal(err)
 	}
-	err = value.ProcessPACInfoBuffers(noEncryptionKey(), nil)
+	err = value.ProcessPACInfoBuffers(noEncryptionKey())
 	if err == nil || !bytes.HasPrefix([]byte(err.Error()), []byte("error processing Requestor: ")) ||
 		!reflect.DeepEqual(value.ClientInfo, &expected) || value.Requestor != nil {
 		t.Fatalf("error=%v, client=%+v, requestor=%+v", err, value.ClientInfo, value.Requestor)
@@ -257,7 +254,7 @@ func TestPACProcessingSuccessfulDecoders(t *testing.T) {
 				t.Fatal(err)
 			}
 			value := processingPAC(t, pacBuffer{typeID: tt.typeID, data: payload}, pacBuffer{typeID: tt.typeID, data: []byte{1}})
-			err = value.ProcessPACInfoBuffers(noEncryptionKey(), nil)
+			err = value.ProcessPACInfoBuffers(noEncryptionKey())
 			want := fmt.Sprintf("PAC is malformed: duplicate buffer type %d", tt.typeID)
 			got := reflect.ValueOf(value).FieldByName(tt.name).Interface()
 			if err == nil || err.Error() != want || !errors.Is(err, ErrPACMalformed) || !reflect.DeepEqual(got, tt.value) {
@@ -286,7 +283,7 @@ func TestPACProcessingCredentialDecryptionFailureState(t *testing.T) {
 	if cause == nil || cause.Error() != "error unmarshaling PAC credential data: missing conformant array maximum" {
 		t.Fatalf("credential fixture error = %v", cause)
 	}
-	err = value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), key, nil)
+	err = value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), key)
 	want := processingErrorChain(fmt.Errorf("error processing CredentialsInfo: %w", cause))
 	if !reflect.DeepEqual(processingErrorChain(err), want) || !reflect.DeepEqual(value, expected) {
 		t.Fatalf("error=%v, credentials=%+v", err, value.CredentialsInfo)
@@ -339,7 +336,7 @@ func FuzzPACProcessingInfoBuffers(f *testing.F) {
 		if withKey {
 			key = types.EncryptionKey{KeyType: 17, KeyValue: bytes.Repeat([]byte{1}, 16)}
 		}
-		_ = value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), key, nil)
+		_ = value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), key)
 		if !bytes.Equal(value.Data, original) || len(value.ZeroSigData) != len(original) {
 			t.Fatal("processing mutated Data or changed ZeroSigData length")
 		}

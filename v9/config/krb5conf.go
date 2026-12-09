@@ -30,6 +30,7 @@ type Config struct {
 	// Plugins
 
 	unresolvedDirectives []string
+	warnings             []Warning
 }
 
 // WeakETypeList is the historical list of weak enctype names, retained for
@@ -59,53 +60,95 @@ func New() *Config {
 }
 
 // NewFromString parses Kerberos configuration text.
-// It returns warnings and fatal errors as described by [NewFromScanner].
+// Fatal parse errors return (nil, err). Non-fatal warnings are recorded on the
+// returned [Config] and can be inspected via [Config.Warnings] or [Parse].
 func NewFromString(s string) (*Config, error) {
-	reader := strings.NewReader(s)
-	return NewFromReader(reader)
+	cfg, _, err := Parse(s)
+	return cfg, err
+}
+
+// Parse parses Kerberos configuration text and returns any non-fatal warnings
+// separately from fatal parse errors.
+func Parse(s string) (*Config, []Warning, error) {
+	return ParseReader(strings.NewReader(s))
 }
 
 // NewFromReader parses Kerberos configuration from r without closing it.
-// It returns warnings and fatal errors as described by [NewFromScanner].
+// Fatal parse errors return (nil, err). Non-fatal warnings are recorded on the
+// returned [Config] and can be inspected via [Config.Warnings] or [ParseReader].
 func NewFromReader(r io.Reader) (*Config, error) {
-	scanner := bufio.NewScanner(r)
-	return NewFromScanner(scanner)
+	cfg, _, err := ParseReader(r)
+	return cfg, err
+}
+
+// ParseReader parses Kerberos configuration from r without closing it and
+// returns non-fatal warnings separately from fatal parse errors.
+func ParseReader(r io.Reader) (*Config, []Warning, error) {
+	return ParseScanner(bufio.NewScanner(r))
 }
 
 // NewFromScanner parses Kerberos configuration from a scanner that yields one
 // line per token. To configure the scanner's buffer and token size limit,
 // call [bufio.Scanner.Buffer] before passing the scanner in.
 //
-// It returns a config and a nil error if parsing succeeds
-// without warnings. If parsing succeeds with [UnsupportedDirective] warnings,
-// it returns the config and the last warning. A scanner failure or fatal
-// parse error returns a nil config.
+// Fatal parse or scanner errors return (nil, err). Non-fatal warnings are
+// recorded on the returned [Config] and can be inspected via [Config.Warnings]
+// or [ParseScanner].
 func NewFromScanner(scanner *bufio.Scanner) (*Config, error) {
+	cfg, _, err := ParseScanner(scanner)
+	return cfg, err
+}
+
+// ParseScanner parses Kerberos configuration from a scanner and returns
+// non-fatal warnings separately from fatal parse errors.
+func ParseScanner(scanner *bufio.Scanner) (*Config, []Warning, error) {
 	c := New()
 	chunks, err := scanConfigChunks(scanner)
 	if err != nil {
-		return nil, fmt.Errorf("error reading Kerberos configuration: %w", err)
+		return nil, nil, fmt.Errorf("error reading Kerberos configuration: %w", err)
 	}
 
-	var warning error
 	for _, chunk := range chunks {
 		if chunk.directiveKind != "" {
 			c.recordUnresolvedDirective(chunk.directiveKind)
-			warning = UnsupportedDirective{
-				directive: chunk.directiveKind,
-				text:      chunk.directiveKind + " directive is not supported when parsing from a reader",
-			}
+			c.recordWarning(Warning{
+				Directive: chunk.directiveKind,
+				Message:   chunk.directiveKind + " directive is not supported when parsing from a reader",
+			})
 			continue
 		}
 		sectionWarning, parseErr := parseConfigSection(c, chunk.section, chunk.lines)
 		if parseErr != nil {
-			return nil, parseErr
+			return nil, nil, parseErr
 		}
 		if sectionWarning != nil {
-			warning = sectionWarning
+			c.recordWarning(warningFromError(sectionWarning))
 		}
 	}
-	return c, warning
+	return c, c.Warnings(), nil
+}
+
+func (c *Config) recordWarning(w Warning) {
+	if c == nil || w.Message == "" {
+		return
+	}
+	c.warnings = append(c.warnings, w)
+}
+
+func warningFromError(err error) Warning {
+	if ud, ok := errors.AsType[UnsupportedDirective](err); ok {
+		return Warning{Directive: ud.Directive(), Message: ud.Error()}
+	}
+	return Warning{Directive: "", Message: err.Error()}
+}
+
+// Warnings returns a copy of any non-fatal warnings encountered while parsing
+// the configuration (such as unsupported legacy v4 directives).
+func (c *Config) Warnings() []Warning {
+	if c == nil || len(c.warnings) == 0 {
+		return nil
+	}
+	return slices.Clone(c.warnings)
 }
 
 // UnresolvedDirectives returns the names of any directives (such as "include",

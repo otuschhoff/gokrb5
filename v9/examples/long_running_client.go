@@ -6,6 +6,7 @@ package main
 import (
 	"encoding/hex"
 	"log"
+	"log/slog"
 	"os"
 	"time"
 
@@ -61,7 +62,7 @@ func main() {
 	}
 
 	// Create the client with the keytab
-	cl, err := client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, conf, client.Logger(l), client.DisablePAReqEncPARep(true))
+	cl, err := client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, conf, client.Logger(slog.Default()), client.DisablePAReqEncPARep(true))
 	if err != nil {
 		l.Fatalf("could not create client: %v", err)
 	}

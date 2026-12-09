@@ -1,7 +1,7 @@
 package service
 
 import (
-	"log"
+	"log/slog"
 	"net/http"
 	"sync"
 	"time"
@@ -11,6 +11,9 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
+
+// Option configures a service [Settings] instance.
+type Option func(*Settings)
 
 // TicketKeyProvider resolves a decryption key for user-to-user AP_REQ tickets
 // (RFC 4120 section 3.7, APOptionUseSessionKey).
@@ -47,7 +50,7 @@ type Settings struct {
 	disablePACDecoding bool
 	cAddr              types.HostAddress
 	maxClockSkew       time.Duration
-	logger             *log.Logger
+	logger             *slog.Logger
 	sessionMgr         SessionMgr
 	extendedProtection ExtendedProtectionPolicy
 	channelBindings    *gssapi.ChannelBindings
@@ -60,7 +63,7 @@ type Settings struct {
 const defaultMaxClockSkew = 5 * time.Minute
 
 // NewSettings creates a new service Settings.
-func NewSettings(kt *keytab.Keytab, settings ...func(*Settings)) *Settings {
+func NewSettings(kt *keytab.Keytab, settings ...Option) *Settings {
 	s := new(Settings)
 	s.Keytab = kt
 	for _, set := range settings {
@@ -71,7 +74,7 @@ func NewSettings(kt *keytab.Keytab, settings ...func(*Settings)) *Settings {
 
 // ReplayCache configures the [ReplayStore] used by [VerifyAPREQ].
 // If not set, Settings lazily creates an owned in-memory [Cache].
-func ReplayCache(store ReplayStore) func(*Settings) {
+func ReplayCache(store ReplayStore) Option {
 	return func(s *Settings) {
 		s.replayStore = store
 	}
@@ -92,7 +95,7 @@ func (s *Settings) ReplayCache() ReplayStore {
 
 // WithTicketKeyProvider configures a [TicketKeyProvider] for user-to-user
 // AP_REQ ticket decryption.
-func WithTicketKeyProvider(provider TicketKeyProvider) func(*Settings) {
+func WithTicketKeyProvider(provider TicketKeyProvider) Option {
 	return func(s *Settings) {
 		s.ticketKeyProvider = provider
 	}
@@ -106,7 +109,7 @@ func (s *Settings) TicketKeyProvider() TicketKeyProvider {
 }
 
 // ExtendedProtection configures channel-binding enforcement.
-func ExtendedProtection(policy ExtendedProtectionPolicy) func(*Settings) {
+func ExtendedProtection(policy ExtendedProtectionPolicy) Option {
 	return func(s *Settings) {
 		s.extendedProtection = policy
 	}
@@ -118,7 +121,7 @@ func (s *Settings) ExtendedProtection() ExtendedProtectionPolicy {
 }
 
 // ChannelBindings configures the channel bindings expected from initiators.
-func ChannelBindings(bindings *gssapi.ChannelBindings) func(*Settings) {
+func ChannelBindings(bindings *gssapi.ChannelBindings) Option {
 	return func(s *Settings) {
 		s.channelBindings = bindings
 	}
@@ -133,7 +136,7 @@ func (s *Settings) ChannelBindings() *gssapi.ChannelBindings {
 // all principals in the configured keytab are accepted.
 //
 //nolint:revive // Preserve the published settings option name.
-func ServicePrincipals(principals ...string) func(*Settings) {
+func ServicePrincipals(principals ...string) Option {
 	return func(s *Settings) {
 		s.servicePrincipals = append([]string(nil), principals...)
 	}
@@ -147,7 +150,7 @@ func (s *Settings) ServicePrincipals() []string {
 // RequireHostAddr used to configure service side to required host addresses to be specified in Kerberos tickets.
 //
 // s := NewSettings(kt, RequireHostAddr(true))
-func RequireHostAddr(b bool) func(*Settings) {
+func RequireHostAddr(b bool) Option {
 	return func(s *Settings) {
 		s.requireHostAddr = b
 	}
@@ -162,7 +165,7 @@ func (s *Settings) RequireHostAddr() bool {
 // Defaults to enabled if not specified.
 //
 // s := NewSettings(kt, DecodePAC(false))
-func DecodePAC(b bool) func(*Settings) {
+func DecodePAC(b bool) Option {
 	return func(s *Settings) {
 		s.disablePACDecoding = !b
 	}
@@ -176,7 +179,7 @@ func (s *Settings) DecodePAC() bool {
 // ClientAddress used to configure service side with the clients host address to be used during validation.
 //
 // s := NewSettings(kt, ClientAddress(h))
-func ClientAddress(h types.HostAddress) func(*Settings) {
+func ClientAddress(h types.HostAddress) Option {
 	return func(s *Settings) {
 		s.cAddr = h
 	}
@@ -187,24 +190,26 @@ func (s *Settings) ClientAddress() types.HostAddress {
 	return s.cAddr
 }
 
-// Logger used to configure service side with a logger.
-//
-// s := NewSettings(kt, Logger(l))
-func Logger(l *log.Logger) func(*Settings) {
+// Logger configures the service with a structured [*slog.Logger].
+// If not configured (or nil), logging is discarded via [slog.DiscardHandler].
+func Logger(l *slog.Logger) Option {
 	return func(s *Settings) {
 		s.logger = l
 	}
 }
 
-// Logger returns the logger instances configured for the service. If none is configured nill will be returned.
-func (s *Settings) Logger() *log.Logger {
+// Logger returns the configured service logger, or a discard logger if none was set.
+func (s *Settings) Logger() *slog.Logger {
+	if s.logger == nil {
+		return slog.New(slog.DiscardHandler)
+	}
 	return s.logger
 }
 
 // KeytabPrincipal used to override the principal name used to find the key in the keytab.
 //
 // s := NewSettings(kt, KeytabPrincipal("someaccount"))
-func KeytabPrincipal(p string) func(*Settings) {
+func KeytabPrincipal(p string) Option {
 	return func(s *Settings) {
 		pn, _ := types.ParseSPNString(p)
 		s.ktprinc = &pn
@@ -220,7 +225,7 @@ func (s *Settings) KeytabPrincipal() *types.PrincipalName {
 // between the service and the issue time of kerberos tickets
 //
 // s := NewSettings(kt, MaxClockSkew(d))
-func MaxClockSkew(d time.Duration) func(*Settings) {
+func MaxClockSkew(d time.Duration) Option {
 	return func(s *Settings) {
 		s.maxClockSkew = d
 	}
@@ -238,7 +243,7 @@ func (s *Settings) MaxClockSkew() time.Duration {
 // SName used provide a specific service name to the service settings.
 //
 // s := NewSettings(kt, SName("HTTP/some.service.com"))
-func SName(sname string) func(*Settings) {
+func SName(sname string) Option {
 	return func(s *Settings) {
 		s.sname = sname
 	}
@@ -252,7 +257,7 @@ func (s *Settings) SName() string {
 // SessionManager configures client sessions to avoid repeated authentication challenges.
 //
 // s := NewSettings(kt, SessionManager(sm))
-func SessionManager(sm SessionMgr) func(*Settings) {
+func SessionManager(sm SessionMgr) Option {
 	return func(s *Settings) {
 		s.sessionMgr = sm
 	}

@@ -22,6 +22,18 @@ var (
 	ErrNotRegularFile = errors.New("krb5 config path is not a regular file")
 )
 
+// Warning describes a non-fatal condition encountered while parsing krb5.conf,
+// such as an unsupported legacy v4 section or an unresolved reader directive.
+type Warning struct {
+	Directive string
+	Message   string
+}
+
+// String returns the warning message.
+func (w Warning) String() string {
+	return w.Message
+}
+
 // UnsupportedDirective error.
 type UnsupportedDirective struct {
 	directive string

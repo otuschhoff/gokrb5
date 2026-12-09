@@ -6,8 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
-	"log"
 	"strconv"
 	"strings"
 	"testing"
@@ -93,7 +91,7 @@ func TestPACBoundsChecks(t *testing.T) {
 			if tt.name == "count mismatch" {
 				pac.CBuffers++
 			}
-			err := pac.ProcessPACInfoBuffers(noEncryptionKey(), log.New(&bytes.Buffer{}, "", 0))
+			err := pac.ProcessPACInfoBuffers(noEncryptionKey())
 			if !errors.Is(err, ErrPACMalformed) {
 				t.Fatalf("ProcessPACInfoBuffers error = %v, want ErrPACMalformed", err)
 			}
@@ -129,7 +127,7 @@ func TestPACRejectsDuplicateValidationInfo(t *testing.T) {
 	if ierr := duplicate.Unmarshal(data); ierr != nil {
 		t.Fatal(ierr)
 	}
-	err = duplicate.ProcessPACInfoBuffers(noEncryptionKey(), log.New(&bytes.Buffer{}, "", 0))
+	err = duplicate.ProcessPACInfoBuffers(noEncryptionKey())
 	if !errors.Is(err, ErrPACMalformed) {
 		t.Fatalf("ProcessPACInfoBuffers error = %v, want ErrPACMalformed", err)
 	}
@@ -140,7 +138,7 @@ func TestPACAllowsEmptyClientClaimsInfo(t *testing.T) {
 	pac.CBuffers = 1
 	pac.Buffers = []InfoBuffer{{ULType: infoTypePACClientClaimsInfo, CBBufferSize: 0, Offset: 24}}
 	pac.Data = make([]byte, 24)
-	err := pac.ProcessPACInfoBuffers(noEncryptionKey(), log.New(&bytes.Buffer{}, "", 0))
+	err := pac.ProcessPACInfoBuffers(noEncryptionKey())
 	if err == nil || strings.Contains(err.Error(), "ClientClaimsInfo is empty") {
 		t.Fatalf("ProcessPACInfoBuffers error = %v; want normal PAC verification error", err)
 	}
@@ -177,8 +175,7 @@ func TestPACInfoBufferDecoderFailures(t *testing.T) {
 			if err := value.Unmarshal(data); err != nil {
 				t.Fatal(err)
 			}
-			logger := log.New(io.Discard, "", 0)
-			if err := value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), credentialKey, logger); err == nil {
+			if err := value.ProcessPACInfoBuffersWithCredentialKey(noEncryptionKey(), credentialKey); err == nil {
 				t.Fatalf("malformed PAC buffer type %d was accepted", typeID)
 			}
 		})
@@ -208,9 +205,7 @@ func TestPACTypeVerify(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Error getting key: %v", err)
 	}
-	w := bytes.NewBufferString("")
-	l := log.New(w, "", 0)
-	err = pac.ProcessPACInfoBuffers(key, l)
+	err = pac.ProcessPACInfoBuffers(key)
 	if err != nil {
 		t.Fatalf("Processing reference pac error: %v", err)
 	}

@@ -2,8 +2,6 @@ package pac
 
 import (
 	"encoding/hex"
-	"io"
-	"log"
 	"testing"
 
 	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
@@ -42,13 +40,12 @@ func FuzzPACUnmarshal(f *testing.F) {
 	}
 	f.Add(generated)
 
-	logger := log.New(io.Discard, "", 0)
 	f.Fuzz(func(_ *testing.T, b []byte) {
 		var value PACType
 		if err := value.Unmarshal(b); err != nil {
 			return
 		}
 		var key types.EncryptionKey
-		_ = value.ProcessPACInfoBuffers(key, logger)
+		_ = value.ProcessPACInfoBuffers(key)
 	})
 }

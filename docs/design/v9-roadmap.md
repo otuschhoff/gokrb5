@@ -1,6 +1,6 @@
 # gokrb5 v9 Breaking-Release Roadmap
 
-Status: **Phases V9-1, V9-1b, and V9-2 complete** (2026-12-09); Phases V9-3 and V9-4 remain.
+Status: **All v9 phases (V9-1, V9-1b, V9-2, V9-3, and V9-4) complete** (2026-12-09).
 Assessment date: 2026-12-09.
 Baseline revision: `61348d6` (`v8.6.3`, following refactoring Phase 6 and
 dependency optimization Phases D1–D4).
@@ -188,6 +188,11 @@ A `v9` major release unlocks five categories of improvement:
 
 ### Phase V9-4 — `context.Context`, `*slog.Logger`, and `spnego.Transport`
 
+- **Status:** **complete** (2026-12-09; C-01, C-02, C-03, E-01, E-02, E-03,
+  P-01, and P-03 implemented; 0 canonical lint issues on both v8 and v9
+  including NilAway; 88.0% cross-package atomic coverage; `go vet`,
+  `go mod tidy -diff`, `go test -race ./...`, `adintegration` build tags,
+  cross-OS builds, and all 5 examples pass; `v9/MIGRATION.md` complete)
 - **Scope:** C-01, C-02, C-03, E-01, E-02, E-03, P-01, P-03.
 - **Steps:**
   1. Thread `ctx context.Context` through all `client` KDC/KKDCP/DNS methods

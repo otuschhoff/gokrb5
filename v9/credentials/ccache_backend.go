@@ -2,6 +2,7 @@ package credentials
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
@@ -142,7 +143,36 @@ func validateCCacheRef(scheme, residual string, source CCacheSource) (CCacheRef,
 	}
 }
 
+// LoadCCacheContext loads a credential cache identified by name using ctx for
+// cancellation and deadline propagation (notably for KCM socket RPCs).
+func LoadCCacheContext(ctx context.Context, name string) (*CCache, error) {
+	if err := ctx.Err(); err != nil {
+		return new(CCache), fmt.Errorf("load credential cache cancelled: %w", err)
+	}
+	ref, err := ParseCCacheName(name)
+	if err != nil {
+		return new(CCache), err
+	}
+	return loadCCacheByRefContext(ctx, ref)
+}
+
+// WriteCCacheContext writes c to the credential cache identified by name using ctx.
+func WriteCCacheContext(ctx context.Context, name string, c *CCache) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("write credential cache cancelled: %w", err)
+	}
+	ref, err := ParseCCacheName(name)
+	if err != nil {
+		return err
+	}
+	return writeCCacheByRefContext(ctx, ref, c)
+}
+
 func loadCCacheByRef(ref CCacheRef) (*CCache, error) {
+	return loadCCacheByRefContext(context.Background(), ref)
+}
+
+func loadCCacheByRefContext(ctx context.Context, ref CCacheRef) (*CCache, error) {
 	switch ref.Scheme {
 	case CCacheSchemeFile:
 		return loadFileCCache(ref.Path)
@@ -151,7 +181,7 @@ func loadCCacheByRef(ref CCacheRef) (*CCache, error) {
 	case CCacheSchemeDir:
 		return loadDirCCache(ref.Residual)
 	case CCacheSchemeKCM:
-		return loadKCMCCache(ref.Residual)
+		return loadKCMCCacheContext(ctx, ref.Residual)
 	case CCacheSchemeKeyring:
 		return loadKeyringCCache(ref.Residual)
 	default:
@@ -160,6 +190,10 @@ func loadCCacheByRef(ref CCacheRef) (*CCache, error) {
 }
 
 func writeCCacheByRef(ref CCacheRef, c *CCache) error {
+	return writeCCacheByRefContext(context.Background(), ref, c)
+}
+
+func writeCCacheByRefContext(ctx context.Context, ref CCacheRef, c *CCache) error {
 	if c == nil {
 		return errNilCCache
 	}
@@ -171,7 +205,7 @@ func writeCCacheByRef(ref CCacheRef, c *CCache) error {
 	case CCacheSchemeDir:
 		return writeDirCCache(ref.Residual, c)
 	case CCacheSchemeKCM:
-		return writeKCMCCache(ref.Residual, c)
+		return writeKCMCCacheContext(ctx, ref.Residual, c)
 	case CCacheSchemeKeyring:
 		return writeKeyringCCache(ref.Residual, c)
 	default:
@@ -183,6 +217,14 @@ func writeCCacheByRef(ref CCacheRef, c *CCache) error {
 // supported backend (FILE, MEMORY, DIR, KCM, KEYRING).
 // If the cache does not exist, an error wrapping [fs.ErrNotExist] is returned.
 func DestroyCCache(name string) error {
+	return DestroyCCacheContext(context.Background(), name)
+}
+
+// DestroyCCacheContext removes the credential cache identified by name using ctx.
+func DestroyCCacheContext(ctx context.Context, name string) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("destroy credential cache cancelled: %w", err)
+	}
 	ref, err := ParseCCacheName(name)
 	if err != nil {
 		return err
@@ -198,7 +240,7 @@ func DestroyCCache(name string) error {
 	case CCacheSchemeDir:
 		return destroyDirCCache(ref.Residual)
 	case CCacheSchemeKCM:
-		return destroyKCMCCache(ref.Residual)
+		return destroyKCMCCacheContext(ctx, ref.Residual)
 	case CCacheSchemeKeyring:
 		return destroyKeyringCCache(ref.Residual)
 	default:
@@ -209,6 +251,14 @@ func DestroyCCache(name string) error {
 // ListCCaches returns the canonical cache names in the collection identified
 // by name. For a single FILE cache, it returns the cache name if the file exists.
 func ListCCaches(name string) ([]string, error) {
+	return ListCCachesContext(context.Background(), name)
+}
+
+// ListCCachesContext returns the canonical cache names in the collection using ctx.
+func ListCCachesContext(ctx context.Context, name string) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("list credential caches cancelled: %w", err)
+	}
 	ref, err := ParseCCacheName(name)
 	if err != nil {
 		return nil, err
@@ -227,7 +277,7 @@ func ListCCaches(name string) ([]string, error) {
 	case CCacheSchemeDir:
 		return listDirCCaches(ref.Residual)
 	case CCacheSchemeKCM:
-		return listKCMCCaches()
+		return listKCMCCachesContext(ctx)
 	case CCacheSchemeKeyring:
 		return listKeyringCCaches(ref.Residual)
 	default:

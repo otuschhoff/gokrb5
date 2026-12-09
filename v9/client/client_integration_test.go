@@ -49,7 +49,7 @@ func mustIntegrationConfig(t testing.TB, content string) *config.Config {
 
 //nolint:unparam // Test helper mirrors client.NewWithPassword signature.
 func mustClientWithPassword(
-	t testing.TB, username, realm, password string, cfg *config.Config, settings ...func(*client.Settings),
+	t testing.TB, username, realm, password string, cfg *config.Config, settings ...client.Option,
 ) *client.Client {
 	t.Helper()
 	cl, err := client.NewWithPassword(username, realm, password, cfg, settings...)
@@ -61,7 +61,7 @@ func mustClientWithPassword(
 
 //nolint:unparam // Test helper mirrors client.NewWithKeytab signature.
 func mustClientWithKeytab(
-	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...func(*client.Settings),
+	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...client.Option,
 ) *client.Client {
 	t.Helper()
 	cl, err := client.NewWithKeytab(username, realm, kt, cfg, settings...)
@@ -595,9 +595,9 @@ func TestMultiThreadedClientUse(t *testing.T) {
 	wg2.Wait()
 }
 
-func mitKDCSettings(port string) []func(*client.Settings) {
+func mitKDCSettings(port string) []client.Option {
 	if port == testdata.KDC_PORT_TEST_GOKRB5_OLD {
-		return []func(*client.Settings){client.DisablePAReqEncPARep(true)}
+		return []client.Option{client.DisablePAReqEncPARep(true)}
 	}
 	return nil
 }

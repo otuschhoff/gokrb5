@@ -93,7 +93,6 @@ type configLoader struct {
 	activeFiles   []fs.FileInfo
 	includedFiles int
 	totalBytes    int64
-	warning       error
 }
 
 // LoadWithOptions parses Kerberos configuration from cfgPath using bounded,
@@ -102,7 +101,16 @@ type configLoader struct {
 // By default, MIT-compatible include and includedir directives are resolved
 // recursively with cycle detection, depth limits, file-count limits, and size
 // caps. The module directive always fails closed with [ErrUnsupportedDirective].
+// Fatal errors return (nil, err); non-fatal warnings are recorded on the
+// returned [Config] and accessible via [Config.Warnings] or [LoadWithWarnings].
 func LoadWithOptions(cfgPath string, opts ...LoadOption) (*Config, error) {
+	cfg, _, err := LoadWithWarnings(cfgPath, opts...)
+	return cfg, err
+}
+
+// LoadWithWarnings parses Kerberos configuration from cfgPath and returns
+// non-fatal warnings separately from fatal errors.
+func LoadWithWarnings(cfgPath string, opts ...LoadOption) (*Config, []Warning, error) {
 	resolvedOpts := defaultLoadOptions()
 	for _, opt := range opts {
 		if opt != nil {
@@ -114,9 +122,9 @@ func LoadWithOptions(cfgPath string, opts ...LoadOption) (*Config, error) {
 		cfg:  New(),
 	}
 	if err := loader.loadFile(cfgPath, 0); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return loader.cfg, loader.warning
+	return loader.cfg, loader.cfg.Warnings(), nil
 }
 
 func (l *configLoader) loadFile(path string, depth int) error {
@@ -197,7 +205,7 @@ func (l *configLoader) applyChunks(chunks []configChunk, depth int) error {
 			return err
 		}
 		if sectionWarning != nil {
-			l.warning = sectionWarning
+			l.cfg.recordWarning(warningFromError(sectionWarning))
 		}
 	}
 	return nil

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -22,6 +23,18 @@ func (cl *Client) TGSREQGenerateAndExchange(
 	sessionKey types.EncryptionKey,
 	renewal bool,
 ) (messages.TGSReq, messages.TGSRep, error) {
+	return cl.TGSREQGenerateAndExchangeContext(context.Background(), spn, kdcRealm, tgt, sessionKey, renewal)
+}
+
+// TGSREQGenerateAndExchangeContext generates a TGS_REQ and exchanges it using ctx.
+func (cl *Client) TGSREQGenerateAndExchangeContext(
+	ctx context.Context,
+	spn types.PrincipalName,
+	kdcRealm string,
+	tgt messages.Ticket,
+	sessionKey types.EncryptionKey,
+	renewal bool,
+) (messages.TGSReq, messages.TGSRep, error) {
 	var tgsReq messages.TGSReq
 	var tgsRep messages.TGSRep
 	var err error
@@ -34,13 +47,25 @@ func (cl *Client) TGSREQGenerateAndExchange(
 			err, krberror.KRBMsgError, "TGS Exchange Error: failed to generate a new TGS_REQ",
 		)
 	}
-	return cl.TGSExchange(tgsReq, kdcRealm, tgt, sessionKey, 0)
+	return cl.TGSExchangeContext(ctx, tgsReq, kdcRealm, tgt, sessionKey, 0)
 }
 
 // TGSExchange exchanges the provided TGS_REQ with the KDC to retrieve a TGS_REP.
 // Referrals are automatically handled.
 // The client's cache is updated with the ticket received.
 func (cl *Client) TGSExchange(
+	tgsReq messages.TGSReq,
+	kdcRealm string,
+	tgt messages.Ticket,
+	sessionKey types.EncryptionKey,
+	referral int,
+) (messages.TGSReq, messages.TGSRep, error) {
+	return cl.TGSExchangeContext(context.Background(), tgsReq, kdcRealm, tgt, sessionKey, referral)
+}
+
+// TGSExchangeContext exchanges the provided TGS_REQ with the KDC using ctx.
+func (cl *Client) TGSExchangeContext(
+	ctx context.Context,
 	tgsReq messages.TGSReq,
 	kdcRealm string,
 	tgt messages.Ticket,
@@ -63,7 +88,7 @@ func (cl *Client) TGSExchange(
 	if err != nil {
 		return tgsReq, tgsRep, krberror.Errorf(err, krberror.EncodingError, "TGS Exchange Error: failed to marshal TGS_REQ")
 	}
-	r, err := cl.sendKDCRequest(b, kdcRealm)
+	r, err := cl.sendKDCRequestContext(ctx, b, kdcRealm)
 	if err != nil {
 		return tgsReq, tgsRep, tgsRequestError(err, fast, tgsReq)
 	}
@@ -81,7 +106,7 @@ func (cl *Client) TGSExchange(
 		return tgsReq, tgsRep, newTGSExchangeError("reply ticket has no server principal components")
 	}
 	if serverName.NameString[0] == tgtServiceName && !serverName.Equal(tgsReq.ReqBody.SName) {
-		return cl.followTGSReferral(tgsReq, tgsRep, referral)
+		return cl.followTGSReferralContext(ctx, tgsReq, tgsRep, referral)
 	}
 	cl.cacheTGSReply(tgsRep)
 	return tgsReq, tgsRep, nil
@@ -148,7 +173,8 @@ func newTGSExchangeError(message string) krberror.Krberror {
 	return krberror.NewErrorf(krberror.KRBMsgError, "TGS Exchange Error: %s", message)
 }
 
-func (cl *Client) followTGSReferral(
+func (cl *Client) followTGSReferralContext(
+	ctx context.Context,
 	req messages.TGSReq,
 	rep messages.TGSRep,
 	count int,
@@ -168,7 +194,7 @@ func (cl *Client) followTGSReferral(
 	if err != nil {
 		return nextReq, rep, err
 	}
-	return cl.TGSExchange(nextReq, realm, ticket, part.Key, count+1)
+	return cl.TGSExchangeContext(ctx, nextReq, realm, ticket, part.Key, count+1)
 }
 
 func (cl *Client) newReferralRequest(req messages.TGSReq, rep messages.TGSRep, realm string) (messages.TGSReq, error) {
@@ -235,6 +261,12 @@ func referralRealm(paData types.PADataSequence, fallback string) (string, error)
 // SPN format: <SERVICE>/<FQDN> Eg. HTTP/www.example.com
 // The ticket will be added to the client's ticket cache
 func (cl *Client) GetServiceTicket(spn string) (messages.Ticket, types.EncryptionKey, error) {
+	return cl.GetServiceTicketContext(context.Background(), spn)
+}
+
+// GetServiceTicketContext requests a service ticket for spn using ctx for
+// cancellation and deadline propagation.
+func (cl *Client) GetServiceTicketContext(ctx context.Context, spn string) (messages.Ticket, types.EncryptionKey, error) {
 	var tkt messages.Ticket
 	var skey types.EncryptionKey
 	if cachedTkt, cachedSkey, ok := cl.GetCachedTicket(spn); ok {
@@ -253,7 +285,7 @@ func (cl *Client) GetServiceTicket(spn string) (messages.Ticket, types.Encryptio
 	if err != nil {
 		return tkt, skey, err
 	}
-	_, tgsRep, err := cl.TGSREQGenerateAndExchange(princ, realm, tgt, skey, false)
+	_, tgsRep, err := cl.TGSREQGenerateAndExchangeContext(ctx, princ, realm, tgt, skey, false)
 	if err != nil {
 		return tkt, skey, err
 	}

@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
 	"slices"
 	"strings"
 	"testing"
@@ -359,10 +358,8 @@ func TestAuthorizationData_GetPACType_GOKRB5TestData(t *testing.T) {
 	t.Parallel()
 
 	tkt, kt, sname := ticketPACFixture(t)
-	var logs bytes.Buffer
-	logger := log.New(&logs, "", 0)
-	isPAC, parsedPAC, err := tkt.GetPACType(kt, &sname, logger)
-	require.NoError(t, err, "PAC logs: %s", logs.String())
+	isPAC, parsedPAC, err := tkt.GetPACType(kt, &sname)
+	require.NoError(t, err)
 	assert.True(t, isPAC, "PAC should be present")
 	assert.Len(t, parsedPAC.Buffers, 5, "Number of buffers not as expected")
 	assert.Equal(t, uint32(5), parsedPAC.CBuffers, "Count of buffers not as expected")
@@ -376,7 +373,7 @@ func TestAuthorizationData_GetPACType_GOKRB5TestData(t *testing.T) {
 	t.Run("option verification retains its cause", func(t *testing.T) {
 		var options pac.VerifyOptions
 		options.ExpectedClientName = "different-client"
-		found, parsed, verifyErr := tkt.GetPACTypeWithOptions(kt, &sname, nil, options)
+		found, parsed, verifyErr := tkt.GetPACTypeWithOptions(kt, &sname, options)
 		assert.True(t, found)
 		assert.NotNil(t, parsed.ClientInfo)
 		assert.ErrorContains(t, verifyErr, "verify ticket PAC:")
@@ -389,7 +386,7 @@ func TestTicketPACVerificationContext(t *testing.T) {
 
 	ticket, kt, sname := ticketPACFixture(t)
 	ticket.SName = sname
-	found, baseline, err := ticket.GetPACType(kt, nil, nil)
+	found, baseline, err := ticket.GetPACType(kt, nil)
 	require.NoError(t, err)
 	require.True(t, found)
 	require.NotNil(t, baseline.ClientInfo)
@@ -427,7 +424,7 @@ func TestTicketPACVerificationContext(t *testing.T) {
 
 			var options pac.VerifyOptions
 			tt.override(&options)
-			found, parsed, err := ticket.GetPACTypeWithOptions(kt, nil, nil, options)
+			found, parsed, err := ticket.GetPACTypeWithOptions(kt, nil, options)
 			assert.True(t, found)
 			assert.Equal(t, baseline.ClientInfo, parsed.ClientInfo)
 			if tt.wantContext == "" {

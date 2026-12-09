@@ -548,8 +548,9 @@ EXAMPLE.COM = {
 	kdc = ignored.example
 }
 `
-	cfg, err := NewFromString(input)
-	assert.Equal(t, UnsupportedDirective{text: "v4 configurations are not supported"}, err)
+	cfg, warnings, err := Parse(input)
+	require.NoError(t, err)
+	require.Equal(t, []Warning{{Message: "v4 configurations are not supported"}}, warnings)
 	require.NotNil(t, cfg)
 	require.Len(t, cfg.Realms, 1)
 	assert.Equal(t, []string{"admin.example"}, cfg.Realms[0].AdminServer)
@@ -574,8 +575,9 @@ SECOND.EXAMPLE = {
 UNFINISHED.EXAMPLE = {
 	kdc = unfinished.example
 `
-	cfg, err := NewFromString(input)
-	assert.Equal(t, UnsupportedDirective{text: "v4 configurations are not supported"}, err)
+	cfg, warnings, err := Parse(input)
+	require.NoError(t, err)
+	require.Equal(t, []Warning{{Message: "v4 configurations are not supported"}}, warnings)
 	require.NotNil(t, cfg)
 	require.Len(t, cfg.Realms, 2)
 	assert.Equal(t, "FIRST.EXAMPLE", cfg.Realms[0].Realm)
@@ -714,16 +716,11 @@ func TestLoadInvalidFile(t *testing.T) {
 func TestLoadWithV4Lines(t *testing.T) {
 	t.Parallel()
 
-	c, err := Load(writeConfigFixture(t, krb5ConfV4Lines))
-	if err == nil {
-		t.Fatalf("error should not be nil for config that includes v4 lines")
-	}
-	if _, ok := errors.AsType[UnsupportedDirective](err); !ok {
-		t.Fatalf("error should be of type UnsupportedDirective: %v", err)
-	}
-	if c == nil {
-		t.Fatal("Load returned nil config with only an UnsupportedDirective error")
-	}
+	c, warnings, err := LoadWithWarnings(writeConfigFixture(t, krb5ConfV4Lines))
+	require.NoError(t, err)
+	require.NotNil(t, c)
+	require.NotEmpty(t, warnings)
+	assert.Equal(t, "v4 configurations are not supported", warnings[0].String())
 
 	assertLoadedConfig(t, c, 2)
 }

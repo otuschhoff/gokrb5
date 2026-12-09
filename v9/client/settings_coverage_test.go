@@ -5,7 +5,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -38,7 +38,7 @@ func TestSettingsOptions(t *testing.T) {
 	var httpClient http.Client
 	httpClient.Timeout = 17 * time.Second
 	var logOutput bytes.Buffer
-	logger := log.New(&logOutput, "", 0)
+	logger := slog.New(slog.NewTextHandler(&logOutput, nil))
 
 	settings := NewSettings(
 		PKINITIdentity(&identity),

@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"html"
 	"io"
-	"log"
+	"log/slog"
 	"mime/multipart"
 	"net/http"
 	"net/http/cookiejar"
@@ -54,7 +54,7 @@ func mustSPNEGOTestConfig(t testing.TB, content string) *config.Config {
 }
 
 func mustSPNEGOClientWithPassword(
-	t testing.TB, username, realm, password string, cfg *config.Config, settings ...func(*client.Settings),
+	t testing.TB, username, realm, password string, cfg *config.Config, settings ...client.Option,
 ) *client.Client {
 	t.Helper()
 	cl, err := client.NewWithPassword(username, realm, password, cfg, settings...)
@@ -65,7 +65,7 @@ func mustSPNEGOClientWithPassword(
 }
 
 func mustSPNEGOClientWithKeytab(
-	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...func(*client.Settings),
+	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...client.Option,
 ) *client.Client {
 	t.Helper()
 	cl, err := client.NewWithKeytab(username, realm, kt, cfg, settings...)
@@ -89,7 +89,7 @@ func TestClient_SetSPNEGOHeader(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
-	l := log.New(os.Stderr, "SPNEGO Client:", log.LstdFlags)
+	l := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	cl := mustSPNEGOClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c, client.Logger(l))
 
 	err := cl.Login()
@@ -149,7 +149,7 @@ func TestSPNEGOHTTPClient(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
-	l := log.New(os.Stderr, "SPNEGO Client:", log.LstdFlags)
+	l := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	cl := mustSPNEGOClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c, client.Logger(l))
 
 	err := cl.Login()
@@ -447,7 +447,7 @@ func httpGet(r *http.Request, wg *sync.WaitGroup) {
 }
 
 func httpServerWithoutSessionManager() *httptest.Server {
-	l := log.New(os.Stderr, "GOKRB5 Service Tests: ", log.LstdFlags)
+	l := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	b, _ := hex.DecodeString(testdata.HTTP_KEYTAB)
 	kt := keytab.New()
 	if err := kt.Unmarshal(b); err != nil {
@@ -460,7 +460,7 @@ func httpServerWithoutSessionManager() *httptest.Server {
 }
 
 func httpServer() *httptest.Server {
-	l := log.New(os.Stderr, "GOKRB5 Service Tests: ", log.LstdFlags)
+	l := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	b, _ := hex.DecodeString(testdata.HTTP_KEYTAB)
 	kt := keytab.New()
 	if err := kt.Unmarshal(b); err != nil {

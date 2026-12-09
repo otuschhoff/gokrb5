@@ -2,6 +2,7 @@ package credentials
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -62,10 +63,14 @@ func (e *KCMError) Unwrap() error {
 }
 
 type kcmClient struct {
-	dial func() (net.Conn, error)
+	dial        func() (net.Conn, error)
+	dialContext func(context.Context) (net.Conn, error)
 }
 
-func (k *kcmClient) call(op uint16, parts ...[]byte) ([]byte, error) {
+func (k *kcmClient) callContext(ctx context.Context, op uint16, parts ...[]byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("KCM op %d cancelled: %w", op, err)
+	}
 	payloadLen := 0
 	for _, part := range parts {
 		if len(part) > kcmMaxRequestSize-payloadLen {
@@ -74,13 +79,25 @@ func (k *kcmClient) call(op uint16, parts ...[]byte) ([]byte, error) {
 		payloadLen += len(part)
 	}
 
-	conn, err := k.dial()
+	attemptCtx, cancel := context.WithTimeout(ctx, kcmIOTimeout)
+	defer cancel()
+
+	var (
+		conn net.Conn
+		err  error
+	)
+	if k.dialContext != nil {
+		conn, err = k.dialContext(attemptCtx)
+	} else {
+		conn, err = k.dial()
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = conn.Close() }()
 
-	if err := conn.SetDeadline(time.Now().Add(kcmIOTimeout)); err != nil {
+	deadline, _ := attemptCtx.Deadline()
+	if err := conn.SetDeadline(deadline); err != nil {
 		return nil, fmt.Errorf("set KCM socket deadline: %w", err)
 	}
 
@@ -129,24 +146,24 @@ func readKCMReply(r io.Reader, op uint16) ([]byte, error) {
 	return reply[4:], nil
 }
 
-func (k *kcmClient) resolveName(residual string) (string, error) {
+func (k *kcmClient) resolveNameContext(ctx context.Context, residual string) (string, error) {
 	if residual != "" {
 		return residual, nil
 	}
-	reply, err := k.call(kcmOpGetDefaultCache)
+	reply, err := k.callContext(ctx, kcmOpGetDefaultCache)
 	if err != nil {
 		return "", err
 	}
 	return readKCMString(reply), nil
 }
 
-func (k *kcmClient) load(residual string) (*CCache, error) {
-	name, err := k.resolveName(residual)
+func (k *kcmClient) loadContext(ctx context.Context, residual string) (*CCache, error) {
+	name, err := k.resolveNameContext(ctx, residual)
 	if err != nil {
 		return new(CCache), err
 	}
 	nameBytes := encodeKCMString(name)
-	princReply, err := k.call(kcmOpGetPrincipal, nameBytes)
+	princReply, err := k.callContext(ctx, kcmOpGetPrincipal, nameBytes)
 	if err != nil {
 		return new(CCache), err
 	}
@@ -155,16 +172,16 @@ func (k *kcmClient) load(residual string) (*CCache, error) {
 		return new(CCache), fmt.Errorf("unmarshal KCM principal: %w", err)
 	}
 	c := NewCCache(princ.PrincipalName, princ.Realm)
-	k.loadKDCOffset(nameBytes, c)
-	if err := k.loadCredentials(nameBytes, c); err != nil {
+	k.loadKDCOffsetContext(ctx, nameBytes, c)
+	if err := k.loadCredentialsContext(ctx, nameBytes, c); err != nil {
 		return new(CCache), err
 	}
 	c.Path = CCacheSchemeKCM + ":" + name
 	return c, nil
 }
 
-func (k *kcmClient) loadKDCOffset(nameBytes []byte, c *CCache) {
-	offsetReply, err := k.call(kcmOpGetKDCOffset, nameBytes)
+func (k *kcmClient) loadKDCOffsetContext(ctx context.Context, nameBytes []byte, c *CCache) {
+	offsetReply, err := k.callContext(ctx, kcmOpGetKDCOffset, nameBytes)
 	if err != nil || len(offsetReply) < 4 {
 		return
 	}
@@ -172,8 +189,8 @@ func (k *kcmClient) loadKDCOffset(nameBytes []byte, c *CCache) {
 	c.SetKDCTimeOffset(time.Duration(secs) * time.Second)
 }
 
-func (k *kcmClient) loadCredentials(nameBytes []byte, c *CCache) error {
-	uuidReply, err := k.call(kcmOpGetCredUUIDList, nameBytes)
+func (k *kcmClient) loadCredentialsContext(ctx context.Context, nameBytes []byte, c *CCache) error {
+	uuidReply, err := k.callContext(ctx, kcmOpGetCredUUIDList, nameBytes)
 	if err != nil {
 		return err
 	}
@@ -182,7 +199,7 @@ func (k *kcmClient) loadCredentials(nameBytes []byte, c *CCache) error {
 	}
 	c.Credentials = make([]*Credential, 0, len(uuidReply)/kcmUUIDSize)
 	for off := 0; off < len(uuidReply); off += kcmUUIDSize {
-		credReply, cerr := k.call(kcmOpGetCredByUUID, nameBytes, uuidReply[off:off+kcmUUIDSize])
+		credReply, cerr := k.callContext(ctx, kcmOpGetCredByUUID, nameBytes, uuidReply[off:off+kcmUUIDSize])
 		if cerr != nil {
 			var kerr *KCMError
 			if errors.As(cerr, &kerr) && kerr.Code == krb5ErrCCEnd {
@@ -199,22 +216,22 @@ func (k *kcmClient) loadCredentials(nameBytes []byte, c *CCache) error {
 	return nil
 }
 
-func (k *kcmClient) resolveWriteName(residual string) (string, error) {
+func (k *kcmClient) resolveWriteNameContext(ctx context.Context, residual string) (string, error) {
 	if residual != "" {
 		return residual, nil
 	}
-	if resolved, err := k.resolveName(""); err == nil && resolved != "" {
+	if resolved, err := k.resolveNameContext(ctx, ""); err == nil && resolved != "" {
 		return resolved, nil
 	}
-	genReply, err := k.call(kcmOpGenNew)
+	genReply, err := k.callContext(ctx, kcmOpGenNew)
 	if err != nil {
 		return "", err
 	}
 	return readKCMString(genReply), nil
 }
 
-func (k *kcmClient) write(residual string, c *CCache) error {
-	name, err := k.resolveWriteName(residual)
+func (k *kcmClient) writeContext(ctx context.Context, residual string, c *CCache) error {
+	name, err := k.resolveWriteNameContext(ctx, residual)
 	if err != nil {
 		return err
 	}
@@ -224,20 +241,20 @@ func (k *kcmClient) write(residual string, c *CCache) error {
 	if err := marshalV4PrincipalInto(&buf, c.DefaultPrincipal); err != nil {
 		return fmt.Errorf("marshal KCM default principal: %w", err)
 	}
-	if _, err := k.call(kcmOpInitialize, nameBytes, buf.Bytes()); err != nil {
+	if _, err := k.callContext(ctx, kcmOpInitialize, nameBytes, buf.Bytes()); err != nil {
 		return err
 	}
 	if offset, ok := c.KDCTimeOffset(); ok {
 		var offBuf [4]byte
 		secs := int32(offset / time.Second)                 // #nosec G115 -- KDC offset is bounded by cache int32 seconds.
 		binary.BigEndian.PutUint32(offBuf[:], uint32(secs)) // #nosec G115 -- wire encoding of signed int32 bit pattern.
-		_, _ = k.call(kcmOpSetKDCOffset, nameBytes, offBuf[:])
+		_, _ = k.callContext(ctx, kcmOpSetKDCOffset, nameBytes, offBuf[:])
 	}
 	for i, cred := range c.Credentials {
 		if err := marshalV4CredentialInto(&buf, cred); err != nil {
 			return fmt.Errorf("marshal KCM credential %d: %w", i, err)
 		}
-		if _, err := k.call(kcmOpStore, nameBytes, buf.Bytes()); err != nil {
+		if _, err := k.callContext(ctx, kcmOpStore, nameBytes, buf.Bytes()); err != nil {
 			return err
 		}
 	}
@@ -245,17 +262,17 @@ func (k *kcmClient) write(residual string, c *CCache) error {
 	return nil
 }
 
-func (k *kcmClient) destroy(residual string) error {
-	name, err := k.resolveName(residual)
+func (k *kcmClient) destroyContext(ctx context.Context, residual string) error {
+	name, err := k.resolveNameContext(ctx, residual)
 	if err != nil {
 		return err
 	}
-	_, err = k.call(kcmOpDestroy, encodeKCMString(name))
+	_, err = k.callContext(ctx, kcmOpDestroy, encodeKCMString(name))
 	return err
 }
 
-func (k *kcmClient) list() ([]string, error) {
-	uuidReply, err := k.call(kcmOpGetCacheUUIDList)
+func (k *kcmClient) listContext(ctx context.Context) ([]string, error) {
+	uuidReply, err := k.callContext(ctx, kcmOpGetCacheUUIDList)
 	if err != nil {
 		return nil, err
 	}
@@ -264,7 +281,7 @@ func (k *kcmClient) list() ([]string, error) {
 	}
 	names := make([]string, 0, len(uuidReply)/kcmUUIDSize)
 	for off := 0; off < len(uuidReply); off += kcmUUIDSize {
-		nameReply, cerr := k.call(kcmOpGetCacheByUUID, uuidReply[off:off+kcmUUIDSize])
+		nameReply, cerr := k.callContext(ctx, kcmOpGetCacheByUUID, uuidReply[off:off+kcmUUIDSize])
 		if cerr != nil {
 			return nil, cerr
 		}

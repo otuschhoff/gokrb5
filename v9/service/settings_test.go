@@ -2,7 +2,7 @@ package service
 
 import (
 	"bytes"
-	"log"
+	"log/slog"
 	"net/http"
 	"testing"
 	"time"
@@ -21,7 +21,7 @@ func (settingsSessionManager) Get(*http.Request, string) ([]byte, error) { retur
 func TestSettingsOptionsAndDefaults(t *testing.T) {
 	const servicePrincipal = "HTTP/a.example.org"
 	address := types.HostAddress{AddrType: 2, Address: []byte{127, 0, 0, 1}}
-	logger := log.New(&bytes.Buffer{}, "", 0)
+	logger := slog.New(slog.NewTextHandler(&bytes.Buffer{}, nil))
 	manager := settingsSessionManager{}
 	bindings := testApplicationBindings("tls binding")
 	principals := []string{servicePrincipal, "HTTP/b.example.org"}
@@ -54,14 +54,14 @@ func TestSettingsOptionsAndDefaults(t *testing.T) {
 	defaults := NewSettings(keytab.New())
 	if !defaults.DecodePAC() ||
 		defaults.MaxClockSkew() != 5*time.Minute ||
-		defaults.Logger() != nil ||
+		defaults.Logger() == nil ||
 		defaults.SessionManager() != nil ||
 		defaults.SName() != "" {
 		t.Fatalf("defaults = %+v", defaults)
 	}
 }
 
-func checkServiceSettings(t *testing.T, settings *Settings, address types.HostAddress, logger *log.Logger) {
+func checkServiceSettings(t *testing.T, settings *Settings, address types.HostAddress, logger *slog.Logger) {
 	t.Helper()
 	if !settings.RequireHostAddr() ||
 		settings.DecodePAC() ||

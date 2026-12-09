@@ -1,13 +1,12 @@
 package config_test
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/otuschhoff/gokrb5/v9/config"
 )
 
-func ExampleNewFromString() {
+func ExampleParse() {
 	const input = `[realms]
 EXAMPLE.COM = {
 	kdc = kdc.example.com
@@ -19,15 +18,13 @@ EXAMPLE.COM = {
 	default_realm = EXAMPLE.COM
 `
 
-	cfg, err := config.NewFromString(input)
-	warning, isWarning := errors.AsType[config.UnsupportedDirective](err)
-	isFatal := err != nil && !isWarning
-	if cfg == nil || isFatal {
+	cfg, warnings, err := config.Parse(input)
+	if err != nil {
 		fmt.Println("Cannot load config:", err)
 		return
 	}
 
-	if isWarning {
+	for _, warning := range warnings {
 		fmt.Println("Warning:", warning)
 	}
 

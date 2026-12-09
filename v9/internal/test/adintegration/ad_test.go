@@ -4,7 +4,6 @@ package adintegration
 
 import (
 	"errors"
-	"log"
 	"strings"
 	"testing"
 
@@ -19,12 +18,12 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
-func clientSettings() []func(*client.Settings) {
-	return []func(*client.Settings){client.DisablePAReqEncPARep(true)}
+func clientSettings() []client.Option {
+	return []client.Option{client.DisablePAReqEncPARep(true)}
 }
 
 func mustADClientWithPassword(
-	t testing.TB, username, realm, password string, cfg *config.Config, settings ...func(*client.Settings),
+	t testing.TB, username, realm, password string, cfg *config.Config, settings ...client.Option,
 ) *client.Client {
 	t.Helper()
 	cl, err := client.NewWithPassword(username, realm, password, cfg, settings...)
@@ -35,7 +34,7 @@ func mustADClientWithPassword(
 }
 
 func mustADClientWithKeytab(
-	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...func(*client.Settings),
+	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...client.Option,
 ) *client.Client {
 	t.Helper()
 	cl, err := client.NewWithKeytab(username, realm, kt, cfg, settings...)
@@ -46,7 +45,7 @@ func mustADClientWithKeytab(
 }
 
 func mustADClientFromPrincipalName(
-	t testing.TB, princ types.PrincipalName, realm string, cfg *config.Config, settings ...func(*client.Settings),
+	t testing.TB, princ types.PrincipalName, realm string, cfg *config.Config, settings ...client.Option,
 ) *client.Client {
 	t.Helper()
 	cl, err := client.NewFromPrincipalName(princ, realm, cfg, settings...)
@@ -158,7 +157,7 @@ func TestServiceTicketPAC(t *testing.T) {
 	if err := ticket.DecryptEncPart(env.Keytab, nil); err != nil {
 		t.Fatalf("decrypt service ticket: %v", err)
 	}
-	isPAC, pac, err := ticket.GetPACType(env.Keytab, nil, log.Default())
+	isPAC, pac, err := ticket.GetPACType(env.Keytab, nil)
 	if err != nil {
 		t.Fatalf("validate PAC: %v", err)
 	}
@@ -227,7 +226,7 @@ func TestS4U2Proxy(t *testing.T) {
 			if err := ticket.DecryptEncPart(env.Keytab, nil); err != nil {
 				t.Fatalf("decrypt S4U2proxy ticket: %v", err)
 			}
-			isPAC, parsed, err := ticket.GetPACType(env.Keytab, nil, log.Default())
+			isPAC, parsed, err := ticket.GetPACType(env.Keytab, nil)
 			if err != nil {
 				t.Fatalf("validate S4U2proxy PAC: %v", err)
 			}

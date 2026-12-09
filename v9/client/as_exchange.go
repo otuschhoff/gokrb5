@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
@@ -20,6 +21,14 @@ const maxASPreAuthRounds = 5
 
 // ASExchange performs an AS exchange for the client to retrieve a TGT.
 func (cl *Client) ASExchange(realm string, asReq messages.ASReq, referral int) (messages.ASRep, error) {
+	return cl.ASExchangeContext(context.Background(), realm, asReq, referral)
+}
+
+// ASExchangeContext performs an AS exchange for the client to retrieve a TGT
+// using ctx for cancellation and deadline propagation.
+func (cl *Client) ASExchangeContext(
+	ctx context.Context, realm string, asReq messages.ASReq, referral int,
+) (messages.ASRep, error) {
 	if ok, err := cl.IsConfigured(); !ok {
 		return messages.ASRep{}, krberror.Errorf(err, krberror.ConfigError, "AS Exchange cannot be performed")
 	}
@@ -28,7 +37,7 @@ func (cl *Client) ASExchange(realm string, asReq messages.ASReq, referral int) (
 	if err := exchange.prepare(); err != nil {
 		return messages.ASRep{}, err
 	}
-	return exchange.run(referral)
+	return exchange.run(ctx, referral)
 }
 
 type asExchange struct {
@@ -113,24 +122,24 @@ func (x *asExchange) marshalRequest() ([]byte, error) {
 	return b, nil
 }
 
-func (x *asExchange) run(referral int) (messages.ASRep, error) {
+func (x *asExchange) run(ctx context.Context, referral int) (messages.ASRep, error) {
 	for {
 		b, err := x.marshalRequest()
 		if err != nil {
 			return messages.ASRep{}, err
 		}
-		rb, err := x.cl.sendKDCRequest(b, x.realm)
+		rb, err := x.cl.sendKDCRequestContext(ctx, b, x.realm)
 		if err == nil {
 			return x.reply(rb, b)
 		}
-		reply, retry, err := x.handleError(err, referral)
+		reply, retry, err := x.handleError(ctx, err, referral)
 		if err != nil || !retry {
 			return reply, err
 		}
 	}
 }
 
-func (x *asExchange) handleError(cause error, referral int) (messages.ASRep, bool, error) {
+func (x *asExchange) handleError(ctx context.Context, cause error, referral int) (messages.ASRep, bool, error) {
 	e, ok := errors.AsType[messages.KRBError](cause)
 	if !ok {
 		return messages.ASRep{}, false, krberror.Errorf(
@@ -153,7 +162,7 @@ func (x *asExchange) handleError(cause error, referral int) (messages.ASRep, boo
 		x.timeSynced = x.cl.syncKDCTime(e)
 	}
 	if e.ErrorCode == errorcode.KDC_ERR_WRONG_REALM {
-		reply, err := x.refer(e, cause, referral)
+		reply, err := x.refer(ctx, e, cause, referral)
 		return reply, false, err
 	}
 	retry, err := x.transition(e)
@@ -175,11 +184,13 @@ func (x *asExchange) activateAdvertisedFAST(e messages.KRBError) error {
 	return nil
 }
 
-func (x *asExchange) refer(e messages.KRBError, cause error, referral int) (messages.ASRep, error) {
+func (x *asExchange) refer(
+	ctx context.Context, e messages.KRBError, cause error, referral int,
+) (messages.ASRep, error) {
 	if referral > maxExchangeReferrals {
 		return messages.ASRep{}, krberror.Errorf(cause, krberror.KRBMsgError, "maximum number of client referrals exceeded")
 	}
-	return x.cl.ASExchange(e.CRealm, x.request, referral+1)
+	return x.cl.ASExchangeContext(ctx, e.CRealm, x.request, referral+1)
 }
 
 func (x *asExchange) transition(e messages.KRBError) (bool, error) {

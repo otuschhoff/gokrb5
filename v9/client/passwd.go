@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/otuschhoff/gokrb5/v9/kadmin"
@@ -25,11 +26,17 @@ const (
 // ChangePasswd changes the password of the client to the value provided.
 // The stored password is updated only after the server confirms the change.
 func (cl *Client) ChangePasswd(newPasswd string) (bool, error) {
+	return cl.ChangePasswdContext(context.Background(), newPasswd)
+}
+
+// ChangePasswdContext changes the client's password using ctx for cancellation
+// and deadline propagation.
+func (cl *Client) ChangePasswdContext(ctx context.Context, newPasswd string) (bool, error) {
 	ASReq, err := messages.NewASReqForChgPasswd(cl.credentials.Domain(), cl.config, cl.credentials.CName())
 	if err != nil {
 		return false, fmt.Errorf("build AS-REQ for password change: %w", err)
 	}
-	ASRep, err := cl.ASExchange(cl.credentials.Domain(), ASReq, 0)
+	ASRep, err := cl.ASExchangeContext(ctx, cl.credentials.Domain(), ASReq, 0)
 	if err != nil {
 		return false, err
 	}
@@ -44,7 +51,7 @@ func (cl *Client) ChangePasswd(newPasswd string) (bool, error) {
 	if err != nil {
 		return false, krberror.Errorf(err, krberror.KRBMsgError, "build kpasswd request")
 	}
-	r, err := cl.sendToKPasswd(msg)
+	r, err := cl.sendToKPasswdContext(ctx, msg)
 	if err != nil {
 		return false, err
 	}
@@ -62,6 +69,10 @@ func (cl *Client) ChangePasswd(newPasswd string) (bool, error) {
 }
 
 func (cl *Client) sendToKPasswd(msg kadmin.Request) (kadmin.Reply, error) {
+	return cl.sendToKPasswdContext(context.Background(), msg)
+}
+
+func (cl *Client) sendToKPasswdContext(ctx context.Context, msg kadmin.Request) (kadmin.Reply, error) {
 	var r kadmin.Reply
 	realm := cl.credentials.Domain()
 	_, kps, err := cl.config.GetKpasswdServers(realm, true)
@@ -73,7 +84,7 @@ func (cl *Client) sendToKPasswd(msg kadmin.Request) (kadmin.Reply, error) {
 		return r, fmt.Errorf("marshal kpasswd request: %w", err)
 	}
 	tcp := len(b) > cl.config.LibDefaults.UDPPreferenceLimit
-	rb, err := cl.sendToServers(kps, realm, b, tcp)
+	rb, err := cl.sendToServersContext(ctx, kps, realm, b, tcp)
 	if err != nil {
 		return r, err
 	}

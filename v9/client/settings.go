@@ -4,7 +4,8 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
+	"net"
 	"net/http"
 	"time"
 
@@ -14,6 +15,9 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
+// Option configures a client [Settings] instance.
+type Option func(*Settings)
+
 type fastArmorCredentials struct {
 	ticket messages.Ticket
 	key    types.EncryptionKey
@@ -21,10 +25,7 @@ type fastArmorCredentials struct {
 	realm  string
 }
 
-const (
-	defaultKKDCPTimeout = 5 * time.Second
-	clientLogCallDepth  = 2
-)
+const defaultKKDCPTimeout = 5 * time.Second
 
 // Settings holds optional client settings.
 type Settings struct {
@@ -36,13 +37,15 @@ type Settings struct {
 	fastArmorKeytab         *keytab.Keytab
 	requireFAST             bool
 	kkdcpClient             *http.Client
+	dialer                  *net.Dialer
+	attemptTimeout          time.Duration
 	pkinitOptions           *pkinit.ExchangeOptions
 	kdcTimeOffset           time.Duration
-	logger                  *log.Logger
+	logger                  *slog.Logger
 }
 
 // PKINITIdentity enables certificate-based initial authentication.
-func PKINITIdentity(identity *pkinit.Identity) func(*Settings) {
+func PKINITIdentity(identity *pkinit.Identity) Option {
 	return func(settings *Settings) {
 		if settings.pkinitOptions == nil {
 			settings.pkinitOptions = new(pkinit.ExchangeOptions)
@@ -52,7 +55,7 @@ func PKINITIdentity(identity *pkinit.Identity) func(*Settings) {
 }
 
 // PKINITAnchors configures trust anchors for KDC certificate validation.
-func PKINITAnchors(anchors *x509.CertPool) func(*Settings) {
+func PKINITAnchors(anchors *x509.CertPool) Option {
 	return func(settings *Settings) {
 		if settings.pkinitOptions == nil {
 			settings.pkinitOptions = new(pkinit.ExchangeOptions)
@@ -62,7 +65,7 @@ func PKINITAnchors(anchors *x509.CertPool) func(*Settings) {
 }
 
 // PKINITKDCCertificatePolicy configures KDC certificate name, EKU, and revocation validation.
-func PKINITKDCCertificatePolicy(policy pkinit.KDCCertificatePolicy) func(*Settings) {
+func PKINITKDCCertificatePolicy(policy pkinit.KDCCertificatePolicy) Option {
 	return func(settings *Settings) {
 		if settings.pkinitOptions == nil {
 			settings.pkinitOptions = new(pkinit.ExchangeOptions)
@@ -72,7 +75,7 @@ func PKINITKDCCertificatePolicy(policy pkinit.KDCCertificatePolicy) func(*Settin
 }
 
 // PKINITMode selects Diffie-Hellman or RSA reply-key transport.
-func PKINITMode(mode pkinit.Mode) func(*Settings) {
+func PKINITMode(mode pkinit.Mode) Option {
 	return func(settings *Settings) {
 		if settings.pkinitOptions == nil {
 			settings.pkinitOptions = new(pkinit.ExchangeOptions)
@@ -82,7 +85,7 @@ func PKINITMode(mode pkinit.Mode) func(*Settings) {
 }
 
 // PKINITMinimumDHBits sets the minimum accepted finite-field DH size.
-func PKINITMinimumDHBits(bits int) func(*Settings) {
+func PKINITMinimumDHBits(bits int) Option {
 	return func(settings *Settings) {
 		if settings.pkinitOptions == nil {
 			settings.pkinitOptions = new(pkinit.ExchangeOptions)
@@ -92,7 +95,7 @@ func PKINITMinimumDHBits(bits int) func(*Settings) {
 }
 
 // PKINITRequireFreshness requires an RFC 8070 token from the KDC.
-func PKINITRequireFreshness(required bool) func(*Settings) {
+func PKINITRequireFreshness(required bool) Option {
 	return func(settings *Settings) {
 		if settings.pkinitOptions == nil {
 			settings.pkinitOptions = new(pkinit.ExchangeOptions)
@@ -102,7 +105,7 @@ func PKINITRequireFreshness(required bool) func(*Settings) {
 }
 
 // PKINITOCSPResponse includes a caller-provided PA-PK-OCSP-RESPONSE value.
-func PKINITOCSPResponse(response []byte) func(*Settings) {
+func PKINITOCSPResponse(response []byte) Option {
 	return func(settings *Settings) {
 		if settings.pkinitOptions == nil {
 			settings.pkinitOptions = new(pkinit.ExchangeOptions)
@@ -119,7 +122,7 @@ type jsonSettings struct {
 }
 
 // NewSettings creates a new client settings struct.
-func NewSettings(settings ...func(*Settings)) *Settings {
+func NewSettings(settings ...Option) *Settings {
 	s := new(Settings)
 	for _, set := range settings {
 		set(s)
@@ -129,14 +132,14 @@ func NewSettings(settings ...func(*Settings)) *Settings {
 
 // KDCTimeOffset initializes the difference between the KDC clock and the
 // local clock. The client may refine this value from later KDC responses.
-func KDCTimeOffset(offset time.Duration) func(*Settings) {
+func KDCTimeOffset(offset time.Duration) Option {
 	return func(s *Settings) {
 		s.kdcTimeOffset = offset
 	}
 }
 
 // DisablePAReqEncPARep configures the client not to request encrypted PA-REP.
-func DisablePAReqEncPARep(b bool) func(*Settings) {
+func DisablePAReqEncPARep(b bool) Option {
 	return func(s *Settings) {
 		s.disablePAFXFast = b
 	}
@@ -151,7 +154,7 @@ func (s *Settings) DisablePAReqEncPARep() bool {
 // AssumePreAuthentication used to configure the client to assume pre-authentication is required.
 //
 // s := NewSettings(AssumePreAuthentication(true))
-func AssumePreAuthentication(b bool) func(*Settings) {
+func AssumePreAuthentication(b bool) Option {
 	return func(s *Settings) {
 		s.assumePreAuthentication = b
 	}
@@ -163,7 +166,7 @@ func (s *Settings) AssumePreAuthentication() bool {
 }
 
 // FASTArmor configures an armor TGT belonging to the client's principal.
-func FASTArmor(ticket messages.Ticket, key types.EncryptionKey) func(*Settings) {
+func FASTArmor(ticket messages.Ticket, key types.EncryptionKey) Option {
 	return func(s *Settings) {
 		var cname types.PrincipalName
 		s.fastArmor = &fastArmorCredentials{ticket: ticket, key: key, cname: cname, realm: ""}
@@ -173,7 +176,7 @@ func FASTArmor(ticket messages.Ticket, key types.EncryptionKey) func(*Settings) 
 // FASTArmorWithIdentity configures an armor TGT and its client identity.
 func FASTArmorWithIdentity(
 	ticket messages.Ticket, key types.EncryptionKey, cname types.PrincipalName, realm string,
-) func(*Settings) {
+) Option {
 	return func(s *Settings) {
 		s.fastArmor = &fastArmorCredentials{ticket: ticket, key: key, cname: cname, realm: realm}
 	}
@@ -181,14 +184,14 @@ func FASTArmorWithIdentity(
 
 // FASTArmorFromKeytab configures the client to acquire an armor TGT. A
 // machine-account principal is preferred when the keytab contains one.
-func FASTArmorFromKeytab(kt *keytab.Keytab) func(*Settings) {
+func FASTArmorFromKeytab(kt *keytab.Keytab) Option {
 	return func(s *Settings) {
 		s.fastArmorKeytab = kt
 	}
 }
 
 // RequireFAST requires every configured AS and TGS exchange to be armored.
-func RequireFAST(required bool) func(*Settings) {
+func RequireFAST(required bool) Option {
 	return func(s *Settings) {
 		s.requireFAST = required
 	}
@@ -201,31 +204,66 @@ func (s *Settings) RequireFAST() bool {
 
 // KKDCPClient configures the HTTP client used for KDC proxy requests. The
 // client's transport controls TLS trust, client certificates, and proxies.
-func KKDCPClient(httpClient *http.Client) func(*Settings) {
+func KKDCPClient(httpClient *http.Client) Option {
 	return func(s *Settings) {
 		s.kkdcpClient = httpClient
 	}
 }
 
-// Logger used to configure client with a logger.
-//
-// s := NewSettings(kt, Logger(l))
-func Logger(l *log.Logger) func(*Settings) {
+// WithHTTPClient configures the HTTP client used for KKDCP proxy requests.
+func WithHTTPClient(httpClient *http.Client) Option {
+	return KKDCPClient(httpClient)
+}
+
+// WithDialer configures the [*net.Dialer] used for TCP and UDP KDC connections.
+func WithDialer(dialer *net.Dialer) Option {
+	return func(s *Settings) {
+		s.dialer = dialer
+	}
+}
+
+// WithAttemptTimeout configures the per-attempt network timeout for KDC and
+// KKDCP requests. Values <= 0 use the default timeout (5s).
+func WithAttemptTimeout(d time.Duration) Option {
+	return func(s *Settings) {
+		s.attemptTimeout = d
+	}
+}
+
+func (s *Settings) attemptTimeoutDuration() time.Duration {
+	if s != nil && s.attemptTimeout > 0 {
+		return s.attemptTimeout
+	}
+	return kdcTimeout
+}
+
+func (s *Settings) netDialer() *net.Dialer {
+	if s != nil && s.dialer != nil {
+		return s.dialer
+	}
+	return &net.Dialer{Timeout: s.attemptTimeoutDuration()}
+}
+
+// Logger configures the client with a structured [*slog.Logger].
+// If not configured (or nil), logging is discarded via [slog.DiscardHandler].
+func Logger(l *slog.Logger) Option {
 	return func(s *Settings) {
 		s.logger = l
 	}
 }
 
-// Logger returns the client logger instance.
-func (s *Settings) Logger() *log.Logger {
+// Logger returns the configured client logger, or a discard logger if none was set.
+func (s *Settings) Logger() *slog.Logger {
+	if s.logger == nil {
+		return slog.New(slog.DiscardHandler)
+	}
 	return s.logger
 }
 
-// Log will write to the service's logger if it is configured.
+// Log writes a formatted message to the client's structured logger.
 func (cl *Client) Log(format string, v ...any) {
-	if cl.settings.Logger() != nil {
-		// Logging is deliberately best effort behind this void API.
-		_ = cl.settings.Logger().Output(clientLogCallDepth, fmt.Sprintf(format, v...))
+	if cl.settings.logger != nil {
+		cl.settings.logger.Info(fmt.Sprintf(format, v...))
 	}
 }
 

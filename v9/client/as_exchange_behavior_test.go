@@ -134,7 +134,7 @@ func TestASExchangeTopLevelFailures(t *testing.T) {
 		}
 	})
 
-	newClient := func(options ...func(*Settings)) (*Client, messages.ASReq) {
+	newClient := func(options ...Option) (*Client, messages.ASReq) {
 		cfg := config.New()
 		cfg.LibDefaults.DNSLookupKDC = true
 		cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}

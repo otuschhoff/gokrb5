@@ -2,11 +2,11 @@
 package client
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,7 +69,7 @@ func clonePKINITCredentialData(data pac.CredentialData) pac.CredentialData {
 // NewWithPassword creates a new client from a password credential.
 // Set the realm to empty string to use the default realm from config.
 func NewWithPassword(
-	username, realm, password string, krb5conf *config.Config, settings ...func(*Settings),
+	username, realm, password string, krb5conf *config.Config, settings ...Option,
 ) (*Client, error) {
 	if krb5conf == nil {
 		return nil, errors.New("kerberos configuration is nil")
@@ -84,7 +84,7 @@ func NewWithPassword(
 
 // NewWithKeytab creates a new client from a keytab credential.
 func NewWithKeytab(
-	username, realm string, kt *keytab.Keytab, krb5conf *config.Config, settings ...func(*Settings),
+	username, realm string, kt *keytab.Keytab, krb5conf *config.Config, settings ...Option,
 ) (*Client, error) {
 	if krb5conf == nil {
 		return nil, errors.New("kerberos configuration is nil")
@@ -102,7 +102,7 @@ func NewWithKeytab(
 
 // NewFromPrincipalString creates a client from an MIT-style principal string.
 // If the principal omits its realm, the configured default realm is used.
-func NewFromPrincipalString(princ string, krb5conf *config.Config, settings ...func(*Settings)) (*Client, error) {
+func NewFromPrincipalString(princ string, krb5conf *config.Config, settings ...Option) (*Client, error) {
 	if krb5conf == nil {
 		return nil, errors.New("kerberos configuration is nil")
 	}
@@ -124,7 +124,7 @@ func NewFromPrincipalString(princ string, krb5conf *config.Config, settings ...f
 
 // NewFromPrincipalName creates a client from a typed principal name and realm.
 func NewFromPrincipalName(
-	princ types.PrincipalName, realm string, krb5conf *config.Config, settings ...func(*Settings),
+	princ types.PrincipalName, realm string, krb5conf *config.Config, settings ...Option,
 ) (*Client, error) {
 	if krb5conf == nil {
 		return nil, errors.New("kerberos configuration is nil")
@@ -140,7 +140,7 @@ func NewFromPrincipalName(
 //
 // WARNING: A client created from CCache does not automatically renew TGTs.
 // Authentication will fail after the TGT expires.
-func NewFromCCache(c *credentials.CCache, krb5conf *config.Config, settings ...func(*Settings)) (*Client, error) {
+func NewFromCCache(c *credentials.CCache, krb5conf *config.Config, settings ...Option) (*Client, error) {
 	if c == nil {
 		return nil, errors.New("credential cache is nil")
 	}
@@ -277,12 +277,24 @@ func (cl *Client) IsConfigured() (bool, error) {
 
 // Login the client with the KDC via an AS exchange.
 func (cl *Client) Login() error {
+	return cl.LoginContext(context.Background())
+}
+
+// LoginContext logs the client in with the KDC via an AS exchange using ctx
+// for cancellation and deadline propagation.
+func (cl *Client) LoginContext(ctx context.Context) error {
 	var options messages.ASReqOptions
-	return cl.LoginWithOptions(options)
+	return cl.LoginWithOptionsContext(ctx, options)
 }
 
 // LoginWithOptions logs the client in with per-request AS options.
 func (cl *Client) LoginWithOptions(options messages.ASReqOptions) error {
+	return cl.LoginWithOptionsContext(context.Background(), options)
+}
+
+// LoginWithOptionsContext logs the client in with per-request AS options using
+// ctx for cancellation and deadline propagation.
+func (cl *Client) LoginWithOptionsContext(ctx context.Context, options messages.ASReqOptions) error {
 	cl.loginMux.Lock()
 	defer cl.loginMux.Unlock()
 
@@ -296,7 +308,7 @@ func (cl *Client) LoginWithOptions(options messages.ASReqOptions) error {
 	if err != nil {
 		return krberror.Errorf(err, krberror.KRBMsgError, "error generating new AS_REQ")
 	}
-	ASRep, err := cl.ASExchange(cl.credentials.Domain(), ASReq, 0)
+	ASRep, err := cl.ASExchangeContext(ctx, cl.credentials.Domain(), ASReq, 0)
 	if err != nil {
 		return err
 	}
@@ -328,9 +340,15 @@ func intersectETypes(preferred, available []int32) []int32 {
 
 // AffirmLogin will only perform an AS exchange with the KDC if the client does not already have a TGT.
 func (cl *Client) AffirmLogin() error {
+	return cl.AffirmLoginContext(context.Background())
+}
+
+// AffirmLoginContext performs an AS exchange with the KDC using ctx if the
+// client does not already hold a valid TGT.
+func (cl *Client) AffirmLoginContext(ctx context.Context) error {
 	_, endTime, _, _, err := cl.sessionTimes(cl.credentials.Domain())
 	if err != nil || time.Now().UTC().After(endTime) {
-		if lerr := cl.Login(); lerr != nil {
+		if lerr := cl.LoginContext(ctx); lerr != nil {
 			return fmt.Errorf("could not get valid TGT for client's realm: %w", lerr)
 		}
 	}
@@ -539,11 +557,7 @@ func (cl *Client) processPKINITCredentials(part messages.EncTicketPart, key, rep
 	if err := parsed.Unmarshal(entries[0].ADData); err != nil {
 		return fmt.Errorf("decode PKINIT credential PAC: %w", err)
 	}
-	logger := cl.settings.Logger()
-	if logger == nil {
-		logger = log.New(io.Discard, "", 0)
-	}
-	if err := parsed.ProcessPACInfoBuffersWithCredentialKey(key, replyKey, logger); err != nil {
+	if err := parsed.ProcessPACInfoBuffersWithCredentialKey(key, replyKey); err != nil {
 		return fmt.Errorf("process PKINIT credential PAC: %w", err)
 	}
 	var options pac.VerifyOptions
@@ -628,10 +642,17 @@ func (cl *Client) setKDCTimeOffset(offset time.Duration) {
 }
 
 func (cl *Client) sendKDCRequest(request []byte, realm string) ([]byte, error) {
+	return cl.sendKDCRequestContext(context.Background(), request, realm)
+}
+
+func (cl *Client) sendKDCRequestContext(ctx context.Context, request []byte, realm string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("KDC request cancelled: %w", err)
+	}
 	if cl.sendToKDCFunc != nil {
 		return cl.sendToKDCFunc(request, realm)
 	}
-	return cl.sendToKDC(request, realm)
+	return cl.sendToKDCContext(ctx, request, realm)
 }
 
 func (cl *Client) hasLoginCredentials() bool {

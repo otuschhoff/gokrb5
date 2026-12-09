@@ -1,8 +1,6 @@
 package client
 
 import (
-	"bytes"
-	"log"
 	"strings"
 	"testing"
 
@@ -15,7 +13,7 @@ import (
 // credentials from the repository root (krb5.keytab, user, pw). See ad.Environment.
 
 // AD does not return the PA-FX-FAST marker gokrb5 expects alongside PA-REQ-ENC-PA-REP (see USAGE.md).
-func adSettings() []func(*Settings) { return []func(*Settings){DisablePAReqEncPARep(true)} }
+func adSettings() []Option { return []Option{DisablePAReqEncPARep(true)} }
 
 func TestClient_SuccessfulLogin_AD(t *testing.T) {
 	env := ad.Environment(t)
@@ -65,11 +63,8 @@ func TestClient_GetServiceTicket_AD(t *testing.T) {
 	cname := tkt.DecryptedEncPart.CName.PrincipalNameString()
 	assert.True(t, strings.EqualFold(env.User, cname), "ticket cname should be the logged in user")
 
-	w := bytes.NewBufferString("")
-	l := log.New(w, "", 0)
-	isPAC, pac, err := tkt.GetPACType(env.Keytab, nil, l)
+	isPAC, pac, err := tkt.GetPACType(env.Keytab, nil)
 	if err != nil {
-		t.Log(w.String())
 		t.Fatalf("error getting PAC: %v", err)
 	}
 	if !assert.True(t, isPAC, "AD service ticket should carry a PAC") {

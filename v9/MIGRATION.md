@@ -151,3 +151,59 @@ realm := cl.Credentials().Realm()
   `TicketKeyProvider` is configured on `service.Settings`, `service.VerifyAPREQ`
   decrypts the ticket with the provided session key; without a provider it
   continues to fail closed.
+
+## Phase V9-4 Changes (`context.Context`, `*slog.Logger`, `spnego.Transport`, and Focused Interfaces)
+
+### 1. Structured logging with `*slog.Logger` and logger-free decoders (E-01)
+
+- `client.Logger(*slog.Logger)` and `service.Logger(*slog.Logger)` now accept
+  `*slog.Logger` instead of `*log.Logger` and default to `slog.New(slog.DiscardHandler)`.
+- Removed `*log.Logger` parameters from pure decoders:
+  - `(*messages.Ticket).GetPACType(kt, sname)`
+  - `(*messages.Ticket).GetPACTypeWithOptions(kt, sname, options)`
+  - `(*pac.PACType).ProcessPACInfoBuffers(key)`
+  - `(*pac.PACType).ProcessPACInfoBuffersWithCredentialKey(key, credentialKey)`
+
+### 2. Named functional option types (E-02)
+
+- `client.Option` (`type Option func(*Settings)`) and `service.Option`
+  (`type Option func(*Settings)`) replace untyped `func(*Settings)` across
+  `client`, `service`, and `spnego`.
+
+### 3. Config warnings separated from fatal errors (E-03)
+
+- `config.NewFromString`, `config.NewFromReader`, `config.NewFromScanner`,
+  `config.Load`, and `config.LoadWithOptions` now guarantee that `err != nil`
+  always indicates a fatal error (`cfg == nil`).
+- Non-fatal warnings (such as legacy v4 directives or reader-mode unresolved
+  directives) are recorded as `config.Warning` values accessible via
+  `cfg.Warnings()` or the new `config.Parse`, `config.ParseReader`,
+  `config.ParseScanner`, and `config.LoadWithWarnings` helpers.
+
+### 4. `context.Context` propagation & network options (C-01, C-02)
+
+- Added context-aware client methods: `LoginContext`, `LoginWithOptionsContext`,
+  `AffirmLoginContext`, `ASExchangeContext`, `TGSExchangeContext`,
+  `TGSREQGenerateAndExchangeContext`, `GetServiceTicketContext`, and
+  `ChangePasswdContext`.
+- Added configurable client network options: `client.WithDialer(*net.Dialer)`,
+  `client.WithHTTPClient(*http.Client)`, and `client.WithAttemptTimeout(time.Duration)`.
+- Added context-aware credential cache operations (`credentials.LoadCCacheContext`,
+  `WriteCCacheContext`, `DestroyCCacheContext`, `ListCCachesContext`) threading
+  cancellation and deadlines into KCM socket dials and I/O.
+
+### 5. No stored `context.Context` in `spnego`; typed `AcceptResult` & `spnego.Transport` (C-03, P-01)
+
+- Removed stored `context.Context` fields from `spnego.SPNEGO`, `spnego.SPNEGOToken`,
+  and `spnego.KRB5Token`.
+- Added typed `spnego.AcceptResult` with `(*SPNEGO).Accept(ct)` and
+  `(*SPNEGO).Continue(ct)`, plus `Credentials()` accessors on `KRB5Token` and
+  `SPNEGOToken`.
+- Added `spnego.Transport` (`http.RoundTripper`) via `spnego.NewTransport` and
+  `spnego.NewNegotiatingTransport` so callers can compose SPNEGO directly with
+  any standard `*http.Client` without mutating caller requests.
+
+### 6. Composed `crypto/etype` capability interfaces (P-03)
+
+- Decomposed `etype.EType` into focused capability interfaces (`Descriptor`,
+  `BlockLayout`, `Cipher`, `KeyDeriver`, `Checksummer`) embedded into `EType`.

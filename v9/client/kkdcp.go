@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +26,10 @@ func isKKDCPServer(server string) bool {
 }
 
 func (cl *Client) sendKKDCP(proxyURL, realm string, message []byte) ([]byte, error) {
+	return cl.sendKKDCPContext(context.Background(), proxyURL, realm, message)
+}
+
+func (cl *Client) sendKKDCPContext(ctx context.Context, proxyURL, realm string, message []byte) ([]byte, error) {
 	if !isKKDCPServer(proxyURL) {
 		return nil, fmt.Errorf("invalid KKDCP HTTPS URL %q", proxyURL)
 	}
@@ -36,7 +41,9 @@ func (cl *Client) sendKKDCP(proxyURL, realm string, message []byte) ([]byte, err
 	if err != nil {
 		return nil, fmt.Errorf("marshal KKDCP request: %w", err)
 	}
-	req, err := http.NewRequest(http.MethodPost, proxyURL, bytes.NewReader(body))
+	attemptCtx, cancel := context.WithTimeout(ctx, cl.settings.attemptTimeoutDuration())
+	defer cancel()
+	req, err := http.NewRequestWithContext(attemptCtx, http.MethodPost, proxyURL, bytes.NewReader(body))
 	if err != nil {
 		return nil, fmt.Errorf("create KKDCP request: %w", err)
 	}
@@ -87,9 +94,15 @@ func readKKDCPResponse(resp *http.Response, proxyURL string) ([]byte, error) {
 	return reply, nil
 }
 
-func (cl *Client) sendToServers(servers map[int]string, realm string, message []byte, tcp bool) ([]byte, error) {
+func (cl *Client) sendToServersContext(
+	ctx context.Context, servers map[int]string, realm string, message []byte, tcp bool,
+) ([]byte, error) {
 	var errs []error
 	for i := 1; i <= len(servers); i++ {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
+		}
 		server := servers[i]
 		var (
 			reply []byte
@@ -97,11 +110,11 @@ func (cl *Client) sendToServers(servers map[int]string, realm string, message []
 		)
 		switch {
 		case strings.Contains(server, "://"):
-			reply, err = cl.sendKKDCP(server, realm, message)
+			reply, err = cl.sendKKDCPContext(ctx, server, realm, message)
 		case tcp:
-			reply, err = dialSendTCP(map[int]string{1: server}, message)
+			reply, err = cl.dialSendTCPContext(ctx, map[int]string{1: server}, message)
 		default:
-			reply, err = dialSendUDP(map[int]string{1: server}, message)
+			reply, err = cl.dialSendUDPContext(ctx, map[int]string{1: server}, message)
 		}
 		if err == nil {
 			return reply, nil

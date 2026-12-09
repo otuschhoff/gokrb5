@@ -76,12 +76,11 @@ func TestReaderRecordsUnresolvedDirectives(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			cfg, err := NewFromString(tt.input)
+			cfg, warnings, err := Parse(tt.input)
+			require.NoError(t, err)
 			require.NotNil(t, cfg)
-			require.ErrorIs(t, err, ErrUnsupportedDirective)
-			ud, ok := errors.AsType[UnsupportedDirective](err)
-			require.True(t, ok)
-			assert.NotEmpty(t, ud.Directive())
+			require.NotEmpty(t, warnings)
+			assert.NotEmpty(t, warnings[0].Directive)
 			assert.True(t, cfg.HasUnresolvedDirectives())
 			assert.Equal(t, tt.wantKinds, cfg.UnresolvedDirectives())
 		})

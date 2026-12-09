@@ -3,7 +3,7 @@ package spnego
 import (
 	"html"
 	"io"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,7 +28,7 @@ func TestSPNEGO_AD_EndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	l := log.New(os.Stderr, "SPNEGO AD: ", log.LstdFlags)
+	l := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	inner := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		id := credentials.FromHTTPRequestContext(r)
 		_, _ = io.WriteString(

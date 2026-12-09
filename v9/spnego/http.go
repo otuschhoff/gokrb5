@@ -628,8 +628,8 @@ const (
 // SPNEGOKRB5Authenticate is a Kerberos SPNEGO authentication HTTP handler wrapper.
 //
 //nolint:revive // Preserve the published middleware name.
-func SPNEGOKRB5Authenticate(inner http.Handler, kt *keytab.Keytab, settings ...func(*service.Settings)) http.Handler {
-	handlerSettings := make([]func(*service.Settings), 0, len(settings)+1)
+func SPNEGOKRB5Authenticate(inner http.Handler, kt *keytab.Keytab, settings ...service.Option) http.Handler {
+	handlerSettings := make([]service.Option, 0, len(settings)+1)
 	handlerSettings = append(handlerSettings, service.ReplayCache(service.NewReplayCache(0)))
 	handlerSettings = append(handlerSettings, settings...)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -654,7 +654,7 @@ func SPNEGOKRB5Authenticate(inner http.Handler, kt *keytab.Keytab, settings ...f
 	})
 }
 
-func kerberosServiceForRequest(addr string, kt *keytab.Keytab, settings []func(*service.Settings)) *SPNEGO {
+func kerberosServiceForRequest(addr string, kt *keytab.Keytab, settings []service.Option) *SPNEGO {
 	h, err := types.GetHostAddress(addr)
 	if err != nil {
 		spnego := NewAcceptor(kt, settings...)
@@ -662,7 +662,7 @@ func kerberosServiceForRequest(addr string, kt *keytab.Keytab, settings []func(*
 		return spnego
 	}
 	// Explicit settings can override the address derived from the request.
-	return NewAcceptor(kt, append([]func(*service.Settings){service.ClientAddress(h)}, settings...)...)
+	return NewAcceptor(kt, append([]service.Option{service.ClientAddress(h)}, settings...)...)
 }
 
 func acceptKerberosRequest(
@@ -671,26 +671,22 @@ func acceptKerberosRequest(
 	r *http.Request,
 	w http.ResponseWriter,
 ) *credentials.Credentials {
-	authed, ctx, status := spnego.AcceptSecContext(token)
-	switch status.Code {
+	res := spnego.Accept(token)
+	switch res.Status.Code {
 	case gssapi.StatusContinueNeeded:
 		spnegoNegotiateKRB5MechType(spnego, w, "%s - SPNEGO GSS-API continue needed", r.RemoteAddr)
 		return nil
 	case gssapi.StatusComplete:
 	default:
-		spnegoResponseReject(spnego, w, "%s - SPNEGO validation error: %v", r.RemoteAddr, status)
+		spnegoResponseReject(spnego, w, "%s - SPNEGO validation error: %v", r.RemoteAddr, res.Status)
 		return nil
 	}
-	if !authed {
+	if !res.Accepted {
 		spnegoResponseReject(spnego, w, "%s - SPNEGO Kerberos authentication failed", r.RemoteAddr)
 		return nil
 	}
-	if ctx == nil {
-		spnegoResponseReject(spnego, w, "%s - SPNEGO authenticated context is missing credentials", r.RemoteAddr)
-		return nil
-	}
-	id, ok := ctx.Value(ctxCredentials).(*credentials.Credentials)
-	if !ok || id == nil {
+	id := res.Identity
+	if id == nil {
 		spnegoResponseReject(spnego, w, "%s - SPNEGO authenticated context is missing credentials", r.RemoteAddr)
 		return nil
 	}
