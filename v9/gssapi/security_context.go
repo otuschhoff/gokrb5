@@ -7,6 +7,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
+	"slices"
 	"sync"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
@@ -74,6 +76,17 @@ const (
 	keyUsageByteSize    = 4
 	encryptionKeyMarker = 0xAA
 	integrityKeyMarker  = 0x55
+	maxMACDigestSize    = 64
+)
+
+var (
+	wrapExECFiller = [wrapExEC]byte{
+		FillerByte, FillerByte, FillerByte, FillerByte,
+		FillerByte, FillerByte, FillerByte, FillerByte,
+		FillerByte, FillerByte, FillerByte, FillerByte,
+		FillerByte, FillerByte, FillerByte, FillerByte,
+	}
+	zeroIV [16]byte
 )
 
 // Wrap protects a message with integrity and optional confidentiality.
@@ -273,18 +286,29 @@ func (context *SecurityContext) WrapEx(buffers []IOVBuffer) ([]byte, error) {
 	}
 
 	flags := context.senderFlags(true)
-	wireHeader := wrapHeader(flags, wrapExEC, rrc, context.sendSequence)
-	encHeader := wrapHeader(flags, wrapExEC, 0, context.sendSequence)
+	totalPlainLen := confounderLen + sealedLen + wrapExEC + HdrLen
+	cipherPlaintext := make([]byte, totalPlainLen)
+	defer clear(cipherPlaintext)
 
-	confounder := make([]byte, confounderLen)
+	confounder := cipherPlaintext[:confounderLen]
 	if _, err := rand.Read(confounder); err != nil {
 		return nil, fmt.Errorf("generate RFC 4121 WrapEx confounder: %w", err)
 	}
-	ecFiller := bytes.Repeat([]byte{FillerByte}, wrapExEC)
+	offset := confounderLen
+	for _, buf := range buffers {
+		if buf.Type == IOVBufferData {
+			offset += copy(cipherPlaintext[offset:], buf.Data)
+		}
+	}
+	ecFiller := cipherPlaintext[offset : offset+wrapExEC]
+	copy(ecFiller, wrapExECFiller[:])
+	encHeader := cipherPlaintext[offset+wrapExEC : offset+wrapExEC+HdrLen]
+	writeWrapHeader(encHeader, flags, wrapExEC, 0, context.sendSequence)
 
-	cipherPlaintext := assembleWrapExPlaintext(confounder, buffers, sealedLen, ecFiller, encHeader)
 	usage := context.sendSealUsage()
-	ke, err := enctype.DeriveKey(context.key.KeyValue, keyUsageBytes(usage, encryptionKeyMarker))
+	var encUsage [keyUsageByteSize + 1]byte
+	fillKeyUsageBytes(&encUsage, usage, encryptionKeyMarker)
+	ke, err := enctype.DeriveKey(context.key.KeyValue, encUsage[:])
 	if err != nil {
 		return nil, fmt.Errorf("derive RFC 4121 WrapEx encryption key: %w", err)
 	}
@@ -294,27 +318,34 @@ func (context *SecurityContext) WrapEx(buffers []IOVBuffer) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encrypt RFC 4121 WrapEx buffers: %w", err)
 	}
+	if len(ciphertext) != totalPlainLen {
+		return nil, fmt.Errorf("unexpected RFC 4121 WrapEx ciphertext length %d, want %d", len(ciphertext), totalPlainLen)
+	}
 	encConfounder := ciphertext[:confounderLen]
 	encSealed := ciphertext[confounderLen : confounderLen+sealedLen]
 	encTail := ciphertext[confounderLen+sealedLen:]
 
-	macData := cipherPlaintext[confounderLen : confounderLen+sealedLen]
+	var tagBuf [maxMACDigestSize]byte
+	var tag []byte
 	if isRFC8009EType(context.key.KeyType) {
-		macData = encSealed
+		tag, err = context.computeWrapExMACRFC8009(enctype, usage, encConfounder, buffers, encSealed, encTail, &tagBuf)
+	} else {
+		plainSealed := cipherPlaintext[confounderLen : confounderLen+sealedLen]
+		tag, err = context.computeWrapExMACRFC3962(
+			enctype, usage, confounder, buffers, plainSealed, ecFiller, encHeader, &tagBuf,
+		)
 	}
-	tag, err := context.computeWrapExMAC(
-		enctype, usage, confounder, encConfounder, buffers, macData, ecFiller, encHeader, encTail,
-	)
 	if err != nil {
 		return nil, err
 	}
 
 	scatterIOVData(buffers, encSealed)
-	trailer := make([]byte, 0, HdrLen+len(encTail)+len(tag)+len(encConfounder))
-	trailer = append(trailer, wireHeader...)
-	trailer = append(trailer, encTail...)
-	trailer = append(trailer, tag...)
-	trailer = append(trailer, encConfounder...)
+	trailer := make([]byte, HdrLen+len(encTail)+len(tag)+len(encConfounder))
+	writeWrapHeader(trailer[:HdrLen], flags, wrapExEC, rrc, context.sendSequence)
+	pos := HdrLen
+	pos += copy(trailer[pos:], encTail)
+	pos += copy(trailer[pos:], tag)
+	copy(trailer[pos:], encConfounder)
 
 	context.sendSequence++
 	return trailer, nil
@@ -360,30 +391,36 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 	if len(trailerBody) != expectedBodyLen {
 		return fmt.Errorf("invalid RFC 4121 WrapEx trailer length %d, want %d", len(trailer), HdrLen+expectedBodyLen)
 	}
-	effectiveRRC, err := resolveWrapExRotation(rrc, ec, hmacLen)
-	if err != nil {
+	if _, err := resolveWrapExRotation(rrc, ec, hmacLen); err != nil {
 		return err
 	}
 
-	body := make([]byte, 0, len(trailerBody)+sealedLen)
-	body = append(body, trailerBody...)
+	// Trailer body layout after rotation by (ec + HdrLen + hmacLen):
+	// encTail (ec + HdrLen) || receivedTag (hmacLen) || encConfounder (confounderLen).
+	tailLen := ec + HdrLen
+	encTailSlice := trailerBody[:tailLen]
+	receivedTag := trailerBody[tailLen : tailLen+hmacLen]
+	encConfounderSlice := trailerBody[tailLen+hmacLen:]
+
+	ciphertext := make([]byte, confounderLen+sealedLen+tailLen)
+	copy(ciphertext[:confounderLen], encConfounderSlice)
+	offset := confounderLen
 	for _, buf := range buffers {
 		if buf.Type == IOVBufferData {
-			body = append(body, buf.Data...)
+			offset += copy(ciphertext[offset:], buf.Data)
 		}
 	}
-	rotateLeft(body, effectiveRRC)
+	copy(ciphertext[offset:], encTailSlice)
 
-	ciphertext := body[:len(body)-hmacLen]
-	receivedTag := body[len(body)-hmacLen:]
 	encConfounder := ciphertext[:confounderLen]
 	encSealed := ciphertext[confounderLen : confounderLen+sealedLen]
 	encTail := ciphertext[confounderLen+sealedLen:]
 
 	usage := context.receiveSealUsage()
+	var tagBuf [maxMACDigestSize]byte
 	if isRFC8009EType(context.key.KeyType) {
-		expectedTag, macErr := context.computeWrapExMAC(
-			enctype, usage, nil, encConfounder, buffers, encSealed, nil, nil, encTail,
+		expectedTag, macErr := context.computeWrapExMACRFC8009(
+			enctype, usage, encConfounder, buffers, encSealed, encTail, &tagBuf,
 		)
 		if macErr != nil {
 			return macErr
@@ -393,7 +430,9 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 		}
 	}
 
-	ke, err := enctype.DeriveKey(context.key.KeyValue, keyUsageBytes(usage, encryptionKeyMarker))
+	var encUsage [keyUsageByteSize + 1]byte
+	fillKeyUsageBytes(&encUsage, usage, encryptionKeyMarker)
+	ke, err := enctype.DeriveKey(context.key.KeyValue, encUsage[:])
 	if err != nil {
 		return fmt.Errorf("derive RFC 4121 UnwrapEx decryption key: %w", err)
 	}
@@ -403,14 +442,18 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 	if err != nil {
 		return fmt.Errorf("decrypt RFC 4121 WrapEx buffers: %w", err)
 	}
+	defer clear(plaintext)
+	if len(plaintext) != len(ciphertext) {
+		return fmt.Errorf("unexpected RFC 4121 WrapEx plaintext length %d, want %d", len(plaintext), len(ciphertext))
+	}
 	confounder := plaintext[:confounderLen]
 	plainSealed := plaintext[confounderLen : confounderLen+sealedLen]
 	plainEC := plaintext[confounderLen+sealedLen : confounderLen+sealedLen+ec]
 	plainHeader := plaintext[confounderLen+sealedLen+ec:]
 
 	if !isRFC8009EType(context.key.KeyType) {
-		expectedTag, macErr := context.computeWrapExMAC(
-			enctype, usage, confounder, nil, buffers, plainSealed, plainEC, plainHeader, nil,
+		expectedTag, macErr := context.computeWrapExMACRFC3962(
+			enctype, usage, confounder, buffers, plainSealed, plainEC, plainHeader, &tagBuf,
 		)
 		if macErr != nil {
 			return macErr
@@ -420,9 +463,10 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 		}
 	}
 
-	expectedHeader := append([]byte(nil), header...)
+	var expectedHeader [HdrLen]byte
+	copy(expectedHeader[:], header)
 	expectedHeader[6], expectedHeader[7] = 0, 0
-	if !hmac.Equal(plainHeader, expectedHeader) {
+	if !hmac.Equal(plainHeader, expectedHeader[:]) {
 		return errors.New("RFC 4121 encrypted header mismatch")
 	}
 
@@ -443,24 +487,6 @@ func validateIOVBuffers(buffers []IOVBuffer) (int, error) {
 		}
 	}
 	return sealedLen, nil
-}
-
-func assembleWrapExPlaintext(
-	confounder []byte,
-	buffers []IOVBuffer,
-	sealedLen int,
-	ecFiller, encHeader []byte,
-) []byte {
-	out := make([]byte, 0, len(confounder)+sealedLen+len(ecFiller)+len(encHeader))
-	out = append(out, confounder...)
-	for _, buf := range buffers {
-		if buf.Type == IOVBufferData {
-			out = append(out, buf.Data...)
-		}
-	}
-	out = append(out, ecFiller...)
-	out = append(out, encHeader...)
-	return out
 }
 
 func scatterIOVData(buffers []IOVBuffer, data []byte) {
@@ -488,37 +514,57 @@ func resolveWrapExRotation(rrc, ec, hmacLen int) (int, error) {
 	}
 }
 
-func (context *SecurityContext) computeWrapExMAC(
+func (context *SecurityContext) computeWrapExMACRFC3962(
 	enctype etype.EType,
 	usage uint32,
-	confounder, encConfounder []byte,
+	confounder []byte,
 	buffers []IOVBuffer,
-	dataBytes, ecFiller, encHeader, encTail []byte,
+	plainSealed, ecFiller, encHeader []byte,
+	dst *[maxMACDigestSize]byte,
 ) ([]byte, error) {
-	ki, err := enctype.DeriveKey(context.key.KeyValue, keyUsageBytes(usage, integrityKeyMarker))
+	var kiUsage [keyUsageByteSize + 1]byte
+	fillKeyUsageBytes(&kiUsage, usage, integrityKeyMarker)
+	ki, err := enctype.DeriveKey(context.key.KeyValue, kiUsage[:])
 	if err != nil {
 		return nil, fmt.Errorf("derive RFC 4121 WrapEx integrity key: %w", err)
 	}
 	defer clear(ki)
 
 	mac := hmac.New(enctype.GetHashFunc(), ki)
-	if isRFC8009EType(context.key.KeyType) {
-		ivz := make([]byte, enctype.GetConfounderByteSize())
-		mac.Write(ivz)
-		mac.Write(encConfounder)
-		writeIOVBuffersToMAC(mac, buffers, dataBytes)
-		mac.Write(encTail)
-	} else {
-		mac.Write(confounder)
-		writeIOVBuffersToMAC(mac, buffers, dataBytes)
-		mac.Write(ecFiller)
-		mac.Write(encHeader)
-	}
+	mac.Write(confounder)
+	writeIOVBuffersToMAC(mac, buffers, plainSealed)
+	mac.Write(ecFiller)
+	mac.Write(encHeader)
 	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
-	return mac.Sum(nil)[:hmacLen], nil
+	return mac.Sum(dst[:0])[:hmacLen], nil
 }
 
-func writeIOVBuffersToMAC(mac interface{ Write([]byte) (int, error) }, buffers []IOVBuffer, dataBytes []byte) {
+func (context *SecurityContext) computeWrapExMACRFC8009(
+	enctype etype.EType,
+	usage uint32,
+	encConfounder []byte,
+	buffers []IOVBuffer,
+	encSealed, encTail []byte,
+	dst *[maxMACDigestSize]byte,
+) ([]byte, error) {
+	var kiUsage [keyUsageByteSize + 1]byte
+	fillKeyUsageBytes(&kiUsage, usage, integrityKeyMarker)
+	ki, err := enctype.DeriveKey(context.key.KeyValue, kiUsage[:])
+	if err != nil {
+		return nil, fmt.Errorf("derive RFC 4121 WrapEx integrity key: %w", err)
+	}
+	defer clear(ki)
+
+	mac := hmac.New(enctype.GetHashFunc(), ki)
+	mac.Write(zeroIV[:enctype.GetConfounderByteSize()])
+	mac.Write(encConfounder)
+	writeIOVBuffersToMAC(mac, buffers, encSealed)
+	mac.Write(encTail)
+	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
+	return mac.Sum(dst[:0])[:hmacLen], nil
+}
+
+func writeIOVBuffersToMAC(mac io.Writer, buffers []IOVBuffer, dataBytes []byte) {
 	offset := 0
 	for _, buf := range buffers {
 		if buf.Type == IOVBufferData {
@@ -530,11 +576,9 @@ func writeIOVBuffersToMAC(mac interface{ Write([]byte) (int, error) }, buffers [
 	}
 }
 
-func keyUsageBytes(usage uint32, marker byte) []byte {
-	buf := make([]byte, keyUsageByteSize+1)
-	binary.BigEndian.PutUint32(buf, usage)
-	buf[keyUsageByteSize] = marker
-	return buf
+func fillKeyUsageBytes(dst *[keyUsageByteSize + 1]byte, usage uint32, marker byte) {
+	binary.BigEndian.PutUint32(dst[:keyUsageByteSize], usage)
+	dst[keyUsageByteSize] = marker
 }
 
 func isRFC8009EType(keyType int32) bool {
@@ -646,12 +690,16 @@ func (context *SecurityContext) receiveSignUsage() uint32 {
 
 func wrapHeader(flags byte, ec, rrc uint16, sequence uint64) []byte {
 	header := make([]byte, HdrLen)
+	writeWrapHeader(header, flags, ec, rrc, sequence)
+	return header
+}
+
+func writeWrapHeader(header []byte, flags byte, ec, rrc uint16, sequence uint64) {
 	copy(header, wrapTokenID()[:])
 	header[2], header[3] = flags, FillerByte
 	binary.BigEndian.PutUint16(header[4:6], ec)
 	binary.BigEndian.PutUint16(header[6:8], rrc)
 	binary.BigEndian.PutUint64(header[8:16], sequence)
-	return header
 }
 
 func checksumWrapHeader(header []byte) []byte {
@@ -667,8 +715,12 @@ func rotateLeft(value []byte, count int) {
 		return
 	}
 	count %= len(value)
-	rotated := append(append([]byte(nil), value[count:]...), value[:count]...)
-	copy(value, rotated)
+	if count == 0 {
+		return
+	}
+	slices.Reverse(value[:count])
+	slices.Reverse(value[count:])
+	slices.Reverse(value)
 }
 
 func rotateRight(value []byte, count int) {

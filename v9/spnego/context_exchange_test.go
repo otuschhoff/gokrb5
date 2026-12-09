@@ -611,6 +611,17 @@ func TestSPNEGOFramedDCEContextExchange(t *testing.T) {
 	requireSecurityContextsExchange(t, initiator, acceptor)
 }
 
+func TestSPNEGOFramedDCERejectsNonResponseContinuation(t *testing.T) {
+	initiator, _, initial := newContextExchangeWithOptions(t, KRB5TokenAPREQOptions{
+		GSSAPIFlags:     []int{gssapi.ContextFlagDCEStyle, gssapi.ContextFlagInteg},
+		SPNEGOFramedDCE: true,
+	})
+	initToken := mustSPNEGOTestType[*SPNEGOToken](t, initial)
+	authenticated, _, status := initiator.ContinueSecContext(initToken)
+	require.False(t, authenticated)
+	require.Equal(t, gssapi.StatusDefectiveToken, status.Code)
+}
+
 func TestSPNEGOInvalidAcceptorTokens(t *testing.T) {
 	acceptor := NewAcceptor(keytab.New())
 	init := new(SPNEGOToken)

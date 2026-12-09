@@ -366,3 +366,81 @@ func TestSecurityContextWrapExRejectsInvalidInputs(t *testing.T) {
 	err = acceptor.UnwrapEx(nil, badRRCTrailer)
 	assert.ErrorContains(t, err, "invalid RFC 4121 WrapEx rotation count")
 }
+
+func TestSecurityContextWrapExPreservesInterleavedBufferOrder(t *testing.T) {
+	t.Parallel()
+
+	for _, key := range allAESTestKeys() {
+		t.Run(fmt.Sprintf("etype-%d", key.KeyType), func(t *testing.T) {
+			t.Parallel()
+
+			initiator := mustSecurityContext(t, key, true, 0, 0, true)
+			acceptor := mustSecurityContext(t, key, false, 0, 0, true)
+
+			aadMid := []byte("INTERLEAVED-AAD")
+			part1Plain := []byte("first-sealed-segment")
+			part2Plain := []byte("second-sealed-segment")
+
+			part1 := append([]byte(nil), part1Plain...)
+			part2 := append([]byte(nil), part2Plain...)
+			trailer, err := initiator.WrapEx([]IOVBuffer{
+				{Type: IOVBufferData, Data: part1},
+				{Type: IOVBufferSignOnly, Data: aadMid},
+				{Type: IOVBufferData, Data: part2},
+			})
+			require.NoError(t, err)
+
+			// Moving aadMid before part1 must fail MAC verification.
+			p1Copy := append([]byte(nil), part1...)
+			p2Copy := append([]byte(nil), part2...)
+			err = acceptor.UnwrapEx([]IOVBuffer{
+				{Type: IOVBufferSignOnly, Data: aadMid},
+				{Type: IOVBufferData, Data: p1Copy},
+				{Type: IOVBufferData, Data: p2Copy},
+			}, trailer)
+			require.Error(t, err)
+			assert.Equal(t, part1, p1Copy)
+			assert.Equal(t, part2, p2Copy)
+
+			// Original order succeeds.
+			err = acceptor.UnwrapEx([]IOVBuffer{
+				{Type: IOVBufferData, Data: part1},
+				{Type: IOVBufferSignOnly, Data: aadMid},
+				{Type: IOVBufferData, Data: part2},
+			}, trailer)
+			require.NoError(t, err)
+			assert.Equal(t, part1Plain, part1)
+			assert.Equal(t, part2Plain, part2)
+		})
+	}
+}
+
+func BenchmarkSecurityContextWrapExUnwrapEx(b *testing.B) {
+	for _, key := range allAESTestKeys() {
+		b.Run(fmt.Sprintf("etype-%d", key.KeyType), func(b *testing.B) {
+			initiator := mustSecurityContext(b, key, true, 0, 0, true)
+			acceptor := mustSecurityContext(b, key, false, 0, 0, true)
+
+			header := make([]byte, 24)
+			stub := make([]byte, 4096)
+			secTrailer := make([]byte, 8)
+			bufs := []IOVBuffer{
+				{Type: IOVBufferSignOnly, Data: header},
+				{Type: IOVBufferData, Data: stub},
+				{Type: IOVBufferSignOnly, Data: secTrailer},
+			}
+
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				trailer, err := initiator.WrapEx(bufs)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if err := acceptor.UnwrapEx(bufs, trailer); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

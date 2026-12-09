@@ -545,6 +545,12 @@ func (s *SPNEGO) continueDCEInitiator(
 ) (bool, context.Context, gssapi.Status) {
 	spnegoToken, isSPNEGO := ct.(*SPNEGOToken)
 	if isSPNEGO {
+		if !isResponseToken(spnegoToken) {
+			return false, credentialsContext(s.creds), gssapi.Status{
+				Code:    gssapi.StatusDefectiveToken,
+				Message: "continuation token is not a NegTokenResp",
+			}
+		}
 		if err := s.validateInitiatorResponse(&spnegoToken.NegTokenResp); err != nil {
 			return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusBadMech, Message: err.Error()}
 		}
@@ -617,7 +623,7 @@ func (s *SPNEGO) dceFinalReply(
 		SequenceNumber: s.sequenceNumber,
 	}, replyKey)
 	if err != nil {
-		return KRB5Token{}, fmt.Errorf("%w", err)
+		return KRB5Token{}, fmt.Errorf("create DCE final AP_REP: %w", err)
 	}
 	finalToken := NewKRB5TokenAPREP(finalReply, raw)
 	if contextErr := s.completeSecurityContext(true); contextErr != nil {
