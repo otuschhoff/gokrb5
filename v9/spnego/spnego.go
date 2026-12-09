@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -247,7 +248,11 @@ func (s *SPNEGO) ContinueSecContext(ct gssapi.ContextToken) (bool, context.Conte
 
 // Log writes a formatted message to the service's structured logger.
 func (s *SPNEGO) Log(format string, v ...any) {
-	s.serviceSettings.Logger().Info(fmt.Sprintf(format, v...))
+	logger := s.serviceSettings.Logger()
+	if !logger.Enabled(context.Background(), slog.LevelInfo) {
+		return
+	}
+	logger.Info(fmt.Sprintf(format, v...))
 }
 
 func (s *SPNEGO) verifyInitialToken(ct gssapi.ContextToken) (*KRB5Token, context.Context, bool, gssapi.Status) {

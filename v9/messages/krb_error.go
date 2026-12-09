@@ -58,7 +58,7 @@ func NewKRBError(sname types.PrincipalName, realm string, code int32, etext stri
 
 // Unmarshal bytes b into the KRBError struct.
 func (k *KRBError) Unmarshal(b []byte) error {
-	_, err := asn1.UnmarshalWithParams(b, k, fmt.Sprintf("application,explicit,tag:%v", asnapptag.KRBError))
+	_, err := asn1.UnmarshalWithParams(b, k, "application,explicit,tag:30")
 	if err != nil {
 		return krberror.Errorf(err, krberror.EncodingError, "KRB_ERROR unmarshal error")
 	}

@@ -2,7 +2,6 @@ package messages
 
 import (
 	"encoding/asn1"
-	"fmt"
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
@@ -62,7 +61,7 @@ func NewAPRepFromAuthenticator(
 
 // Unmarshal bytes b into the APRep struct.
 func (a *APRep) Unmarshal(b []byte) error {
-	_, err := asn1.UnmarshalWithParams(b, a, fmt.Sprintf("application,explicit,tag:%v", asnapptag.APREP))
+	_, err := asn1.UnmarshalWithParams(b, a, "application,explicit,tag:15")
 	if err != nil {
 		return processUnmarshalReplyError(b, err)
 	}
@@ -94,7 +93,7 @@ func (a *APRep) Marshal() ([]byte, error) {
 
 // Unmarshal bytes b into the APRep encrypted part struct.
 func (a *EncAPRepPart) Unmarshal(b []byte) error {
-	_, err := asn1.UnmarshalWithParams(b, a, fmt.Sprintf("application,explicit,tag:%v", asnapptag.EncAPRepPart))
+	_, err := asn1.UnmarshalWithParams(b, a, "application,explicit,tag:27")
 	if err != nil {
 		return krberror.Errorf(err, krberror.EncodingError, "AP_REP unmarshal error")
 	}

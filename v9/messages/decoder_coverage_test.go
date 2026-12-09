@@ -4,7 +4,6 @@ import (
 	"encoding/asn1"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -161,7 +160,7 @@ func TestMessageUnmarshalByteFlipRobustness(t *testing.T) {
 func TestKDCReqMsgTypeMismatch(t *testing.T) {
 	b := mustDecodeHex(t, testdata.MarshaledKRB5as_req)
 	var m marshalKDCReq
-	_, err := asn1.UnmarshalWithParams(b, &m, fmt.Sprintf("application,explicit,tag:%v", asnapptag.ASREQ))
+	_, err := asn1.UnmarshalWithParams(b, &m, "application,explicit,tag:10")
 	require.NoError(t, err)
 
 	m.MsgType = msgtype.KRB_TGS_REQ

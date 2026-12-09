@@ -4,6 +4,7 @@ package keytab
 
 import (
 	"bytes"
+	"crypto/subtle"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -565,7 +566,7 @@ func (kt *Keytab) Merge(other *Keytab) int {
 				entry.Key.KeyType == candidate.Key.KeyType &&
 				entry.Principal.NameType == candidate.Principal.NameType &&
 				entry.Principal.Realm == candidate.Principal.Realm &&
-				principalMatches(entry.Principal, candidate.Principal) &&
+				subtle.ConstantTimeCompare(entry.Key.KeyValue, candidate.Key.KeyValue) == 1 &&
 				bytes.Equal(entry.Key.KeyValue, candidate.Key.KeyValue)
 		}) {
 			continue

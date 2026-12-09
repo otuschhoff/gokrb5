@@ -5,7 +5,6 @@ package messages
 
 import (
 	"encoding/asn1"
-	"fmt"
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/config"
@@ -83,7 +82,7 @@ type LastReq struct {
 // Unmarshal bytes b into the ASRep struct.
 func (k *ASRep) Unmarshal(b []byte) error {
 	var m marshalKDCRep
-	_, err := asn1.UnmarshalWithParams(b, &m, fmt.Sprintf("application,explicit,tag:%v", asnapptag.ASREP))
+	_, err := asn1.UnmarshalWithParams(b, &m, "application,explicit,tag:11")
 	if err != nil {
 		return processUnmarshalReplyError(b, err)
 	}
@@ -138,7 +137,7 @@ func (k *ASRep) Marshal() ([]byte, error) {
 // Unmarshal bytes b into the TGSRep struct.
 func (k *TGSRep) Unmarshal(b []byte) error {
 	var m marshalKDCRep
-	_, err := asn1.UnmarshalWithParams(b, &m, fmt.Sprintf("application,explicit,tag:%v", asnapptag.TGSREP))
+	_, err := asn1.UnmarshalWithParams(b, &m, "application,explicit,tag:13")
 	if err != nil {
 		return processUnmarshalReplyError(b, err)
 	}
@@ -206,12 +205,12 @@ func (m *marshalKDCRep) replyFields(tkt Ticket) KDCRepFields {
 
 // Unmarshal bytes b into encrypted part of KRB_KDC_REP.
 func (e *EncKDCRepPart) Unmarshal(b []byte) error {
-	_, err := asn1.UnmarshalWithParams(b, e, fmt.Sprintf("application,explicit,tag:%v", asnapptag.EncASRepPart))
+	_, err := asn1.UnmarshalWithParams(b, e, "application,explicit,tag:25")
 	if err != nil {
 		// Try using tag 26
 		// Ref: RFC 4120 - mentions that some implementations use application tag number 26 wether or not the reply is
 		// a AS-REP or a TGS-REP.
-		_, err = asn1.UnmarshalWithParams(b, e, fmt.Sprintf("application,explicit,tag:%v", asnapptag.EncTGSRepPart))
+		_, err = asn1.UnmarshalWithParams(b, e, "application,explicit,tag:26")
 		if err != nil {
 			return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling encrypted part within KDC_REP")
 		}

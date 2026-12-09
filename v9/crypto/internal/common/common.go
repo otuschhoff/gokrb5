@@ -85,11 +85,16 @@ func GetHash(pt, key []byte, usage []byte, etype etype.EType) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("unable to derive key for checksum: %w", err)
 	}
+	defer clear(k)
 	mac := hmac.New(etype.GetHashFunc(), k)
-	p := make([]byte, len(pt))
-	copy(p, pt)
-	mac.Write(p)
-	return mac.Sum(nil)[:etype.GetHMACBitLength()/bitsPerByte], nil
+	mac.Write(pt)
+	const maxDigestSize = 64
+	var sumBuf [maxDigestSize]byte
+	sum := mac.Sum(sumBuf[:0])
+	hmacLen := etype.GetHMACBitLength() / bitsPerByte
+	out := make([]byte, hmacLen)
+	copy(out, sum[:hmacLen])
+	return out, nil
 }
 
 // GetChecksumHash returns a keyed checksum hash of the bytes provided.

@@ -1,12 +1,12 @@
 package pkinit
 
 import (
-	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha1" // #nosec G505 -- RFC 4556 fixes the PKAuthenticator request-body digest.
+	"crypto/subtle"
 	"crypto/x509"
 	"encoding/asn1"
 	"errors"
@@ -347,7 +347,7 @@ func validatePKINITAuthPack(authPack *AuthPack, body *messages.KDCReqBody, optio
 		return fmt.Errorf("marshal PKINIT KDC request body: %w", err)
 	}
 	checksum := sha1.Sum(bodyDER) // #nosec G401 -- verify the RFC 4556 paChecksum in the signed AuthPack.
-	if !bytes.Equal(checksum[:], auth.PAChecksum) || auth.Nonce != int64(body.Nonce) {
+	if subtle.ConstantTimeCompare(checksum[:], auth.PAChecksum) != 1 || auth.Nonce != int64(body.Nonce) {
 		return errors.New("PKINIT AuthPack does not bind the KDC request")
 	}
 	return nil

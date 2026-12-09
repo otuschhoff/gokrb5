@@ -19,7 +19,7 @@ func TestReplayCacheUpdatesAuthenticatorMetadata(t *testing.T) {
 	authenticator.Cusec = 1
 	authenticator.SubKey = types.EncryptionKey{KeyType: 18, KeyValue: []byte("second key")}
 	cache.AddEntry(service, authenticator)
-	entry, ok := cache.entries[replayCacheClient{name: `["user"]`, realm: ""}]
+	entry, ok := cache.entries[replayCacheClient{name: encodePrincipalKey([]string{"user"}), realm: ""}]
 	if !ok || entry.seqNumber != 2 || string(entry.subKey.KeyValue) != "second key" || len(entry.replayMap) != 2 {
 		t.Fatalf("updated cache entry = %+v, found %v", entry, ok)
 	}
@@ -84,7 +84,7 @@ func TestReplayCacheConcurrentDistinctUpdates(t *testing.T) {
 		})
 	}
 	workersDone.Wait()
-	entry := cache.entries[replayCacheClient{name: `["user"]`, realm: ""}]
+	entry := cache.entries[replayCacheClient{name: encodePrincipalKey([]string{"user"}), realm: ""}]
 	if len(entry.replayMap) != workers {
 		t.Fatalf("retained %d replay records, want %d", len(entry.replayMap), workers)
 	}
@@ -157,6 +157,21 @@ func TestNewReplayCacheWithLimitEvictsOldest(t *testing.T) {
 	}
 	if !rc.IsReplay(svc, a2) || !rc.IsReplay(svc, a3) {
 		t.Fatal("most recent authenticators were evicted prematurely")
+	}
+}
+
+func BenchmarkReplayCacheIsReplay(b *testing.B) {
+	rc := NewReplayCacheWithLimit(0, 65536)
+	svc := types.NewPrincipalName(2, "HTTP/server.example.com")
+	auth := replayTestAuthenticator(types.NewPrincipalName(1, "alice"), time.Now().UTC())
+	auth.CRealm = "EXAMPLE.COM"
+	rc.IsReplay(svc, auth)
+
+	b.ReportAllocs()
+	for b.Loop() {
+		if !rc.IsReplay(svc, auth) {
+			b.Fatal("expected replay hit")
+		}
 	}
 }
 

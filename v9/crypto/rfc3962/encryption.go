@@ -49,6 +49,7 @@ func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, [
 		if err != nil {
 			return []byte{}, []byte{}, fmt.Errorf("error deriving key for encryption: %w", err)
 		}
+		defer clear(k)
 	}
 
 	// Encrypt the data
@@ -91,6 +92,7 @@ func DecryptMessage(key, ciphertext []byte, usage uint32, e etype.EType) ([]byte
 	if err != nil {
 		return nil, fmt.Errorf("error deriving key: %w", err)
 	}
+	defer clear(k)
 	// Strip off the checksum from the end
 	b, err := e.DecryptData(k, ciphertext[:len(ciphertext)-checksumSize])
 	if err != nil {

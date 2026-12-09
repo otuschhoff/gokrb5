@@ -2,10 +2,8 @@ package messages
 
 import (
 	"encoding/asn1"
-	"fmt"
 	"time"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/asnapptag"
 	"github.com/otuschhoff/gokrb5/v9/iana/msgtype"
 	"github.com/otuschhoff/gokrb5/v9/krberror"
 	"github.com/otuschhoff/gokrb5/v9/types"
@@ -31,7 +29,7 @@ type KRBSafeBody struct {
 
 // Unmarshal bytes b into the KRBSafe struct.
 func (s *KRBSafe) Unmarshal(b []byte) error {
-	_, err := asn1.UnmarshalWithParams(b, s, fmt.Sprintf("application,explicit,tag:%v", asnapptag.KRBSafe))
+	_, err := asn1.UnmarshalWithParams(b, s, "application,explicit,tag:20")
 	if err != nil {
 		return processUnmarshalReplyError(b, err)
 	}

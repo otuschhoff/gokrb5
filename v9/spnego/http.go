@@ -623,6 +623,9 @@ const (
 	HTTPHeaderAuthResponseValueKey = "Negotiate"
 	// UnauthorizedMsg is the message returned in the body when authentication fails.
 	UnauthorizedMsg = "Unauthorised.\n"
+	// defaultReplayCacheMaxEntries bounds the default middleware replay cache
+	// to prevent unbounded memory growth under authenticator floods.
+	defaultReplayCacheMaxEntries = 65536
 )
 
 // SPNEGOKRB5Authenticate is a Kerberos SPNEGO authentication HTTP handler wrapper.
@@ -630,7 +633,7 @@ const (
 //nolint:revive // Preserve the published middleware name.
 func SPNEGOKRB5Authenticate(inner http.Handler, kt *keytab.Keytab, settings ...service.Option) http.Handler {
 	handlerSettings := make([]service.Option, 0, len(settings)+1)
-	handlerSettings = append(handlerSettings, service.ReplayCache(service.NewReplayCache(0)))
+	handlerSettings = append(handlerSettings, service.ReplayCache(service.NewReplayCacheWithLimit(0, defaultReplayCacheMaxEntries)))
 	handlerSettings = append(handlerSettings, settings...)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		spnego := kerberosServiceForRequest(r.RemoteAddr, kt, handlerSettings)

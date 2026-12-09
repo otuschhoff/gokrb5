@@ -81,7 +81,7 @@ func (a *Authenticator) GenerateSeqNumberAndSubKey(keyType int32, keySize int) e
 
 // Unmarshal bytes into the Authenticator.
 func (a *Authenticator) Unmarshal(b []byte) error {
-	params := fmt.Sprintf("application,explicit,tag:%v", asnapptag.Authenticator)
+	params := "application,explicit,tag:2"
 	if _, err := asn1.UnmarshalWithParams(b, a, params); err != nil {
 		return fmt.Errorf("decode authenticator: %w", err)
 	}

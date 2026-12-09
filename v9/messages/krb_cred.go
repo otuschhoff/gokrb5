@@ -3,7 +3,6 @@ package messages
 import (
 	"encoding/asn1"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
@@ -87,7 +86,7 @@ func NewKRBCred(tickets []Ticket, ticketInfo []KrbCredInfo, key types.Encryption
 // Unmarshal bytes b into the KRBCred struct.
 func (k *KRBCred) Unmarshal(b []byte) error {
 	var m marshalKRBCred
-	_, err := asn1.UnmarshalWithParams(b, &m, fmt.Sprintf("application,explicit,tag:%v", asnapptag.KRBCred))
+	_, err := asn1.UnmarshalWithParams(b, &m, "application,explicit,tag:22")
 	if err != nil {
 		return processUnmarshalReplyError(b, err)
 	}
@@ -166,7 +165,7 @@ func (k *KRBCred) DecryptEncPart(key types.EncryptionKey) error {
 
 // Unmarshal bytes b into the encrypted part of KRB_CRED.
 func (k *EncKrbCredPart) Unmarshal(b []byte) error {
-	_, err := asn1.UnmarshalWithParams(b, k, fmt.Sprintf("application,explicit,tag:%v", asnapptag.EncKrbCredPart))
+	_, err := asn1.UnmarshalWithParams(b, k, "application,explicit,tag:29")
 	if err != nil {
 		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling EncKrbCredPart")
 	}

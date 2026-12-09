@@ -541,7 +541,7 @@ func (k *TGSReq) SetPADataWithSubkey(tgt Ticket, sessionKey types.EncryptionKey)
 // Unmarshal bytes b into the ASReq struct.
 func (k *ASReq) Unmarshal(b []byte) error {
 	var m marshalKDCReq
-	_, err := asn1.UnmarshalWithParams(b, &m, fmt.Sprintf("application,explicit,tag:%v", asnapptag.ASREQ))
+	_, err := asn1.UnmarshalWithParams(b, &m, "application,explicit,tag:10")
 	if err != nil {
 		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling AS_REQ")
 	}
@@ -569,7 +569,7 @@ func (k *ASReq) Unmarshal(b []byte) error {
 // Unmarshal bytes b into the TGSReq struct.
 func (k *TGSReq) Unmarshal(b []byte) error {
 	var m marshalKDCReq
-	_, err := asn1.UnmarshalWithParams(b, &m, fmt.Sprintf("application,explicit,tag:%v", asnapptag.TGSREQ))
+	_, err := asn1.UnmarshalWithParams(b, &m, "application,explicit,tag:12")
 	if err != nil {
 		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling TGS_REQ")
 	}

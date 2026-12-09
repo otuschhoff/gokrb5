@@ -15,8 +15,9 @@ License: http://www.apache.org/licenses/LICENSE-2.0
 */
 
 const (
-	bitsPerByte = 8
-	lowBitMask  = 1
+	bitsPerByte   = 8
+	lowBitMask    = 1
+	nfoldRotation = 13
 )
 
 // Nfold expands the key to ensure it is not smaller than one cipher block.
@@ -28,62 +29,55 @@ func Nfold(m []byte, n int) []byte {
 	if len(m) == 0 || n <= 0 || n%bitsPerByte != 0 {
 		return nil
 	}
-	k := len(m) * bitsPerByte
+	inBytes := len(m)
+	outBytes := n / bitsPerByte
+	inBits := inBytes * bitsPerByte
+	lcmBytes := lcm(outBytes, inBytes)
 
-	// Get the lowest common multiple of the two bit sizes
-	lcm := lcm(n, k)
-	replications := lcm / k
-	var sumBytes []byte
-
-	const rotationBits = 13
-	for i := range replications {
-		rotation := rotationBits * i
-		sumBytes = append(sumBytes, rotateRight(m, rotation)...)
-	}
-
-	foldBytes := n / bitsPerByte
-	nfold := make([]byte, foldBytes)
-	sum := make([]byte, foldBytes)
-	if len(sumBytes) < foldBytes {
-		return nil
-	}
-	for i := 0; i < lcm/n; i++ {
-		for j := range foldBytes {
-			sum[j] = sumBytes[j+(i*len(sum))]
+	out := make([]byte, outBytes)
+	blocks := lcmBytes / outBytes
+	for blk := range blocks {
+		base := blk * outBytes
+		carry := 0
+		for j := outBytes - 1; j >= 0; j-- {
+			idx := base + j
+			b := rotatedByte(m, inBytes, inBits, idx)
+			sum := int(out[j]) + int(b) + carry
+			out[j] = byte(sum & 0xff)
+			carry = sum >> bitsPerByte
 		}
-		nfold = onesComplementAddition(nfold, sum)
-	}
-	return nfold
-}
-
-func onesComplementAddition(n1, n2 []byte) []byte {
-	numBits := len(n1) * bitsPerByte
-	out := make([]byte, len(n1))
-	carry := 0
-	for i := numBits - 1; i > -1; i-- {
-		n1b := getBit(&n1, i)
-		n2b := getBit(&n2, i)
-		s := n1b + n2b + carry
-
-		setBit(&out, i, s&lowBitMask)
-		carry = s >> 1
-	}
-	if carry == 1 {
-		carryArray := make([]byte, len(n1))
-		carryArray[len(carryArray)-1] = 1
-		out = onesComplementAddition(out, carryArray)
+		for carry != 0 {
+			for j := outBytes - 1; j >= 0 && carry != 0; j-- {
+				sum := int(out[j]) + carry
+				out[j] = byte(sum & 0xff)
+				carry = sum >> bitsPerByte
+			}
+		}
 	}
 	return out
 }
 
-func rotateRight(b []byte, step int) []byte {
-	out := make([]byte, len(b))
-	bitLen := len(b) * bitsPerByte
-	for i := range bitLen {
-		v := getBit(&b, i)
-		setBit(&out, (i+step)%bitLen, v)
+func rotatedByte(m []byte, inBytes, inBits, idx int) byte {
+	if len(m) == 0 {
+		return 0
 	}
-	return out
+	copyIdx := idx / inBytes
+	byteInCopy := idx % inBytes
+	rot := (nfoldRotation * copyIdx) % inBits
+	srcBit := byteInCopy*bitsPerByte - rot
+	if srcBit < 0 {
+		srcBit += inBits
+	}
+	srcByte := srcBit / bitsPerByte
+	bitOff := uint(srcBit % bitsPerByte)
+	if bitOff == 0 {
+		return m[srcByte]
+	}
+	nextByte := srcByte + 1
+	if nextByte == inBytes {
+		nextByte = 0
+	}
+	return (m[srcByte] << bitOff) | (m[nextByte] >> (bitsPerByte - bitOff))
 }
 
 func lcm(x, y int) int {
@@ -95,20 +89,4 @@ func gcd(x, y int) int {
 		x, y = y, x%y
 	}
 	return x
-}
-
-func getBit(b *[]byte, p int) int {
-	pByte := p / bitsPerByte
-	pBit := uint(p % bitsPerByte)
-	vByte := (*b)[pByte]
-	vInt := int(vByte >> (bitsPerByte - (pBit + 1)) & lowBitMask)
-	return vInt
-}
-
-func setBit(b *[]byte, p, v int) {
-	pByte := p / bitsPerByte
-	pBit := uint(p % bitsPerByte)
-	oldByte := (*b)[pByte]
-	newByte := byte(v<<(bitsPerByte-(pBit+1))) | oldByte // #nosec G115 -- v is one bit and the shift is 0..7.
-	(*b)[pByte] = newByte
 }

@@ -47,7 +47,7 @@ func NewKRBPriv(part EncKrbPrivPart) KRBPriv {
 
 // Unmarshal bytes b into the KRBPriv struct.
 func (k *KRBPriv) Unmarshal(b []byte) error {
-	_, err := asn1.UnmarshalWithParams(b, k, fmt.Sprintf("application,explicit,tag:%v", asnapptag.KRBPriv))
+	_, err := asn1.UnmarshalWithParams(b, k, "application,explicit,tag:21")
 	if err != nil {
 		return processUnmarshalReplyError(b, err)
 	}
@@ -63,7 +63,7 @@ func (k *KRBPriv) Unmarshal(b []byte) error {
 
 // Unmarshal bytes b into the EncKrbPrivPart struct.
 func (k *EncKrbPrivPart) Unmarshal(b []byte) error {
-	_, err := asn1.UnmarshalWithParams(b, k, fmt.Sprintf("application,explicit,tag:%v", asnapptag.EncKrbPrivPart))
+	_, err := asn1.UnmarshalWithParams(b, k, "application,explicit,tag:28")
 	if err != nil {
 		return krberror.Errorf(err, krberror.EncodingError, "KRB_PRIV unmarshal error")
 	}

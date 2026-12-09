@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
@@ -262,7 +263,7 @@ func (s *Settings) Logger() *slog.Logger {
 
 // Log writes a formatted message to the client's structured logger.
 func (cl *Client) Log(format string, v ...any) {
-	if cl.settings.logger != nil {
+	if cl.settings.logger != nil && cl.settings.logger.Enabled(context.Background(), slog.LevelInfo) {
 		cl.settings.logger.Info(fmt.Sprintf(format, v...))
 	}
 }

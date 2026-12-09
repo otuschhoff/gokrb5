@@ -28,7 +28,10 @@ func Encrypt(key, iv, plaintext []byte) ([]byte, []byte, error) {
 	if plainLen <= aes.BlockSize {
 		out := make([]byte, aes.BlockSize)
 		copy(out, plaintext)
-		cipher.NewCBCEncrypter(block, iv).CryptBlocks(out, out)
+		for i := range aes.BlockSize {
+			out[i] ^= iv[i]
+		}
+		block.Encrypt(out, out)
 		return out, out, nil
 	}
 

@@ -124,7 +124,7 @@ func NewTicketWithKey(
 
 // Unmarshal bytes b into a Ticket struct.
 func (t *Ticket) Unmarshal(b []byte) error {
-	params := fmt.Sprintf("application,explicit,tag:%d", asnapptag.Ticket)
+	params := "application,explicit,tag:1"
 	if _, err := asn1.UnmarshalWithParams(b, t, params); err != nil {
 		return fmt.Errorf("decode ticket: %w", err)
 	}
@@ -149,7 +149,7 @@ func (t *Ticket) AppendMarshal(dst []byte) ([]byte, error) {
 
 // Unmarshal bytes b into the EncTicketPart struct.
 func (t *EncTicketPart) Unmarshal(b []byte) error {
-	params := fmt.Sprintf("application,explicit,tag:%d", asnapptag.EncTicketPart)
+	params := "application,explicit,tag:3"
 	if _, err := asn1.UnmarshalWithParams(b, t, params); err != nil {
 		return fmt.Errorf("decode encrypted ticket part: %w", err)
 	}

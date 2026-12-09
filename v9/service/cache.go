@@ -2,7 +2,8 @@
 package service
 
 import (
-	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -49,12 +50,29 @@ type replayCacheEntry struct {
 	presentedTime time.Time
 }
 
+func encodePrincipalKey(components []string) string {
+	total := 0
+	for _, c := range components {
+		total += len(c) + 4
+	}
+	var b strings.Builder
+	b.Grow(total)
+	var numBuf [20]byte
+	for _, c := range components {
+		b.Write(strconv.AppendInt(numBuf[:0], int64(len(c)), 10))
+		b.WriteByte(':')
+		b.WriteString(c)
+		b.WriteByte(';')
+	}
+	return b.String()
+}
+
 func replayCacheKeys(sname types.PrincipalName, a types.Authenticator) (replayCacheClient, replayCacheKey) {
-	// Quoted components distinguish names containing "/" from multiple components.
-	client := replayCacheClient{name: fmt.Sprintf("%q", a.CName.NameString), realm: a.CRealm}
+	// Length-prefixed components distinguish names containing "/" from multiple components.
+	client := replayCacheClient{name: encodePrincipalKey(a.CName.NameString), realm: a.CRealm}
 	key := replayCacheKey{
 		clientTime:  a.CTime.Add(time.Duration(a.Cusec) * time.Microsecond).UTC(),
-		serviceName: fmt.Sprintf("%q", sname.NameString),
+		serviceName: encodePrincipalKey(sname.NameString),
 	}
 	return client, key
 }
@@ -127,6 +145,7 @@ func (c *Cache) ClearOldEntries(d time.Duration) {
 			}
 		}
 		if len(ce.replayMap) == 0 {
+			ce.subKey.Clear()
 			delete(c.entries, ke)
 		}
 	}
@@ -201,6 +220,7 @@ func (c *Cache) evictOldestLocked() {
 	delete(ce.replayMap, oldestKey)
 	c.totalEntries--
 	if len(ce.replayMap) == 0 {
+		ce.subKey.Clear()
 		delete(c.entries, oldestClient)
 	}
 }
