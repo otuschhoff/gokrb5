@@ -1,5 +1,18 @@
 # Changelog
 
+## [v9.0.2] - 2026-12-09
+
+### Fixed
+
+- Implemented exclusive whole-file locking on Windows in `keytab.AppendToFile`
+  (`v8/keytab/file_windows.go` and `v9/keytab/file_windows.go`) using
+  `windows.LockFileEx` (`LOCKFILE_EXCLUSIVE_LOCK`) and `windows.UnlockFileEx`
+  from `golang.org/x/sys/windows`. Previously, `lockFile` and `unlockFile` were
+  no-ops on Windows, allowing concurrent `AppendToFile` calls to race when
+  inspecting file size and writing the keytab header or entries, corrupting the
+  keytab and failing `TestAppendToFileCreatesHeaderAndAppendsConcurrently` on
+  `windows-latest`.
+
 ## [v9.0.1] - 2026-12-09
 
 ### Fixed
