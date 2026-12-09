@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -47,6 +48,17 @@ func (cl *Client) GetServiceTicketForUser(
 	userRealm, spn string,
 	optionFns ...S4UOption,
 ) (messages.Ticket, types.EncryptionKey, error) {
+	return cl.GetServiceTicketForUserContext(context.Background(), user, userRealm, spn, optionFns...)
+}
+
+// GetServiceTicketForUserContext obtains an S4U2self ticket for user to spn
+// using ctx for cancellation and deadline propagation.
+func (cl *Client) GetServiceTicketForUserContext(
+	ctx context.Context,
+	user types.PrincipalName,
+	userRealm, spn string,
+	optionFns ...S4UOption,
+) (messages.Ticket, types.EncryptionKey, error) {
 	if userRealm == "" {
 		userRealm = cl.credentials.Realm()
 	}
@@ -61,7 +73,7 @@ func (cl *Client) GetServiceTicketForUser(
 			"obtain TGT for S4U2self user realm %s: %w", userRealm, err,
 		)
 	}
-	reply, err := cl.s4u2SelfExchange(service, user, userRealm, userRealm, tgt, tgtKey, options)
+	reply, err := cl.s4u2SelfExchange(ctx, service, user, userRealm, userRealm, tgt, tgtKey, options)
 	if err != nil {
 		return messages.Ticket{}, types.EncryptionKey{}, err
 	}
@@ -71,6 +83,17 @@ func (cl *Client) GetServiceTicketForUser(
 
 // GetServiceTicketOnBehalfOf obtains an S4U2proxy ticket using evidence.
 func (cl *Client) GetServiceTicketOnBehalfOf(
+	evidence messages.Ticket,
+	spn string,
+	optionFns ...S4UOption,
+) (messages.Ticket, types.EncryptionKey, error) {
+	return cl.GetServiceTicketOnBehalfOfContext(context.Background(), evidence, spn, optionFns...)
+}
+
+// GetServiceTicketOnBehalfOfContext obtains an S4U2proxy ticket using evidence
+// and ctx for cancellation and deadline propagation.
+func (cl *Client) GetServiceTicketOnBehalfOfContext(
+	ctx context.Context,
 	evidence messages.Ticket,
 	spn string,
 	optionFns ...S4UOption,
@@ -93,7 +116,7 @@ func (cl *Client) GetServiceTicketOnBehalfOf(
 			"obtain TGT for S4U2proxy target realm %s: %w", targetRealm, err,
 		)
 	}
-	reply, err := cl.s4u2ProxyExchange(target, targetRealm, tgt, tgtKey, evidence, options)
+	reply, err := cl.s4u2ProxyExchange(ctx, target, targetRealm, tgt, tgtKey, evidence, options)
 	if err != nil {
 		return messages.Ticket{}, types.EncryptionKey{}, err
 	}
@@ -142,6 +165,7 @@ func (cl *Client) s4uProxyTGT(targetRealm string) (messages.Ticket, types.Encryp
 }
 
 func (cl *Client) s4u2SelfExchange(
+	ctx context.Context,
 	service, user types.PrincipalName,
 	userRealm, kdcRealm string,
 	tgt messages.Ticket,
@@ -165,7 +189,7 @@ func (cl *Client) s4u2SelfExchange(
 			return messages.TGSRep{}, fmt.Errorf("build S4U2self request: %w", err)
 		}
 		reply, retry, err := cl.exchangeS4USelfRequest(
-			request, kdcRealm, sessionKey, paForUserOnly, options.forwardable,
+			ctx, request, kdcRealm, sessionKey, paForUserOnly, options.forwardable,
 		)
 		if err != nil {
 			return messages.TGSRep{}, err
@@ -193,13 +217,14 @@ func (cl *Client) s4u2SelfExchange(
 
 // exchangeS4USelfRequest reports whether to retry with PA-FOR-USER only.
 func (cl *Client) exchangeS4USelfRequest(
+	ctx context.Context,
 	request messages.TGSReq,
 	realm string,
 	sessionKey types.EncryptionKey,
 	paForUserOnly bool,
 	forwardable *bool,
 ) (messages.TGSRep, bool, error) {
-	reply, err := cl.exchangeS4URequest(request, realm, sessionKey)
+	reply, err := cl.exchangeS4URequest(ctx, request, realm, sessionKey)
 	canFallback := !paForUserOnly && request.PAData.Contains(patype.PA_S4U_X509_USER)
 	if err != nil {
 		if canFallback && isKDCError(err, errorcode.KDC_ERR_PADATA_TYPE_NOSUPP) {
@@ -254,6 +279,7 @@ func s4uReferralRealm(reply messages.TGSRep) (string, error) {
 }
 
 func (cl *Client) s4u2ProxyExchange(
+	ctx context.Context,
 	target types.PrincipalName,
 	kdcRealm string,
 	tgt messages.Ticket,
@@ -273,7 +299,7 @@ func (cl *Client) s4u2ProxyExchange(
 		if err != nil {
 			return messages.TGSRep{}, fmt.Errorf("build S4U2proxy request: %w", err)
 		}
-		reply, err := cl.exchangeS4URequest(request, kdcRealm, sessionKey)
+		reply, err := cl.exchangeS4URequest(ctx, request, kdcRealm, sessionKey)
 		if err != nil {
 			return messages.TGSRep{}, classifyS4UError(err, true)
 		}
@@ -290,6 +316,7 @@ func (cl *Client) s4u2ProxyExchange(
 }
 
 func (cl *Client) exchangeS4URequest(
+	ctx context.Context,
 	request messages.TGSReq,
 	realm string,
 	sessionKey types.EncryptionKey,
@@ -298,7 +325,7 @@ func (cl *Client) exchangeS4URequest(
 	if err != nil {
 		return messages.TGSRep{}, krberror.Errorf(err, krberror.EncodingError, "marshal S4U TGS-REQ")
 	}
-	replyBytes, err := cl.sendKDCRequest(requestBytes, realm)
+	replyBytes, err := cl.sendKDCRequestContext(ctx, requestBytes, realm)
 	if err != nil {
 		return messages.TGSRep{}, err
 	}

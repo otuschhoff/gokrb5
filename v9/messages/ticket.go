@@ -133,12 +133,18 @@ func (t *Ticket) Unmarshal(b []byte) error {
 
 // Marshal the Ticket.
 func (t *Ticket) Marshal() ([]byte, error) {
+	return t.AppendMarshal(nil)
+}
+
+// AppendMarshal appends the application-tagged DER encoding of the Ticket to
+// dst and returns the extended slice.
+func (t *Ticket) AppendMarshal(dst []byte) ([]byte, error) {
 	b, err := asn1tools.Marshal(*t)
 	if err != nil {
 		return nil, fmt.Errorf("encode ticket: %w", err)
 	}
 	b = asn1tools.AddASNAppTag(b, asnapptag.Ticket)
-	return b, nil
+	return append(dst, b...), nil
 }
 
 // Unmarshal bytes b into the EncTicketPart struct.

@@ -35,6 +35,13 @@ jobs:
         run: |
           go mod tidy -diff
           go -C examples mod tidy -diff
+      - name: Build examples
+        run: |
+          for f in example.go example_ad.go http_client.go http_server.go long_running_client.go; do
+            (cd examples && go build -o /dev/null "$f")
+          done
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
 
   unit:
     name: Unit v9 (${{ matrix.os }})

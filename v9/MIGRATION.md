@@ -207,3 +207,18 @@ realm := cl.Credentials().Realm()
 
 - Decomposed `etype.EType` into focused capability interfaces (`Descriptor`,
   `BlockLayout`, `Cipher`, `KeyDeriver`, `Checksummer`) embedded into `EType`.
+
+## Phase V9-5 Release Polish
+
+- **Context-aware DNS, S4U, and delegation:** Added `config.Config.GetKDCsContext`,
+  `GetKpasswdServersContext`, `client.Client.GetServiceTicketForUserContext`,
+  `GetServiceTicketOnBehalfOfContext`, and `GetDelegatedCredentialContext`.
+- **RFC 5280 CRL verification:** `pkinit` CRL checks now use
+  `x509.ParseRevocationList` + `CheckSignatureFrom` (preserving PEM CRL support
+  while enforcing `KeyUsageCRLSign` on CRL issuers).
+- **Per-message buffer reuse:** Added `AppendMarshal(dst []byte) ([]byte, error)`
+  to `gssapi.WrapToken`, `gssapi.MICToken`, and `messages.Ticket`.
+- **Key zeroing & bounded replay cache:** `(*client.Client).Destroy()` now zeroes
+  session and cached service-ticket keys in place; added
+  `service.NewReplayCacheWithLimit(d, maxEntries)` to bound in-memory replay
+  tracking under flood conditions.

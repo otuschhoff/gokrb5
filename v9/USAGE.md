@@ -6,9 +6,9 @@ Version 8 includes MIT-compatible command-line tools for acquiring, inspecting,
 and destroying credentials:
 
 ```sh
-go install github.com/otuschhoff/gokrb5/v8/cmd/gokinit
-go install github.com/otuschhoff/gokrb5/v8/cmd/goklist
-go install github.com/otuschhoff/gokrb5/v8/cmd/gokdestroy
+go install github.com/otuschhoff/gokrb5/v9/cmd/gokinit
+go install github.com/otuschhoff/gokrb5/v9/cmd/goklist
+go install github.com/otuschhoff/gokrb5/v9/cmd/gokdestroy
 ```
 
 `gokinit` honors `KRB5_CONFIG`, `KRB5CCNAME`, `KRB5_KTNAME`, and
@@ -58,7 +58,7 @@ described [here](https://web.mit.edu/kerberos/krb5-latest/doc/admin/conf_files/k
 Config instances can be created by loading from a file path or by passing a string, io.Reader or bufio.Scanner to the 
 relevant method:
 ```go
-import "github.com/otuschhoff/gokrb5/v8/config"
+import "github.com/otuschhoff/gokrb5/v9/config"
 cfg, err := config.Load("/path/to/config/file")
 cfg, err := config.NewFromString(krb5Str) //String must have appropriate newline separations
 cfg, err := config.NewFromReader(reader)
@@ -67,7 +67,7 @@ cfg, err := config.NewFromScanner(scanner)
 ### Keytab files
 Standard keytab files can be read from a file or from a slice of bytes:
 ```go
-import 	"github.com/otuschhoff/gokrb5/v8/keytab"
+import 	"github.com/otuschhoff/gokrb5/v9/keytab"
 ktFromFile, err := keytab.Load("/path/to/file.keytab")
 ktFromBytes, err := keytab.Parse(b)
 
@@ -107,21 +107,22 @@ caches are currently supported for writing.
 
 ### Kerberos Client
 **Create** a client instance with either a password or a keytab.
-A configuration must also be passed. Additionally optional additional settings can be provided.
+A non-nil configuration must be passed; constructors validate inputs and return `(*Client, error)`.
 ```go
-import 	"github.com/otuschhoff/gokrb5/v8/client"
-cl := client.NewWithPassword("username", "REALM.COM", "password", cfg)
-cl := client.NewWithKeytab("username", "REALM.COM", kt, cfg)
-```
-Optional settings are provided using the functions defined in the ``client/settings.go`` source file.
+import "github.com/otuschhoff/gokrb5/v9/client"
 
-**Login**:
+cl, err := client.NewWithPassword("username", "REALM.COM", "password", cfg)
+cl, err := client.NewWithKeytab("username", "REALM.COM", kt, cfg)
+```
+Optional settings are typed `client.Option` values defined in `client/settings.go` (including `client.Logger(*slog.Logger)`, `client.WithDialer`, `client.WithHTTPClient`, and `client.WithAttemptTimeout`).
+
+**Login** (with optional `context.Context` cancellation):
 ```go
-err := cl.Login()
+err := cl.LoginContext(ctx)
 ```
 Kerberos Ticket Granting Tickets (TGT) will be automatically renewed unless the client was created from a CCache.
 
-A client can be **destroyed** with the following method:
+A client can be **destroyed** (zeroing in-memory credentials and session keys) with:
 ```go
 cl.Destroy()
 ```
@@ -135,7 +136,7 @@ status are validated before the AS reply key is accepted.
 
 ```go
 identity, err := pkinit.FromPEM(certificatePEM, privateKeyPEM, pin)
-cl := client.NewFromPrincipalName(principal, "EXAMPLE.COM", cfg,
+cl, err := client.NewFromPrincipalName(principal, "EXAMPLE.COM", cfg,
 	client.PKINITIdentity(identity),
 	client.PKINITKDCCertificatePolicy(pkinit.KDCCertificatePolicy{
 		Roots: roots,
@@ -145,7 +146,7 @@ cl := client.NewFromPrincipalName(principal, "EXAMPLE.COM", cfg,
 	}),
 	client.PKINITMinimumDHBits(2048),
 )
-err = cl.Login()
+err = cl.LoginContext(ctx)
 ```
 
 PKINIT exchanges support RFC 8070 freshness tokens, RFC 8636 SHA-2 KDFs,
@@ -204,7 +205,7 @@ random HttpOnly cookie for up to two minutes.
 The client can armor AS exchanges with an existing TGT and session key:
 
 ```go
-cl := client.NewWithPassword("username", "REALM.COM", "password", cfg,
+cl, err := client.NewWithPassword("username", "REALM.COM", "password", cfg,
 	client.FASTArmor(armorTGT, armorSessionKey),
 )
 ```
@@ -212,7 +213,7 @@ cl := client.NewWithPassword("username", "REALM.COM", "password", cfg,
 When the armor identity differs from the client identity, provide it explicitly:
 
 ```go
-cl := client.NewWithPassword("username", "REALM.COM", "password", cfg,
+cl, err := client.NewWithPassword("username", "REALM.COM", "password", cfg,
 	client.FASTArmorWithIdentity(armorTGT, armorSessionKey, armorPrincipal, armorRealm),
 )
 ```
@@ -252,7 +253,7 @@ required:
 
 ```go
 httpClient := &http.Client{Transport: transport, Timeout: 10 * time.Second}
-cl := client.NewWithPassword("username", "EXAMPLE.ORG", "password", cfg,
+cl, err := client.NewWithPassword("username", "EXAMPLE.ORG", "password", cfg,
 	client.KKDCPClient(httpClient),
 )
 ```
@@ -402,7 +403,7 @@ kt, err := keytab.Load("/path/to/file.keytab")
 if err != nil {
 	panic(err.Error())
 }
-cl := client.NewWithKeytab("username", "REALM.COM", kt)
+cl, err := client.NewWithKeytab("username", "REALM.COM", kt)
 cl.WithConfig(cfg)
 
 ok, err := cl.ChangePasswd("newpassword")
@@ -438,10 +439,10 @@ The configuration details of the client will be written to the ``io.Writer`` pro
 
 #### SPNEGO/Kerberos HTTP Service
 A HTTP handler wrapper can be used to implement Kerberos SPNEGO authentication for web services.
-To configure the wrapper the keytab for the SPN and a Logger are required:
+To configure the wrapper, supply the keytab for the SPN and any optional `service.Option` values (such as a `*slog.Logger` or bounded `service.ReplayStore`):
 ```go
 kt, err := keytab.Load("/path/to/file.keytab")
-l := log.New(os.Stderr, "GOKRB5 Service: ", log.Ldate|log.Ltime|log.Lshortfile)
+l := slog.Default()
 ```
 Create a handler function of the application's handling method (apphandler in the example below):
 ```go
@@ -449,16 +450,23 @@ h := http.HandlerFunc(apphandler)
 ```
 Configure the HTTP handler:
 ```go
-http.Handler("/", spnego.SPNEGOKRB5Authenticate(h, &kt, service.Logger(l)))
+http.Handle("/", spnego.SPNEGOKRB5Authenticate(h, kt, service.Logger(l)))
 ```
-The handler to be wrapped and the keytab are required arguments. 
+The handler to be wrapped and the keytab are required arguments.
 Additional optional settings can be provided, such as the logger shown above.
+
+For client-side HTTP SPNEGO requests, compose `spnego.Transport` with any standard `*http.Client`:
+```go
+httpClient := &http.Client{
+	Transport: spnego.NewTransport(http.DefaultTransport, cl, "HTTP/service.example.com"),
+}
+```
 
 Another example of optional settings may be that when using Active Directory where the SPN is mapped to a user account 
 the keytab may contain an entry for this user account. In this case this should be specified as below with the 
 ``KeytabPrincipal``:
 ```go
-http.Handler("/", spnego.SPNEGOKRB5Authenticate(h, &kt, service.Logger(l), service.KeytabPrincipal(pn)))
+http.Handle("/", spnego.SPNEGOKRB5Authenticate(h, kt, service.Logger(l), service.KeytabPrincipal(pn)))
 ```
 
 ##### Session Management
@@ -479,17 +487,17 @@ This should return nil bytes or an error if there is no existing session.
 The session manager (sm) that implements this interface should then be passed to the ``SPNEGOKRB5Authenticate`` wrapper 
 handler as below:
 ```go
-http.Handler("/", spnego.SPNEGOKRB5Authenticate(h, &kt, service.Logger(l), service.SessionManager(sm)))
+http.Handle("/", spnego.SPNEGOKRB5Authenticate(h, kt, service.Logger(l), service.SessionManager(sm)))
 ```
 
-[`examples/httpServer.go`](examples/httpServer.go) shows how to use a Gorilla
+[`examples/http_server.go`](examples/http_server.go) shows how to use a Gorilla
 session store with SPNEGO. The examples use a separate Go module so Gorilla
-is not a dependency of the v8 library. From the repository root, build an
-example against the checked-out v8 source:
+is not a dependency of the v9 library. From the repository root, build an
+example against the checked-out v9 source:
 
 ```sh
-cd v8/examples
-GOWORK=off go build -tags=examples httpServer.go
+cd v9/examples
+GOWORK=off go build -tags=examples http_server.go
 ```
 
 Build or run one source file at a time; each is a separate program.
@@ -498,8 +506,9 @@ client/server demo when the `TEST.GOKRB5` integration KDC and DNS fixtures
 are available.
 
 ##### Validating Users and Accessing Users' Details
-If authentication succeeds then the request's context will have a credentials objected added to it.
-This object implements the ``github.com/jcmturner/goidentity/identity`` interface.
+If authentication succeeds then the request's context will have a credentials object added to it
+(`credentials.FromHTTPRequestContext(r)` or `credentials.FromContext(r.Context())`).
+This object implements the native `credentials.Identity` interface.
 If Microsoft Active Directory is used as the KDC then additional ADCredentials are available in the 
 ``credentials.Attributes`` map under the key ``credentials.AttributeKeyADCredentials``. 
 For example the SIDs of the users group membership are available and can be used by your application for authorization.
@@ -543,7 +552,7 @@ UPN/DNS identity have been validated against the decrypted ticket.
 #### Generic Kerberised Service - Validating Client Details
 To validate the AP_REQ sent by the client on the service side call this method:
 ```go
-import 	"github.com/otuschhoff/gokrb5/v8/service"
+import 	"github.com/otuschhoff/gokrb5/v9/service"
 s := service.NewSettings(&kt) // kt is a keytab and optional settings can also be provided.
 if ok, creds, err := service.VerifyAPREQ(&APReq, s); ok {
         // Perform application specific actions

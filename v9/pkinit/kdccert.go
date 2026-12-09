@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/x509"
 	"encoding/asn1"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
@@ -249,19 +250,21 @@ func checkCRLs(client *http.Client, certificate, issuer *x509.Certificate, now t
 
 // checkCRLResponse reports whether this response establishes revocation status.
 func checkCRLResponse(body []byte, certificate, issuer *x509.Certificate, now time.Time) (bool, error) {
-	list, err := x509.ParseCRL(body) //nolint:staticcheck // Preserve PEM and legacy DER parsing accepted by ParseCRL.
+	derBytes := body
+	if block, _ := pem.Decode(body); block != nil {
+		derBytes = block.Bytes
+	}
+	list, err := x509.ParseRevocationList(derBytes)
 	if err != nil {
 		return false, fmt.Errorf("parse PKINIT CRL: %w", err)
 	}
-	//nolint:staticcheck // CheckSignatureFrom adds issuer constraints.
-	if err := issuer.CheckCRLSignature(list); err != nil {
+	if err := list.CheckSignatureFrom(issuer); err != nil {
 		return false, fmt.Errorf("verify PKINIT CRL signature: %w", err)
 	}
-	tbs := list.TBSCertList
-	if !revocationTimeValid(now, tbs.ThisUpdate, tbs.NextUpdate) {
+	if !revocationTimeValid(now, list.ThisUpdate, list.NextUpdate) {
 		return false, nil
 	}
-	for _, entry := range tbs.RevokedCertificates {
+	for _, entry := range list.RevokedCertificateEntries {
 		if entry.SerialNumber.Cmp(certificate.SerialNumber) == 0 {
 			return true, fmt.Errorf("PKINIT KDC certificate %q is revoked", certificate.Subject)
 		}

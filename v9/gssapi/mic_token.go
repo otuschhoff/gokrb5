@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
@@ -66,15 +67,20 @@ func fillerBytes() *[5]byte {
 // Marshal the MICToken into a byte slice.
 // The payload should have been set and the checksum computed, otherwise an error is returned.
 func (mt *MICToken) Marshal() ([]byte, error) {
+	return mt.AppendMarshal(nil)
+}
+
+// AppendMarshal appends the wire-encoded MICToken to dst and returns the
+// extended slice, allowing callers to reuse buffers on the per-message hot path.
+func (mt *MICToken) AppendMarshal(dst []byte) ([]byte, error) {
 	if mt.Checksum == nil {
 		return nil, errors.New("checksum has not been set")
 	}
 
-	bytes := make([]byte, micHdrLen+len(mt.Checksum))
-	copy(bytes[0:micHdrLen], mt.getMICChecksumHeader())
-	copy(bytes[micHdrLen:], mt.Checksum)
-
-	return bytes, nil
+	out := slices.Grow(dst, micHdrLen+len(mt.Checksum))
+	out = append(out, mt.getMICChecksumHeader()...)
+	out = append(out, mt.Checksum...)
+	return out, nil
 }
 
 // SetChecksum uses the passed encryption key and key usage to compute the checksum over the payload and

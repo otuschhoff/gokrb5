@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
@@ -60,6 +61,12 @@ func NewInitiatorWrapToken(payload []byte, key types.EncryptionKey) (*WrapToken,
 // Marshal the WrapToken into a byte slice.
 // The payload should have been set and the checksum computed, otherwise an error is returned.
 func (wt *WrapToken) Marshal() ([]byte, error) {
+	return wt.AppendMarshal(nil)
+}
+
+// AppendMarshal appends the wire-encoded WrapToken to dst and returns the
+// extended slice, allowing callers to reuse buffers on the per-message hot path.
+func (wt *WrapToken) AppendMarshal(dst []byte) ([]byte, error) {
 	sealed := wt.Flags&MICTokenFlagSealed != 0
 	if !sealed && wt.CheckSum == nil {
 		return nil, errors.New("checksum has not been set")
@@ -74,13 +81,20 @@ func (wt *WrapToken) Marshal() ([]byte, error) {
 		return nil, errors.New("payload has not been set")
 	}
 
-	body := append([]byte(nil), wt.Payload...)
+	hdr := wrapHeader(wt.Flags, wt.EC, wt.RRC, wt.SndSeqNum)
+	bodyLen := len(wt.Payload)
 	if !sealed {
-		body = append(body, wt.CheckSum...)
+		bodyLen += len(wt.CheckSum)
 	}
-	rotateRight(body, int(wt.RRC))
-	token := append(wrapHeader(wt.Flags, wt.EC, wt.RRC, wt.SndSeqNum), body...)
-	return token, nil
+	out := slices.Grow(dst, len(hdr)+bodyLen)
+	out = append(out, hdr...)
+	bodyStart := len(out)
+	out = append(out, wt.Payload...)
+	if !sealed {
+		out = append(out, wt.CheckSum...)
+	}
+	rotateRight(out[bodyStart:], int(wt.RRC))
+	return out, nil
 }
 
 // SetCheckSum uses the passed encryption key and key usage to compute the checksum over the payload and

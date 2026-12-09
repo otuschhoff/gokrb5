@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"encoding/asn1"
 	"errors"
 	"fmt"
@@ -67,7 +68,7 @@ func TestS4U2SelfFallbackAndReferralPreservePAForUser(t *testing.T) {
 		}
 	}
 
-	reply, err := cl.s4u2SelfExchange(
+	reply, err := cl.s4u2SelfExchange(context.Background(),
 		service,
 		user,
 		"USER.EXAMPLE",
@@ -99,7 +100,7 @@ func TestS4U2SelfDoesNotSilentlyDowngrade(t *testing.T) {
 		}
 		return marshalS4UTGSReply(t, request, key, s4uTestKey(2), user, "EXAMPLE.COM", service), nil
 	}
-	_, err := cl.s4u2SelfExchange(
+	_, err := cl.s4u2SelfExchange(context.Background(),
 		service,
 		user,
 		"EXAMPLE.COM",
@@ -139,7 +140,7 @@ func TestS4U2SelfRetriesPAForUserForForwardableEvidence(t *testing.T) {
 	}
 
 	forwardable := true
-	reply, err := cl.s4u2SelfExchange(
+	reply, err := cl.s4u2SelfExchange(context.Background(),
 		service,
 		user,
 		"EXAMPLE.COM",
@@ -201,7 +202,7 @@ func TestS4U2ProxyReferralPreservesOptionsAndUsesReferralEvidence(t *testing.T) 
 		}
 	}
 
-	reply, err := cl.s4u2ProxyExchange(
+	reply, err := cl.s4u2ProxyExchange(context.Background(),
 		target,
 		"SERVICE.EXAMPLE",
 		s4uTestTicket("SERVICE.EXAMPLE", "krbtgt/SERVICE.EXAMPLE"),
@@ -403,7 +404,7 @@ func TestS4UExchangeRetainsDecodeError(t *testing.T) {
 	client.sendToKDCFunc = func([]byte, string) ([]byte, error) {
 		return []byte{0x6d, 0x01}, nil
 	}
-	reply, err := client.exchangeS4URequest(request, request.ReqBody.Realm, key)
+	reply, err := client.exchangeS4URequest(context.Background(), request, request.ReqBody.Realm, key)
 	require.ErrorContains(t, err, "decode S4U TGS-REP")
 	var structural asn1.StructuralError
 	require.ErrorAs(t, err, &structural)
@@ -418,7 +419,7 @@ func TestS4UExchangeRetainsVerificationError(t *testing.T) {
 		decoded.ReqBody.Nonce ^= 1
 		return marshalS4UTGSReply(t, decoded, key, key, decoded.ReqBody.CName, realm, decoded.ReqBody.SName), nil
 	}
-	reply, err := client.exchangeS4URequest(request, request.ReqBody.Realm, key)
+	reply, err := client.exchangeS4URequest(context.Background(), request, request.ReqBody.Realm, key)
 	require.ErrorContains(t, err, "verify S4U TGS-REP")
 	require.ErrorContains(t, err, "nonce in response does not match")
 	var classified krberror.Krberror

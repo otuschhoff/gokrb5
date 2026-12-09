@@ -130,11 +130,13 @@ func (c *Cache) addEntryWithDetails(
 	return c.Entries[spn]
 }
 
-// clear deletes all the cache entries
+// clear deletes all the cache entries and zeroes their cached session keys.
 func (c *Cache) clear() {
 	c.mux.Lock()
 	defer c.mux.Unlock()
-	for k := range c.Entries {
+	for k, entry := range c.Entries {
+		entry.SessionKey.Clear()
+		entry.Ticket.DecryptedEncPart.Key.Clear()
 		delete(c.Entries, k)
 	}
 }

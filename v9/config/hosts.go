@@ -1,6 +1,7 @@
 package config
 
 import (
+	"context"
 	crand "crypto/rand"
 	"fmt"
 	"math/big"
@@ -17,7 +18,15 @@ type srvLookup func(service, proto, name string) (string, []*net.SRV, error)
 // with the most preferred host at index 1. Configured hosts take precedence over DNS.
 // DNS results follow [net.LookupSRV] ordering.
 func (c *Config) GetKDCs(realm string, tcp bool) (int, map[int]string, error) {
-	return c.getKDCs(realm, tcp, net.LookupSRV)
+	return c.GetKDCsContext(context.Background(), realm, tcp)
+}
+
+// GetKDCsContext returns the count and available KDCs keyed by preference order,
+// using ctx for any DNS SRV lookups.
+func (c *Config) GetKDCsContext(ctx context.Context, realm string, tcp bool) (int, map[int]string, error) {
+	return c.getKDCs(realm, tcp, func(service, proto, name string) (string, []*net.SRV, error) {
+		return net.DefaultResolver.LookupSRV(ctx, service, proto, name)
+	})
 }
 
 // GetKpasswdServers returns the count and password-change servers keyed by preference order,
@@ -25,7 +34,15 @@ func (c *Config) GetKDCs(realm string, tcp bool) (int, map[int]string, error) {
 // precedence. If DNS lookup is disabled, the admin servers supply the hosts.
 // DNS results follow [net.LookupSRV] ordering.
 func (c *Config) GetKpasswdServers(realm string, tcp bool) (int, map[int]string, error) {
-	return c.getKpasswdServers(realm, tcp, net.LookupSRV)
+	return c.GetKpasswdServersContext(context.Background(), realm, tcp)
+}
+
+// GetKpasswdServersContext returns the count and password-change servers keyed
+// by preference order, using ctx for any DNS SRV lookups.
+func (c *Config) GetKpasswdServersContext(ctx context.Context, realm string, tcp bool) (int, map[int]string, error) {
+	return c.getKpasswdServers(realm, tcp, func(service, proto, name string) (string, []*net.SRV, error) {
+		return net.DefaultResolver.LookupSRV(ctx, service, proto, name)
+	})
 }
 
 func (c *Config) getKDCs(realm string, tcp bool, lookup srvLookup) (int, map[int]string, error) {

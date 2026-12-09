@@ -222,6 +222,8 @@ func (s *session) destroy() {
 	s.endTime = time.Now().UTC()
 	s.renewTill = s.endTime
 	s.sessionKeyExpiration = s.endTime
+	s.sessionKey.Clear()
+	s.tgt.DecryptedEncPart.Key.Clear()
 }
 
 // valid informs if the TGT is still within the valid time window

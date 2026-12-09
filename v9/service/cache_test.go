@@ -140,6 +140,26 @@ func TestNewReplayCacheCloseStopsCleanup(t *testing.T) {
 	}
 }
 
+func TestNewReplayCacheWithLimitEvictsOldest(t *testing.T) {
+	rc := NewReplayCacheWithLimit(0, 2)
+	svc := types.NewPrincipalName(2, "HTTP/host")
+	now := time.Now().UTC()
+
+	a1 := replayTestAuthenticator(types.NewPrincipalName(1, "user1"), now)
+	a2 := replayTestAuthenticator(types.NewPrincipalName(1, "user2"), now.Add(time.Millisecond))
+	a3 := replayTestAuthenticator(types.NewPrincipalName(1, "user3"), now.Add(2*time.Millisecond))
+
+	if rc.IsReplay(svc, a1) || rc.IsReplay(svc, a2) || rc.IsReplay(svc, a3) {
+		t.Fatal("distinct authenticators should not be marked as replays")
+	}
+	if rc.totalEntries != 2 {
+		t.Fatalf("totalEntries = %d, want 2", rc.totalEntries)
+	}
+	if !rc.IsReplay(svc, a2) || !rc.IsReplay(svc, a3) {
+		t.Fatal("most recent authenticators were evicted prematurely")
+	}
+}
+
 func replayTestAuthenticator(name types.PrincipalName, timestamp time.Time) types.Authenticator {
 	var authenticator types.Authenticator
 	authenticator.CName = name

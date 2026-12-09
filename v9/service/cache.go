@@ -18,11 +18,13 @@ type ReplayStore interface {
 // Cache is an in-memory [ReplayStore] tracking authenticators keyed by client
 // principal, realm, service principal, and authenticator timestamp.
 type Cache struct {
-	entries   map[replayCacheClient]clientEntries
-	mux       sync.RWMutex
-	stopCh    chan struct{}
-	doneCh    chan struct{}
-	closeOnce sync.Once
+	entries      map[replayCacheClient]clientEntries
+	mux          sync.RWMutex
+	maxEntries   int
+	totalEntries int
+	stopCh       chan struct{}
+	doneCh       chan struct{}
+	closeOnce    sync.Once
 }
 
 type replayCacheClient struct {
@@ -60,8 +62,16 @@ func replayCacheKeys(sname types.PrincipalName, a types.Authenticator) (replayCa
 // NewReplayCache creates a [Cache] and starts a periodic cleanup goroutine
 // with interval d when d > 0. Call [Cache.Close] to stop the cleanup goroutine.
 func NewReplayCache(d time.Duration) *Cache {
+	return NewReplayCacheWithLimit(d, 0)
+}
+
+// NewReplayCacheWithLimit creates a [Cache] bounded to at most maxEntries
+// tracked authenticators (evicting the oldest entry when full). When
+// maxEntries <= 0, the cache size is unbounded.
+func NewReplayCacheWithLimit(d time.Duration, maxEntries int) *Cache {
 	c := &Cache{
-		entries: make(map[replayCacheClient]clientEntries),
+		entries:    make(map[replayCacheClient]clientEntries),
+		maxEntries: maxEntries,
 	}
 	if d > 0 {
 		c.stopCh = make(chan struct{})
@@ -113,6 +123,7 @@ func (c *Cache) ClearOldEntries(d time.Duration) {
 		for k, e := range ce.replayMap {
 			if time.Now().UTC().Sub(e.presentedTime) > d {
 				delete(ce.replayMap, k)
+				c.totalEntries--
 			}
 		}
 		if len(ce.replayMap) == 0 {
@@ -140,7 +151,13 @@ func (c *Cache) addEntryLocked(sname types.PrincipalName, a types.Authenticator)
 		c.entries = make(map[replayCacheClient]clientEntries)
 	}
 	client, key := replayCacheKeys(sname, a)
-	if ce, ok := c.entries[client]; ok {
+	ce, clientExists := c.entries[client]
+	_, keyExists := ce.replayMap[key]
+	if !keyExists && c.maxEntries > 0 && c.totalEntries >= c.maxEntries {
+		c.evictOldestLocked()
+		ce, clientExists = c.entries[client]
+	}
+	if clientExists {
 		ce.replayMap[key] = replayCacheEntry{
 			presentedTime: time.Now().UTC(),
 		}
@@ -157,5 +174,33 @@ func (c *Cache) addEntryLocked(sname types.PrincipalName, a types.Authenticator)
 			seqNumber: a.SeqNumber,
 			subKey:    a.SubKey,
 		}
+	}
+	if !keyExists {
+		c.totalEntries++
+	}
+}
+
+func (c *Cache) evictOldestLocked() {
+	var (
+		oldestClient replayCacheClient
+		oldestKey    replayCacheKey
+		oldestTime   time.Time
+		found        bool
+	)
+	for cl, ce := range c.entries {
+		for k, entry := range ce.replayMap {
+			if !found || entry.presentedTime.Before(oldestTime) {
+				oldestClient, oldestKey, oldestTime, found = cl, k, entry.presentedTime, true
+			}
+		}
+	}
+	if !found {
+		return
+	}
+	ce := c.entries[oldestClient]
+	delete(ce.replayMap, oldestKey)
+	c.totalEntries--
+	if len(ce.replayMap) == 0 {
+		delete(c.entries, oldestClient)
 	}
 }

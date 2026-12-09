@@ -170,7 +170,7 @@ func TestCheckCRLs(t *testing.T) {
 	require.False(t, checked)
 }
 
-func TestCheckCRLsLegacyPolicy(t *testing.T) {
+func TestCheckCRLsPEMAndIssuerKeyUsage(t *testing.T) {
 	root, signer, rootKey := testRevocationChain(t)
 	now := time.Now().UTC().Truncate(time.Second)
 	der := mustCRL(t, root, rootKey, now, nil)
@@ -181,12 +181,17 @@ func TestCheckCRLsLegacyPolicy(t *testing.T) {
 	defer server.Close()
 	signer.CRLDistributionPoints = []string{server.URL}
 
-	// Validation historically checks the signature without imposing CRL-signing key usage.
-	issuer := *root
-	issuer.KeyUsage = x509.KeyUsageCertSign
-	checked, err := checkCRLs(server.Client(), signer, &issuer, now)
+	// PEM-encoded CRL signed by a CA with KeyUsageCRLSign succeeds.
+	checked, err := checkCRLs(server.Client(), signer, root, now)
 	require.NoError(t, err)
 	require.True(t, checked)
+
+	// RFC 5280: issuer without KeyUsageCRLSign must be rejected by CheckSignatureFrom.
+	issuer := *root
+	issuer.KeyUsage = x509.KeyUsageCertSign
+	checked, err = checkCRLs(server.Client(), signer, &issuer, now)
+	require.Error(t, err)
+	require.False(t, checked)
 }
 
 func TestRevocationTimeValid(t *testing.T) {

@@ -98,7 +98,7 @@ func (cl *Client) sendToKDCTCPFirstContext(ctx context.Context, realm string, b 
 // sendKDCUDPContext sends bytes to the KDC via UDP.
 func (cl *Client) sendKDCUDPContext(ctx context.Context, realm string, b []byte) ([]byte, error) {
 	var r []byte
-	_, kdcs, err := cl.config.GetKDCs(realm, false)
+	_, kdcs, err := cl.config.GetKDCsContext(ctx, realm, false)
 	if err != nil {
 		return r, fmt.Errorf("discover UDP KDCs: %w", err)
 	}
@@ -189,7 +189,7 @@ func exchangeUDP(conn net.Conn, b []byte) ([]byte, error) {
 // sendKDCTCPContext sends bytes to the KDC via TCP.
 func (cl *Client) sendKDCTCPContext(ctx context.Context, realm string, b []byte) ([]byte, error) {
 	var r []byte
-	_, kdcs, err := cl.config.GetKDCs(realm, true)
+	_, kdcs, err := cl.config.GetKDCsContext(ctx, realm, true)
 	if err != nil {
 		return r, fmt.Errorf("discover TCP KDCs: %w", err)
 	}

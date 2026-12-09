@@ -641,10 +641,6 @@ func (cl *Client) setKDCTimeOffset(offset time.Duration) {
 	cl.kdcTimeMux.Unlock()
 }
 
-func (cl *Client) sendKDCRequest(request []byte, realm string) ([]byte, error) {
-	return cl.sendKDCRequestContext(context.Background(), request, realm)
-}
-
 func (cl *Client) sendKDCRequestContext(ctx context.Context, request []byte, realm string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("KDC request cancelled: %w", err)

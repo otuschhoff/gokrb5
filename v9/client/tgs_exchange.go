@@ -301,6 +301,18 @@ func (cl *Client) GetDelegatedCredential(
 	addresses types.HostAddresses,
 	force bool,
 ) ([]byte, error) {
+	return cl.GetDelegatedCredentialContext(context.Background(), serviceTicket, serviceSessionKey, addresses, force)
+}
+
+// GetDelegatedCredentialContext requests a forwarded TGT and wraps it in a
+// KRB-CRED using ctx for cancellation and deadline propagation.
+func (cl *Client) GetDelegatedCredentialContext(
+	ctx context.Context,
+	serviceTicket messages.Ticket,
+	serviceSessionKey types.EncryptionKey,
+	addresses types.HostAddresses,
+	force bool,
+) ([]byte, error) {
 	if !force {
 		entry, ok := cl.cache.getEntry(serviceTicket.SName.PrincipalNameString())
 		if !ok || !types.IsFlagSet(&entry.TicketFlags, flags.OKAsDelegate) {
@@ -326,7 +338,7 @@ func (cl *Client) GetDelegatedCredential(
 	if err != nil {
 		return nil, fmt.Errorf("could not create forwarded-TGT request: %w", err)
 	}
-	_, reply, err := cl.TGSExchange(request, realm, tgt, tgtKey, 0)
+	_, reply, err := cl.TGSExchangeContext(ctx, request, realm, tgt, tgtKey, 0)
 	if err != nil {
 		return nil, fmt.Errorf("could not obtain forwarded TGT: %w", err)
 	}

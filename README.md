@@ -6,14 +6,14 @@ Development will be focused on the latest major version. New features will only 
 
 | Versions | Dependency Management | Import Path | Usage | Godoc | Go Report Card |
 |----------|-----------------------|-------------|-------|-------|----------------|
+| [![v9](https://github.com/otuschhoff/gokrb5/workflows/v9/badge.svg)](https://github.com/otuschhoff/gokrb5/actions?query=workflow%3Av9) | Go modules (zero non-`x/*` runtime deps) | `import "github.com/otuschhoff/gokrb5/v9/{sub-package}"` | [![Usage](https://img.shields.io/badge/v9-usage-blue)](https://github.com/otuschhoff/gokrb5/blob/master/v9/USAGE.md) ([Migration](https://github.com/otuschhoff/gokrb5/blob/master/v9/MIGRATION.md)) | [![GoDoc](https://img.shields.io/badge/godoc-reference-blue)](https://pkg.go.dev/github.com/otuschhoff/gokrb5/v9) | [![Go Report Card](https://goreportcard.com/badge/github.com/otuschhoff/gokrb5/v9)](https://goreportcard.com/report/github.com/otuschhoff/gokrb5/v9) |
 | [![v8](https://github.com/otuschhoff/gokrb5/workflows/v8/badge.svg)](https://github.com/otuschhoff/gokrb5/actions?query=workflow%3Av8) | Go modules | import "github.com/otuschhoff/gokrb5/v8/{sub-package}" | [![Usage](https://img.shields.io/badge/v8-usage-blue)](https://github.com/otuschhoff/gokrb5/blob/master/v8/USAGE.md) | [![GoDoc](https://img.shields.io/badge/godoc-reference-blue)](https://pkg.go.dev/github.com/otuschhoff/gokrb5/v8) | [![Go Report Card](https://goreportcard.com/badge/github.com/otuschhoff/gokrb5/v8)](https://goreportcard.com/report/github.com/otuschhoff/gokrb5/v8) |
 | [![v7](https://github.com/otuschhoff/gokrb5/workflows/v7/badge.svg)](https://github.com/otuschhoff/gokrb5/actions?query=workflow%3Av7) | gopkg.in | import "gopkg.in/jcmturner/gokrb5.v7/{sub-package}" | [![Usage](https://img.shields.io/badge/v7-usage-blue)](https://github.com/otuschhoff/gokrb5/blob/master/USAGE.md) | [![GoDoc](https://img.shields.io/badge/godoc-reference-blue)](https://pkg.go.dev/github.com/otuschhoff/gokrb5@v7.5.0+incompatible) | [![Go Report Card](https://goreportcard.com/badge/gopkg.in/jcmturner/gokrb5.v7)](https://goreportcard.com/report/gopkg.in/jcmturner/gokrb5.v7) |
 
 
 #### Go Version Support
-![Go version](https://img.shields.io/badge/Go-1.18-brightgreen.svg)
-![Go version](https://img.shields.io/badge/Go-1.17-brightgreen.svg)
-![Go version](https://img.shields.io/badge/Go-1.16-brightgreen.svg)
+![Go version](https://img.shields.io/badge/Go-1.27-brightgreen.svg)
+![Go version](https://img.shields.io/badge/Go-1.26-brightgreen.svg)
 
 gokrb5 may work with other versions of Go but they are not formally tested.
 It has been reported that gokrb5 also works with the [gollvm](https://go.googlesource.com/gollvm/) compiler but this is not formally tested.

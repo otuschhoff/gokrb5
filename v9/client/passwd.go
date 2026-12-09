@@ -75,7 +75,7 @@ func (cl *Client) sendToKPasswd(msg kadmin.Request) (kadmin.Reply, error) {
 func (cl *Client) sendToKPasswdContext(ctx context.Context, msg kadmin.Request) (kadmin.Reply, error) {
 	var r kadmin.Reply
 	realm := cl.credentials.Domain()
-	_, kps, err := cl.config.GetKpasswdServers(realm, true)
+	_, kps, err := cl.config.GetKpasswdServersContext(ctx, realm, true)
 	if err != nil {
 		return r, fmt.Errorf("discover kpasswd servers: %w", err)
 	}
