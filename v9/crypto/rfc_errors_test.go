@@ -115,7 +115,7 @@ func TestRFCKeyDerivationPreservesCause(t *testing.T) {
 		checkEmptyKeyResult(t, result)
 	})
 	t.Run("rfc8009 integrity", func(t *testing.T) {
-		result, err := rfc8009.GetIntegityHash(nil, nil, nil, 1, sha2)
+		result, err := rfc8009.GetIntegrityHash(nil, nil, nil, 1, sha2)
 		checkRFCError(t, err, cause, "compute ciphertext integrity hash:")
 		if result != nil {
 			t.Fatal("integrity failure returned a hash")
@@ -204,8 +204,8 @@ func TestRFCMessageDecryptRetainsCause(t *testing.T) {
 func TestRFCS2KRetainsHexError(t *testing.T) {
 	t.Parallel()
 
-	_, aesSHA1Err := rfc3962.S2KparamsToItertions("0000000z")
-	_, aesSHA2Err := rfc8009.S2KparamsToItertions("0000000z")
+	_, aesSHA1Err := rfc3962.S2KparamsToIterations("0000000z")
+	_, aesSHA2Err := rfc8009.S2KparamsToIterations("0000000z")
 	for _, err := range []error{aesSHA1Err, aesSHA2Err} {
 		if _, ok := errors.AsType[hex.InvalidByteError](err); !ok {
 			t.Errorf("parameter error = %v, want typed hex decode cause", err)

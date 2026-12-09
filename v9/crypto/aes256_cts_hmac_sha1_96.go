@@ -4,6 +4,7 @@ import (
 	"crypto/aes"
 	"crypto/hmac"
 	"crypto/sha1" // #nosec G505 -- RFC 3962 fixes SHA-1 for this AES enctype.
+	"fmt"
 	"hash"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/internal/common"
@@ -109,7 +110,32 @@ func (e Aes256CtsHmacSha96) DeriveKey(protocolKey, usage []byte) ([]byte, error)
 
 // DeriveRandom generates data needed for key generation.
 func (e Aes256CtsHmacSha96) DeriveRandom(protocolKey, usage []byte) ([]byte, error) {
-	return cryptoOperation("aes256-cts-hmac-sha1-96 derive random").bytes(rfc3961.DeriveRandom(protocolKey, usage, e))
+	return cryptoOperation("aes256-cts-hmac-sha1-96 derive random").bytes(
+		aesDeriveRandom(protocolKey, usage, e.GetKeyByteSize()),
+	)
+}
+
+func aesDeriveRandom(protocolKey, usage []byte, keyBytes int) ([]byte, error) {
+	if len(protocolKey) != keyBytes {
+		return make([]byte, keyBytes), fmt.Errorf("incorrect keysize: expected: %v actual: %v", keyBytes, len(protocolKey))
+	}
+	nFoldUsage := rfc3961.Nfold(usage, aes.BlockSize*bitsPerByte)
+	if len(nFoldUsage) != aes.BlockSize {
+		return nil, fmt.Errorf("invalid n-fold input for block size %d", aes.BlockSize*bitsPerByte)
+	}
+	block, err := aes.NewCipher(protocolKey)
+	if err != nil {
+		return make([]byte, keyBytes), fmt.Errorf("create AES cipher: %w", err)
+	}
+	out := make([]byte, keyBytes)
+	var feedback [aes.BlockSize]byte
+	copy(feedback[:], nFoldUsage)
+	for i := 0; i < len(out); {
+		block.Encrypt(feedback[:], feedback[:])
+		i += copy(out[i:], feedback[:])
+	}
+	clear(feedback[:])
+	return out, nil
 }
 
 // VerifyIntegrity checks the integrity of the plaintext message.

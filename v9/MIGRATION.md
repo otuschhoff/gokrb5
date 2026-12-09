@@ -226,3 +226,7 @@ realm := cl.Credentials().Realm()
   `credentials/ccache.go`, `types/kkdcp.go`, `cmd/gokinit`, and
   `cmd/internal/krbcli` now use idiomatic lowercase Go phrasing (including
   fixing `"Keytab version"` → `"version"` in credential cache version errors).
+- **Crypto function typo fixes:** Renamed `rfc8009.GetIntegityHash` →
+  `rfc8009.GetIntegrityHash`, `rfc8009.S2KparamsToItertions` →
+  `rfc8009.S2KparamsToIterations`, and `rfc3962.S2KparamsToItertions` →
+  `rfc3962.S2KparamsToIterations`.

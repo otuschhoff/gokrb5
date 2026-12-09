@@ -154,9 +154,9 @@ func TestStringToKeyAndParameters(t *testing.T) {
 		{params: "bad", want: 32768, err: true},
 		{params: "zzzzzzzz", want: 32768, err: true},
 	} {
-		got, err := rfc8009.S2KparamsToItertions(test.params)
+		got, err := rfc8009.S2KparamsToIterations(test.params)
 		if got != test.want || (err != nil) != test.err {
-			t.Fatalf("S2KparamsToItertions(%q) = %d, %v", test.params, got, err)
+			t.Fatalf("S2KparamsToIterations(%q) = %d, %v", test.params, got, err)
 		}
 	}
 	if _, err := rfc8009.StringToKey("password", "salt", "bad", etype); err == nil {

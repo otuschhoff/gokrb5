@@ -132,7 +132,7 @@ func TestS2KparamsToIterations(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := rfc3962.S2KparamsToItertions(test.params)
+			got, err := rfc3962.S2KparamsToIterations(test.params)
 			if got != test.want {
 				t.Fatalf("iterations = %d, want %d", got, test.want)
 			}

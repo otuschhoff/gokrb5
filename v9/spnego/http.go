@@ -1,6 +1,7 @@
 package spnego
 
 import (
+	"container/list"
 	"crypto/rand"
 	"encoding/asn1"
 	"encoding/base64"
@@ -496,18 +497,18 @@ func setRequestSPN(r *http.Request) (types.PrincipalName, error) {
 		if err != nil {
 			return types.PrincipalName{}, fmt.Errorf("split HTTP host and port: %w", err)
 		}
-		name, err := net.LookupCNAME(host)
+		name, err := net.DefaultResolver.LookupCNAME(r.Context(), host)
 		if name != "" && err == nil {
-			// Underlyng canonical name should be used for SPN
+			// Underlying canonical name should be used for SPN
 			host = strings.ToLower(name)
 		}
 		host = strings.TrimSuffix(host, ".")
 		r.Host = fmt.Sprintf("%s:%s", host, p)
 		return types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/"+host), nil
 	}
-	name, err := net.LookupCNAME(h)
+	name, err := net.DefaultResolver.LookupCNAME(r.Context(), h)
 	if name != "" && err == nil {
-		// Underlyng canonical name should be used for SPN
+		// Underlying canonical name should be used for SPN
 		h = strings.ToLower(name)
 	}
 	h = strings.TrimSuffix(h, ".")
@@ -704,19 +705,56 @@ func acceptKerberosRequest(
 
 type contextHTTPExchange struct {
 	mu         sync.Mutex
+	id         string
 	negotiator *Negotiator
 	expires    time.Time
+	elem       *list.Element
 }
 
 const (
 	contextHTTPExchangeCookie = "gokrb5_spnego_exchange"
 	contextHTTPExchangeTTL    = 2 * time.Minute
 	contextHTTPExchangeIDSize = 16
+	maxContextHTTPExchanges   = 4096
 )
 
 type contextHTTPExchanges struct {
-	active  sync.Map
+	mu      sync.Mutex
+	active  map[string]*contextHTTPExchange
+	order   *list.List
 	factory ContextMechanismFactory
+}
+
+func (exchanges *contextHTTPExchanges) deleteExchange(id string) {
+	exchanges.mu.Lock()
+	defer exchanges.mu.Unlock()
+	if ex, ok := exchanges.active[id]; ok {
+		if ex.elem != nil && exchanges.order != nil {
+			exchanges.order.Remove(ex.elem)
+			ex.elem = nil
+		}
+		delete(exchanges.active, id)
+	}
+}
+
+func (exchanges *contextHTTPExchanges) evictExpiredLocked(now time.Time) {
+	if exchanges.order == nil {
+		return
+	}
+	for front := exchanges.order.Front(); front != nil; {
+		next := front.Next()
+		ex, ok := front.Value.(*contextHTTPExchange)
+		if !ok || now.After(ex.expires) {
+			exchanges.order.Remove(front)
+			if ok {
+				ex.elem = nil
+				delete(exchanges.active, ex.id)
+			}
+			front = next
+			continue
+		}
+		break
+	}
 }
 
 // SPNEGOContextAuthenticate authenticates HTTP requests with a generic,
@@ -724,8 +762,11 @@ type contextHTTPExchanges struct {
 //
 //nolint:revive // Preserve the published middleware name.
 func SPNEGOContextAuthenticate(inner http.Handler, factory ContextMechanismFactory) http.Handler {
-	var exchanges contextHTTPExchanges
-	exchanges.factory = factory
+	exchanges := contextHTTPExchanges{
+		active:  make(map[string]*contextHTTPExchange),
+		order:   list.New(),
+		factory: factory,
+	}
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		input, present, err := decodeNegotiateHeader(request.Header.Get(HTTPHeaderAuthRequest))
 		if err != nil || !present || len(input) == 0 {
@@ -753,25 +794,21 @@ func (exchanges *contextHTTPExchanges) loadOrStart(
 	request *http.Request,
 	now time.Time,
 ) (string, *contextHTTPExchange) {
-	exchanges.active.Range(func(key, value any) bool {
-		exchange, ok := value.(*contextHTTPExchange)
-		if !ok || now.After(exchange.expires) {
-			exchanges.active.Delete(key)
-		}
-		return true
-	})
-	var exchangeID string
+	var cookieID string
 	if cookie, err := request.Cookie(contextHTTPExchangeCookie); err == nil {
-		exchangeID = cookie.Value
+		cookieID = cookie.Value
 	}
-	if value, ok := exchanges.active.Load(exchangeID); ok {
-		if exchange, ok := value.(*contextHTTPExchange); ok {
-			return exchangeID, exchange
+
+	exchanges.mu.Lock()
+	exchanges.evictExpiredLocked(now)
+	if cookieID != "" {
+		if ex, ok := exchanges.active[cookieID]; ok {
+			exchanges.mu.Unlock()
+			return cookieID, ex
 		}
-		exchanges.active.Delete(exchangeID)
-		expireContextHTTPExchangeCookie(writer, request)
-		return "", nil
 	}
+	exchanges.mu.Unlock()
+
 	mechanism := exchanges.factory()
 	if mechanism == nil {
 		return "", nil
@@ -780,11 +817,36 @@ func (exchanges *contextHTTPExchanges) loadOrStart(
 	if _, err := rand.Read(idBytes[:]); err != nil {
 		return "", nil
 	}
-	exchangeID = hex.EncodeToString(idBytes[:])
-	exchange := new(contextHTTPExchange)
-	exchange.negotiator = NewNegotiator(mechanism)
-	exchange.expires = now.Add(contextHTTPExchangeTTL)
-	exchanges.active.Store(exchangeID, exchange)
+	exchangeID := hex.EncodeToString(idBytes[:])
+	exchange := &contextHTTPExchange{
+		id:         exchangeID,
+		negotiator: NewNegotiator(mechanism),
+		expires:    now.Add(contextHTTPExchangeTTL),
+	}
+
+	exchanges.mu.Lock()
+	if exchanges.active == nil {
+		exchanges.active = make(map[string]*contextHTTPExchange)
+	}
+	if exchanges.order == nil {
+		exchanges.order = list.New()
+	}
+	exchanges.evictExpiredLocked(now)
+	for len(exchanges.active) >= maxContextHTTPExchanges {
+		front := exchanges.order.Front()
+		if front == nil {
+			break
+		}
+		exchanges.order.Remove(front)
+		if oldest, ok := front.Value.(*contextHTTPExchange); ok {
+			oldest.elem = nil
+			delete(exchanges.active, oldest.id)
+		}
+	}
+	exchange.elem = exchanges.order.PushBack(exchange)
+	exchanges.active[exchangeID] = exchange
+	exchanges.mu.Unlock()
+
 	http.SetCookie(writer, contextHTTPExchangeCookieForRequest(request, exchangeID, int(contextHTTPExchangeTTL.Seconds())))
 	return exchangeID, exchange
 }
@@ -800,7 +862,7 @@ func (exchanges *contextHTTPExchanges) advance(
 	output, ctx, done, stepErr := exchange.negotiator.AcceptSecContext(input)
 	exchange.mu.Unlock()
 	if stepErr != nil {
-		exchanges.active.Delete(exchangeID)
+		exchanges.deleteExchange(exchangeID)
 		expireContextHTTPExchangeCookie(writer, request)
 		writer.Header().Set(HTTPHeaderAuthResponse, HTTPHeaderAuthResponseValueKey)
 		http.Error(writer, UnauthorizedMsg, http.StatusUnauthorized)
@@ -815,7 +877,7 @@ func (exchanges *contextHTTPExchanges) advance(
 		http.Error(writer, UnauthorizedMsg, http.StatusUnauthorized)
 		return nil, false
 	}
-	exchanges.active.Delete(exchangeID)
+	exchanges.deleteExchange(exchangeID)
 	expireContextHTTPExchangeCookie(writer, request)
 	credentialContext, ok := ctx.(interface {
 		Credentials() *credentials.Credentials

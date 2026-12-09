@@ -46,7 +46,7 @@ func RandomToKey(b []byte) []byte {
 
 // StringToKey returns a key derived from the string provided according to the definition in RFC 8009.
 func StringToKey(secret, salt, s2kparams string, e etype.EType) ([]byte, error) {
-	i, err := S2KparamsToItertions(s2kparams)
+	i, err := S2KparamsToIterations(s2kparams)
 	if err != nil {
 		return nil, err
 	}
@@ -80,37 +80,43 @@ func StringToPBKDF2(secret, salt string, iterations int, e etype.EType) []byte {
 //
 //nolint:revive // Preserve the published function name, which matches RFC 8009 notation.
 func KDF_HMAC_SHA2(protocolKey, label, context []byte, kl int, e etype.EType) []byte {
-	// k: Length in bits of the key to be outputted, expressed in big-endian binary representation in 4 bytes.
-	k := make([]byte, uint32Bytes)
 	if kl < 0 || uint64(kl) > math.MaxUint32 {
 		return []byte{}
 	}
-	binary.BigEndian.PutUint32(k, uint32(kl)) // #nosec G115 -- bounded by uint32 range above.
-
-	c := make([]byte, uint32Bytes)
-	binary.BigEndian.PutUint32(c, uint32(1))
-	c = append(c, label...)
-	c = append(c, byte(0))
-	if len(context) > 0 {
-		c = append(c, context...)
-	}
-	c = append(c, k...)
+	var counter [uint32Bytes]byte
+	binary.BigEndian.PutUint32(counter[:], 1)
+	var kBuf [uint32Bytes]byte
+	binary.BigEndian.PutUint32(kBuf[:], uint32(kl)) // #nosec G115 -- bounded by uint32 range above.
 
 	mac := hmac.New(e.GetHashFunc(), protocolKey)
-	mac.Write(c)
-	return mac.Sum(nil)[:(kl / bitsPerByte)]
+	mac.Write(counter[:])
+	mac.Write(label)
+	mac.Write([]byte{0})
+	if len(context) > 0 {
+		mac.Write(context)
+	}
+	mac.Write(kBuf[:])
+
+	const maxDigestSize = 64
+	var sumBuf [maxDigestSize]byte
+	sum := mac.Sum(sumBuf[:0])
+	outLen := kl / bitsPerByte
+	out := make([]byte, outLen)
+	copy(out, sum[:outLen])
+	return out
 }
 
 // GetSaltP returns the salt value based on the etype name: https://tools.ietf.org/html/rfc8009#section-4
 func GetSaltP(salt, ename string) string {
-	b := []byte(ename)
-	b = append(b, byte(0))
-	b = append(b, []byte(salt)...)
+	b := make([]byte, 0, len(ename)+1+len(salt))
+	b = append(b, ename...)
+	b = append(b, 0)
+	b = append(b, salt...)
 	return string(b)
 }
 
-// S2KparamsToItertions converts the string representation of iterations to an integer for RFC 8009.
-func S2KparamsToItertions(s2kparams string) (int, error) {
+// S2KparamsToIterations converts the string representation of iterations to an integer for RFC 8009.
+func S2KparamsToIterations(s2kparams string) (int, error) {
 	var i uint32
 	if len(s2kparams) != hex.EncodedLen(uint32Bytes) {
 		return s2kParamsZero, errors.New("invalid s2kparams length")

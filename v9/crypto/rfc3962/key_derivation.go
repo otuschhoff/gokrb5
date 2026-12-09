@@ -18,7 +18,7 @@ const (
 
 // StringToKey returns a key derived from the string provided according to the definition in RFC 3961.
 func StringToKey(secret, salt, s2kparams string, e etype.EType) ([]byte, error) {
-	i, err := S2KparamsToItertions(s2kparams)
+	i, err := S2KparamsToIterations(s2kparams)
 	if err != nil {
 		return nil, err
 	}
@@ -54,8 +54,8 @@ func StringToKeyIter(secret, salt string, iterations int64, e etype.EType) ([]by
 	return key, nil
 }
 
-// S2KparamsToItertions converts the string representation of iterations to an integer
-func S2KparamsToItertions(s2kparams string) (int64, error) {
+// S2KparamsToIterations converts the string representation of iterations to an integer.
+func S2KparamsToIterations(s2kparams string) (int64, error) {
 	// The s2kparams string should be hex string representing 4 bytes
 	// The 4 bytes represent a number in big endian order
 	// If the value is zero then the number of iterations should be 4,294,967,296 (2^32)

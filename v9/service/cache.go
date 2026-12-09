@@ -2,6 +2,7 @@
 package service
 
 import (
+	"container/list"
 	"strconv"
 	"strings"
 	"sync"
@@ -20,12 +21,18 @@ type ReplayStore interface {
 // principal, realm, service principal, and authenticator timestamp.
 type Cache struct {
 	entries      map[replayCacheClient]clientEntries
+	order        *list.List
 	mux          sync.RWMutex
 	maxEntries   int
 	totalEntries int
 	stopCh       chan struct{}
 	doneCh       chan struct{}
 	closeOnce    sync.Once
+}
+
+type replayOrderEntry struct {
+	client replayCacheClient
+	key    replayCacheKey
 }
 
 type replayCacheClient struct {
@@ -48,6 +55,7 @@ type clientEntries struct {
 // Cache entry tracking client time values of tickets sent to the service.
 type replayCacheEntry struct {
 	presentedTime time.Time
+	elem          *list.Element
 }
 
 func encodePrincipalKey(components []string) string {
@@ -137,9 +145,48 @@ func (c *Cache) AddEntry(sname types.PrincipalName, a types.Authenticator) {
 func (c *Cache) ClearOldEntries(d time.Duration) {
 	c.mux.Lock()
 	defer c.mux.Unlock()
+	now := time.Now().UTC()
+	if c.order != nil {
+		c.clearOrderedEntriesLocked(now, d)
+		return
+	}
+	c.clearUnorderedEntriesLocked(now, d)
+}
+
+func (c *Cache) clearOrderedEntriesLocked(now time.Time, d time.Duration) {
+	for front := c.order.Front(); front != nil; {
+		next := front.Next()
+		if !c.pruneOrderedElementLocked(front, now, d) {
+			break
+		}
+		front = next
+	}
+}
+
+func (c *Cache) pruneOrderedElementLocked(elem *list.Element, now time.Time, d time.Duration) bool {
+	ref, ok := elem.Value.(replayOrderEntry)
+	if !ok {
+		c.order.Remove(elem)
+		return true
+	}
+	ce, exists := c.entries[ref.client]
+	entry, keyExists := ce.replayMap[ref.key]
+	if !exists || !keyExists {
+		c.order.Remove(elem)
+		return true
+	}
+	if now.Sub(entry.presentedTime) <= d {
+		return false
+	}
+	c.order.Remove(elem)
+	c.removeReplayKeyLocked(ref.client, ref.key)
+	return true
+}
+
+func (c *Cache) clearUnorderedEntriesLocked(now time.Time, d time.Duration) {
 	for ke, ce := range c.entries {
 		for k, e := range ce.replayMap {
-			if time.Now().UTC().Sub(e.presentedTime) > d {
+			if now.Sub(e.presentedTime) > d {
 				delete(ce.replayMap, k)
 				c.totalEntries--
 			}
@@ -148,6 +195,22 @@ func (c *Cache) ClearOldEntries(d time.Duration) {
 			ce.subKey.Clear()
 			delete(c.entries, ke)
 		}
+	}
+}
+
+func (c *Cache) removeReplayKeyLocked(client replayCacheClient, key replayCacheKey) {
+	ce, exists := c.entries[client]
+	if !exists {
+		return
+	}
+	if _, found := ce.replayMap[key]; !found {
+		return
+	}
+	delete(ce.replayMap, key)
+	c.totalEntries--
+	if len(ce.replayMap) == 0 {
+		ce.subKey.Clear()
+		delete(c.entries, client)
 	}
 }
 
@@ -161,24 +224,40 @@ func (c *Cache) IsReplay(sname types.PrincipalName, a types.Authenticator) bool 
 			return true
 		}
 	}
-	c.addEntryLocked(sname, a)
+	c.addEntryWithKeysLocked(client, key, a)
 	return false
 }
 
 func (c *Cache) addEntryLocked(sname types.PrincipalName, a types.Authenticator) {
+	client, key := replayCacheKeys(sname, a)
+	c.addEntryWithKeysLocked(client, key, a)
+}
+
+func (c *Cache) addEntryWithKeysLocked(client replayCacheClient, key replayCacheKey, a types.Authenticator) {
 	if c.entries == nil {
 		c.entries = make(map[replayCacheClient]clientEntries)
 	}
-	client, key := replayCacheKeys(sname, a)
+	if c.order == nil {
+		c.order = list.New()
+	}
 	ce, clientExists := c.entries[client]
-	_, keyExists := ce.replayMap[key]
+	existing, keyExists := ce.replayMap[key]
 	if !keyExists && c.maxEntries > 0 && c.totalEntries >= c.maxEntries {
 		c.evictOldestLocked()
 		ce, clientExists = c.entries[client]
 	}
+	now := time.Now().UTC()
+	var elem *list.Element
+	if keyExists && existing.elem != nil {
+		c.order.MoveToBack(existing.elem)
+		elem = existing.elem
+	} else {
+		elem = c.order.PushBack(replayOrderEntry{client: client, key: key})
+	}
 	if clientExists {
 		ce.replayMap[key] = replayCacheEntry{
-			presentedTime: time.Now().UTC(),
+			presentedTime: now,
+			elem:          elem,
 		}
 		ce.seqNumber = a.SeqNumber
 		ce.subKey = a.SubKey
@@ -187,7 +266,8 @@ func (c *Cache) addEntryLocked(sname types.PrincipalName, a types.Authenticator)
 		c.entries[client] = clientEntries{
 			replayMap: map[replayCacheKey]replayCacheEntry{
 				key: {
-					presentedTime: time.Now().UTC(),
+					presentedTime: now,
+					elem:          elem,
 				},
 			},
 			seqNumber: a.SeqNumber,
@@ -200,27 +280,32 @@ func (c *Cache) addEntryLocked(sname types.PrincipalName, a types.Authenticator)
 }
 
 func (c *Cache) evictOldestLocked() {
-	var (
-		oldestClient replayCacheClient
-		oldestKey    replayCacheKey
-		oldestTime   time.Time
-		found        bool
-	)
-	for cl, ce := range c.entries {
-		for k, entry := range ce.replayMap {
-			if !found || entry.presentedTime.Before(oldestTime) {
-				oldestClient, oldestKey, oldestTime, found = cl, k, entry.presentedTime, true
-			}
-		}
-	}
-	if !found {
+	if c.order == nil {
 		return
 	}
-	ce := c.entries[oldestClient]
-	delete(ce.replayMap, oldestKey)
-	c.totalEntries--
-	if len(ce.replayMap) == 0 {
-		ce.subKey.Clear()
-		delete(c.entries, oldestClient)
+	for front := c.order.Front(); front != nil; {
+		next := front.Next()
+		c.order.Remove(front)
+		ref, ok := front.Value.(replayOrderEntry)
+		if !ok {
+			front = next
+			continue
+		}
+		ce, exists := c.entries[ref.client]
+		if !exists {
+			front = next
+			continue
+		}
+		if _, found := ce.replayMap[ref.key]; !found {
+			front = next
+			continue
+		}
+		delete(ce.replayMap, ref.key)
+		c.totalEntries--
+		if len(ce.replayMap) == 0 {
+			ce.subKey.Clear()
+			delete(c.entries, ref.client)
+		}
+		return
 	}
 }

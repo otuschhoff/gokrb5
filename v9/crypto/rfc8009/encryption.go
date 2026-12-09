@@ -59,6 +59,7 @@ func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, [
 		if err != nil {
 			return []byte{}, []byte{}, fmt.Errorf("error deriving key for encryption: %w", err)
 		}
+		defer clear(k)
 	}
 
 	// Encrypt the data
@@ -67,8 +68,8 @@ func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, [
 		return iv, b, fmt.Errorf("error encrypting data: %w", err)
 	}
 
-	ivz := make([]byte, e.GetConfounderByteSize())
-	ih, err := GetIntegityHash(ivz, b, key, usage, e)
+	var ivz [aes.BlockSize]byte
+	ih, err := GetIntegrityHash(ivz[:e.GetConfounderByteSize()], b, key, usage, e)
 	if err != nil {
 		return iv, b, fmt.Errorf("error encrypting data: %w", err)
 	}
@@ -94,25 +95,26 @@ func DecryptData(key, data []byte, e etype.EType) ([]byte, error) {
 }
 
 // DecryptMessage decrypts the message provided using the methods specific to the etype provided as defined in RFC 8009.
-// The integrity of the message is also verified.
+// Integrity is verified before decryption (Encrypt-then-MAC).
 func DecryptMessage(key, ciphertext []byte, usage uint32, e etype.EType) ([]byte, error) {
 	checksumSize := e.GetHMACBitLength() / bitsPerByte
 	if checksumSize <= 0 || len(ciphertext) < checksumSize+e.GetConfounderByteSize() {
 		return nil, errors.New("ciphertext is too short")
+	}
+	// Verify integrity before deriving the encryption key or decrypting (RFC 8009 is EtM).
+	if !e.VerifyIntegrity(key, ciphertext, nil, usage) {
+		return nil, errors.New("integrity verification failed")
 	}
 	// Derive the key
 	k, err := e.DeriveKey(key, common.GetUsageKe(usage))
 	if err != nil {
 		return nil, fmt.Errorf("error deriving key: %w", err)
 	}
+	defer clear(k)
 	// Strip off the checksum from the end
 	b, err := e.DecryptData(k, ciphertext[:len(ciphertext)-checksumSize])
 	if err != nil {
 		return nil, fmt.Errorf("decrypt message data: %w", err)
-	}
-	// Verify checksum
-	if !e.VerifyIntegrity(key, ciphertext, b, usage) {
-		return nil, errors.New("integrity verification failed")
 	}
 	// Remove the confounder bytes
 	if len(b) < e.GetConfounderByteSize() {
@@ -121,17 +123,23 @@ func DecryptMessage(key, ciphertext []byte, usage uint32, e etype.EType) ([]byte
 	return b[e.GetConfounderByteSize():], nil
 }
 
-// GetIntegityHash returns a keyed integrity hash of the bytes provided as defined in RFC 8009
-func GetIntegityHash(iv, c, key []byte, usage uint32, e etype.EType) ([]byte, error) {
-	// Generate and append integrity hash
-	// Rather than calculating the hash over the confounder and plaintext
-	// it is calculated over the iv concatenated with the AES cipher output.
-	iv = append(iv, c...)
-	digest, err := common.GetIntegrityHash(iv, key, usage, e)
+// GetIntegrityHash returns a keyed integrity hash over iv || c as defined in RFC 8009.
+func GetIntegrityHash(iv, c, key []byte, usage uint32, e etype.EType) ([]byte, error) {
+	ki, err := e.DeriveKey(key, common.GetUsageKi(usage))
 	if err != nil {
-		return digest, fmt.Errorf("compute ciphertext integrity hash: %w", err)
+		return nil, fmt.Errorf("compute ciphertext integrity hash: %w", err)
 	}
-	return digest, nil
+	defer clear(ki)
+	mac := hmac.New(e.GetHashFunc(), ki)
+	mac.Write(iv)
+	mac.Write(c)
+	const maxDigestSize = 64
+	var sumBuf [maxDigestSize]byte
+	sum := mac.Sum(sumBuf[:0])
+	hmacLen := e.GetHMACBitLength() / bitsPerByte
+	out := make([]byte, hmacLen)
+	copy(out, sum[:hmacLen])
+	return out, nil
 }
 
 // VerifyIntegrity verifies the integrity of the ciphertext.
@@ -140,15 +148,13 @@ func VerifyIntegrity(key, ct []byte, usage uint32, etype etype.EType) bool {
 	if checksumSize <= 0 || len(ct) < checksumSize {
 		return false
 	}
-	h := make([]byte, checksumSize)
-	copy(h, ct[len(ct)-checksumSize:])
 	ivSize := etype.GetConfounderByteSize()
+	var ivz [aes.BlockSize]byte
+	iv := ivz[:ivSize]
 	ciphertext := ct[:len(ct)-checksumSize]
-	input := make([]byte, ivSize, ivSize+len(ciphertext))
-	input = append(input, ciphertext...)
-	expectedMAC, err := common.GetIntegrityHash(input, key, usage, etype)
+	expectedMAC, err := GetIntegrityHash(iv, ciphertext, key, usage, etype)
 	if err != nil {
 		return false
 	}
-	return hmac.Equal(h, expectedMAC)
+	return hmac.Equal(ct[len(ct)-checksumSize:], expectedMAC)
 }

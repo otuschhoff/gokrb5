@@ -115,7 +115,9 @@ func (e Aes128CtsHmacSha96) DeriveKey(protocolKey, usage []byte) ([]byte, error)
 
 // DeriveRandom generates data needed for key generation.
 func (e Aes128CtsHmacSha96) DeriveRandom(protocolKey, usage []byte) ([]byte, error) {
-	return cryptoOperation("aes128-cts-hmac-sha1-96 derive random").bytes(rfc3961.DeriveRandom(protocolKey, usage, e))
+	return cryptoOperation("aes128-cts-hmac-sha1-96 derive random").bytes(
+		aesDeriveRandom(protocolKey, usage, e.GetKeyByteSize()),
+	)
 }
 
 // VerifyIntegrity checks the integrity of the plaintext message.
