@@ -3,12 +3,11 @@ package pkinit
 
 import (
 	"bytes"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"math"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/types"
 )

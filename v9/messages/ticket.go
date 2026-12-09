@@ -1,11 +1,10 @@
 package messages
 
 import (
+	"encoding/asn1"
 	"fmt"
 	"log"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana"
@@ -102,7 +101,7 @@ func NewTicketWithKey(
 		CAddr:             nil,
 		AuthorizationData: nil,
 	}
-	b, err := asn1.Marshal(etp)
+	b, err := asn1tools.Marshal(etp)
 	if err != nil {
 		return Ticket{}, types.EncryptionKey{},
 			krberror.Errorf(err, krberror.EncodingError, "error marshalling ticket encpart")
@@ -135,7 +134,7 @@ func (t *Ticket) Unmarshal(b []byte) error {
 
 // Marshal the Ticket.
 func (t *Ticket) Marshal() ([]byte, error) {
-	b, err := asn1.Marshal(*t)
+	b, err := asn1tools.Marshal(*t)
 	if err != nil {
 		return nil, fmt.Errorf("encode ticket: %w", err)
 	}

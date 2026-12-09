@@ -80,7 +80,7 @@ func TestReadRevocationBodyOwnsClose(t *testing.T) {
 }
 
 func TestValidateKDCCertificate(t *testing.T) {
-	root, signer, _ := testKDCChain(t, asn1.ObjectIdentifier(OIDPKINITKDC), "example.com", time.Now().Add(time.Hour))
+	root, signer, _ := testKDCChain(t, OIDPKINITKDC, "example.com", time.Now().Add(time.Hour))
 	anchors := x509.NewCertPool()
 	anchors.AddCert(root)
 	verified := &VerifiedSignedData{Content: nil, Signer: signer, Certificates: []*x509.Certificate{signer}}

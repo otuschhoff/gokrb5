@@ -2,11 +2,10 @@ package messages
 
 import (
 	"bytes"
+	"encoding/asn1"
 	"errors"
 	"strings"
 	"testing"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/crypto"

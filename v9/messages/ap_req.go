@@ -1,10 +1,9 @@
 package messages
 
 import (
+	"encoding/asn1"
 	"fmt"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana"
@@ -109,24 +108,33 @@ func authenticatorKeyUsage(pn types.PrincipalName) uint32 {
 
 // Unmarshal bytes b into the APReq struct.
 func (a *APReq) Unmarshal(b []byte) error {
-	var m marshalAPReq
-	_, err := asn1.UnmarshalWithParams(b, &m, fmt.Sprintf("application,explicit,tag:%v", asnapptag.APREQ))
+	pvno, msgType, apOptions, ticketBytes, encAuth, err := unmarshalAPReqDER(b)
 	if err != nil {
 		return krberror.Errorf(err, krberror.EncodingError, "unmarshal error of AP_REQ")
 	}
-	if m.MsgType != msgtype.KRB_AP_REQ {
+	if msgType != msgtype.KRB_AP_REQ {
 		var principal types.PrincipalName
 		return NewKRBError(principal, "", errorcode.KRB_AP_ERR_MSG_TYPE, errorcode.Lookup(errorcode.KRB_AP_ERR_MSG_TYPE))
 	}
-	a.PVNO = m.PVNO
-	a.MsgType = m.MsgType
-	a.APOptions = m.APOptions
-	a.EncryptedAuthenticator = m.EncryptedAuthenticator
-	a.Ticket, err = unmarshalTicket(m.Ticket.Bytes)
+	tkt, err := unmarshalTicketDER(ticketBytes)
 	if err != nil {
 		return krberror.Errorf(err, krberror.EncodingError, "unmarshaling error of Ticket within AP_REQ")
 	}
+	a.PVNO = pvno
+	a.MsgType = msgType
+	a.APOptions = apOptions
+	a.EncryptedAuthenticator = encAuth
+	a.Ticket = tkt
 	return nil
+}
+
+// AppendMarshal appends the DER-encoded AP_REQ to dst and returns the extended slice.
+func (a *APReq) AppendMarshal(dst []byte) ([]byte, error) {
+	b, err := a.Marshal()
+	if err != nil {
+		return dst, err
+	}
+	return append(dst, b...), nil
 }
 
 // Marshal APReq struct.
@@ -149,7 +157,7 @@ func (a *APReq) Marshal() ([]byte, error) {
 		},
 		EncryptedAuthenticator: a.EncryptedAuthenticator,
 	}
-	mk, err := asn1.Marshal(m)
+	mk, err := asn1tools.Marshal(m)
 	if err != nil {
 		return mk, krberror.Errorf(err, krberror.EncodingError, "marshaling error of AP_REQ")
 	}

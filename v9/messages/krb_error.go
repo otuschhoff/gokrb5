@@ -2,11 +2,10 @@
 package messages
 
 import (
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/iana"
 	"github.com/otuschhoff/gokrb5/v9/iana/asnapptag"
@@ -75,7 +74,7 @@ func (k *KRBError) Unmarshal(b []byte) error {
 
 // Marshal a KRBError into bytes.
 func (k *KRBError) Marshal() ([]byte, error) {
-	b, err := asn1.Marshal(*k)
+	b, err := asn1tools.Marshal(*k)
 	if err != nil {
 		return b, krberror.Errorf(err, krberror.EncodingError, "error marshaling KRBError")
 	}

@@ -5,10 +5,9 @@ package types
 
 import (
 	"bytes"
+	"encoding/asn1"
 	"fmt"
 	"net"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/addrtype"
 )

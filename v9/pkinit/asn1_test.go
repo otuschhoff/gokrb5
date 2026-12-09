@@ -2,13 +2,12 @@ package pkinit
 
 import (
 	"bytes"
+	"encoding/asn1"
 	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 )
 
 func TestPKINITDEREncodings(t *testing.T) {

@@ -1,12 +1,13 @@
 package types
 
 import (
+	"encoding/asn1"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"math"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
+	"github.com/otuschhoff/gokrb5/v9/internal/asn1tools"
 )
 
 const kkdcpLengthPrefixSize = 4
@@ -50,7 +51,7 @@ func NewKDCProxyMessage(message []byte, targetDomain string, dcLocatorHint int32
 
 // Marshal encodes the KDC-PROXY-MESSAGE using DER.
 func (m KDCProxyMessage) Marshal() ([]byte, error) {
-	b, err := asn1.Marshal(m)
+	b, err := asn1tools.Marshal(m)
 	if err != nil {
 		return b, fmt.Errorf("encode KDC-PROXY-MESSAGE: %w", err)
 	}

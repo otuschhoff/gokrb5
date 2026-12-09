@@ -1,12 +1,10 @@
 package types
 
 import (
-	stdasn1 "encoding/asn1"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/asnapptag"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
@@ -150,8 +148,8 @@ func (v *PAFXFastRequest) Marshal() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	wrapped, err := stdasn1.Marshal(stdasn1.RawValue{
-		Class:      stdasn1.ClassContextSpecific,
+	wrapped, err := asn1.Marshal(asn1.RawValue{
+		Class:      asn1.ClassContextSpecific,
 		IsCompound: true,
 		Tag:        0,
 		Bytes:      b,
@@ -185,8 +183,8 @@ func (v *PAFXFastReply) Marshal() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	wrapped, err := stdasn1.Marshal(stdasn1.RawValue{
-		Class:      stdasn1.ClassContextSpecific,
+	wrapped, err := asn1.Marshal(asn1.RawValue{
+		Class:      asn1.ClassContextSpecific,
 		IsCompound: true,
 		Tag:        0,
 		Bytes:      b,

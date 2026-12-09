@@ -1,11 +1,11 @@
 package types
 
 import (
+	"encoding/asn1"
 	"encoding/hex"
 	"math"
 	"testing"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 

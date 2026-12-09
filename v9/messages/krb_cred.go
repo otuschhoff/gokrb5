@@ -1,11 +1,10 @@
 package messages
 
 import (
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana"
@@ -124,7 +123,7 @@ func (k *KRBCred) Marshal() ([]byte, error) {
 		Tickets: tickets,
 		EncPart: k.EncPart,
 	}
-	b, err := asn1.Marshal(wire)
+	b, err := asn1tools.Marshal(wire)
 	if err != nil {
 		return nil, krberror.Errorf(err, krberror.EncodingError, "KRB_CRED marshal error")
 	}
@@ -176,7 +175,7 @@ func (k *EncKrbCredPart) Unmarshal(b []byte) error {
 
 // Marshal the encrypted part of a KRB_CRED.
 func (k *EncKrbCredPart) Marshal() ([]byte, error) {
-	b, err := asn1.Marshal(*k)
+	b, err := asn1tools.Marshal(*k)
 	if err != nil {
 		return nil, krberror.Errorf(err, krberror.EncodingError, "EncKrbCredPart marshal error")
 	}

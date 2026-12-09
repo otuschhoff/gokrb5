@@ -3,8 +3,7 @@ package kadmin
 import (
 	"fmt"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
-
+	"github.com/otuschhoff/gokrb5/v9/internal/asn1tools"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -17,7 +16,7 @@ type ChangePasswdData struct {
 
 // Marshal encodes the password-change payload as DER.
 func (c *ChangePasswdData) Marshal() ([]byte, error) {
-	b, err := asn1.Marshal(*c)
+	b, err := asn1tools.Marshal(*c)
 	if err != nil {
 		return []byte{}, fmt.Errorf("marshal kpasswd change data: %w", err)
 	}

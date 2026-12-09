@@ -4,10 +4,9 @@ package messages
 // Section: 5.4.2
 
 import (
+	"encoding/asn1"
 	"fmt"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
@@ -128,7 +127,7 @@ func (k *ASRep) Marshal() ([]byte, error) {
 		Bytes:      b,
 		FullBytes:  nil,
 	}
-	mk, err := asn1.Marshal(m)
+	mk, err := asn1tools.Marshal(m)
 	if err != nil {
 		return mk, krberror.Errorf(err, krberror.EncodingError, "error marshaling AS_REP")
 	}
@@ -183,7 +182,7 @@ func (k *TGSRep) Marshal() ([]byte, error) {
 		Bytes:      b,
 		FullBytes:  nil,
 	}
-	mk, err := asn1.Marshal(m)
+	mk, err := asn1tools.Marshal(m)
 	if err != nil {
 		return mk, krberror.Errorf(err, krberror.EncodingError, "error marshaling TGS_REP")
 	}
@@ -225,7 +224,7 @@ func (e *EncKDCRepPart) Unmarshal(b []byte) error {
 
 // Marshal encrypted part of KRB_KDC_REP.
 func (e *EncKDCRepPart) Marshal() ([]byte, error) {
-	b, err := asn1.Marshal(*e)
+	b, err := asn1tools.Marshal(*e)
 	if err != nil {
 		return b, krberror.Errorf(err, krberror.EncodingError, "marshaling error of AS_REP encpart")
 	}

@@ -77,3 +77,14 @@ import "github.com/otuschhoff/gokrb5/v9/pac/mstypes"
   - `v9/crypto/common` → `v9/crypto/internal/common`
 - **Filename normalization:** All `.go` filenames in `v9/` now use lowercase
   `snake_case.go` (no impact on Go import paths or symbols).
+
+## Phase V9-2 Changes (Standard Library `encoding/asn1` & Zero Non-`x/*` Runtime Deps)
+
+- **Removed `github.com/jcmturner/gofork/encoding/asn1`:**
+  - All exported ASN.1 types (`BitString`, `ObjectIdentifier`, `Enumerated`,
+    `RawValue`, `SyntaxError`) now use Go's standard `encoding/asn1` package.
+  - `v9` now has **zero third-party runtime dependencies outside `golang.org/x/*`**
+    (`golang.org/x/crypto`, `golang.org/x/sys`, `golang.org/x/term`).
+- **Buffer-reuse marshaling (`AppendMarshal`):**
+  - Added `(*messages.APReq).AppendMarshal(dst []byte) ([]byte, error)` and
+    `(*credentials.CCache).AppendMarshal(dst []byte) ([]byte, error)`.

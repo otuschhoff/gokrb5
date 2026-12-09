@@ -1,10 +1,10 @@
 package service
 
 import (
+	"encoding/asn1"
 	"testing"
 	"time"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/otuschhoff/gokrb5/v9/credentials"

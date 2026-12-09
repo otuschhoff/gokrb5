@@ -1,10 +1,10 @@
 package gssapi
 
 import (
+	"encoding/asn1"
 	"fmt"
 	"testing"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/assert"
 )
 

@@ -2,7 +2,7 @@
 package asn1tools
 
 import (
-	"github.com/jcmturner/gofork/encoding/asn1"
+	"encoding/asn1"
 )
 
 const (

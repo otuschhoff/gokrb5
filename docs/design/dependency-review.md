@@ -341,7 +341,7 @@ non-test `.go` line counts from the resolved module cache.
 
 ### Phase D5 (v9 Breaking Release) — Eliminate remaining `jcmturner/*` runtime modules
 
-- **Status:** deferred to `v9` module path (`github.com/otuschhoff/gokrb5/v9`)
+- **Status:** **complete in `v9/`** (2026-12-09 — D5a/D5b completed in Phase V9-1, D5c completed in Phase V9-2; `v9/go.mod` has zero third-party runtime dependencies outside `golang.org/x/*`)
 - **Risk:** high (exported API breaking changes across `types`, `messages`,
   `pac`, `service`, `spnego`, `credentials`)
 - **Sub-slices:**

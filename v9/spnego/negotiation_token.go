@@ -2,17 +2,17 @@ package spnego
 
 import (
 	"context"
-	stdasn1 "encoding/asn1"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"golang.org/x/crypto/cryptobyte"
 	cbasn1 "golang.org/x/crypto/cryptobyte/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/client"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
+	"github.com/otuschhoff/gokrb5/v9/internal/asn1tools"
 	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/service"
 	"github.com/otuschhoff/gokrb5/v9/types"
@@ -230,7 +230,7 @@ func (n *NegTokenInit) Marshal() ([]byte, error) {
 	var b []byte
 	var err error
 	if n.NegHints != nil {
-		b, err = asn1.Marshal(marshalNegTokenInit2{
+		b, err = asn1tools.Marshal(marshalNegTokenInit2{
 			MechTypes: n.MechTypes, ReqFlags: n.ReqFlags, MechTokenBytes: n.MechTokenBytes,
 			NegHints: *n.NegHints, MechListMIC: n.MechListMIC,
 		})
@@ -522,11 +522,11 @@ func readOptionalMechTypes(seq *cryptobyte.String, dst *[]asn1.ObjectIdentifier)
 	}
 	var oids []asn1.ObjectIdentifier
 	for !list.Empty() {
-		var oid stdasn1.ObjectIdentifier
+		var oid asn1.ObjectIdentifier
 		if !list.ReadASN1ObjectIdentifier(&oid) {
 			return false, errors.New("invalid mechType OID")
 		}
-		oids = append(oids, asn1.ObjectIdentifier(oid))
+		oids = append(oids, oid)
 	}
 	*dst = oids
 	return true, nil
@@ -539,7 +539,7 @@ func readOptionalInitFlagsAndToken(seq *cryptobyte.String, nt *NegTokenInit) err
 		return errors.New("invalid reqFlags wrapper")
 	}
 	if present {
-		var bs stdasn1.BitString
+		var bs asn1.BitString
 		if !field.ReadASN1BitString(&bs) {
 			return errors.New("invalid reqFlags BIT STRING")
 		}
@@ -656,11 +656,11 @@ func readOptionalSupportedMech(seq *cryptobyte.String, dst *asn1.ObjectIdentifie
 	if !present {
 		return nil
 	}
-	var oid stdasn1.ObjectIdentifier
+	var oid asn1.ObjectIdentifier
 	if !field.ReadASN1ObjectIdentifier(&oid) {
 		return errors.New("invalid supportedMech OID")
 	}
-	*dst = asn1.ObjectIdentifier(oid)
+	*dst = oid
 	return nil
 }
 

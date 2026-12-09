@@ -2,13 +2,11 @@ package spnego
 
 import (
 	"context"
-	stdasn1 "encoding/asn1"
+	"encoding/asn1"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/client"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
@@ -159,7 +157,7 @@ func addChannelBindingAuthData(auth *types.Authenticator) error {
 	if err != nil {
 		return fmt.Errorf("create channel-binding authorization data: %w", err)
 	}
-	encoded, err := stdasn1.Marshal(types.AuthorizationData{entry})
+	encoded, err := asn1.Marshal(types.AuthorizationData{entry})
 	if err != nil {
 		return fmt.Errorf("marshal channel-binding authorization data: %w", err)
 	}

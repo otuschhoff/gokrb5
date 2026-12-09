@@ -1,10 +1,10 @@
 package spnego
 
 import (
+	"encoding/asn1"
 	"encoding/hex"
 	"testing"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/assert"
 )
 

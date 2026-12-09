@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
+	"github.com/otuschhoff/gokrb5/v9/internal/asn1tools"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -61,7 +61,7 @@ func TestMarshalKDFPrincipalMatchesFork(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			expected, err := asn1.Marshal(tt.input)
+			expected, err := asn1tools.Marshal(tt.input)
 			require.NoError(t, err)
 			got, err := marshalKDFPrincipal(tt.input)
 			require.NoError(t, err)

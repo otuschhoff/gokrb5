@@ -3,6 +3,7 @@ package types
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/asn1"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -12,7 +13,6 @@ import (
 	"testing/iotest"
 	"time"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/otuschhoff/gokrb5/v9/iana"

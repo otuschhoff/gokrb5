@@ -8,8 +8,6 @@ import (
 	"encoding/asn1"
 	"errors"
 	"fmt"
-
-	goforkasn1 "github.com/jcmturner/gofork/encoding/asn1"
 )
 
 // VerifiedSignedData is CMS content whose signature and signed attributes
@@ -22,7 +20,7 @@ type VerifiedSignedData struct {
 
 // SignSignedData creates a DER CMS SignedData value for a PKINIT content type.
 func SignSignedData(
-	contentType goforkasn1.ObjectIdentifier,
+	contentType asn1.ObjectIdentifier,
 	content []byte,
 	chain []*x509.Certificate,
 	signer crypto.Signer,
@@ -30,11 +28,11 @@ func SignSignedData(
 	if len(chain) == 0 || signer == nil {
 		return nil, errors.New("PKINIT CMS signer and certificate chain are required")
 	}
-	return buildSignedData(asn1.ObjectIdentifier(contentType), content, chain, signer)
+	return buildSignedData(contentType, content, chain, signer)
 }
 
 // VerifySignedData verifies a DER CMS SignedData value and its PKINIT content type.
-func VerifySignedData(der []byte, expectedContentType goforkasn1.ObjectIdentifier) (*VerifiedSignedData, error) {
+func VerifySignedData(der []byte, expectedContentType asn1.ObjectIdentifier) (*VerifiedSignedData, error) {
 	signedData, err := decodeSignedData(der)
 	if err != nil {
 		return nil, err
@@ -83,9 +81,9 @@ func decodeSignedData(der []byte) (*cmsSignedData, error) {
 }
 
 func signedDataContent(
-	signedData *cmsSignedData, expectedContentType goforkasn1.ObjectIdentifier,
+	signedData *cmsSignedData, expectedContentType asn1.ObjectIdentifier,
 ) ([]byte, error) {
-	if !signedData.EncapContentInfo.EContentType.Equal(asn1.ObjectIdentifier(expectedContentType)) {
+	if !signedData.EncapContentInfo.EContentType.Equal(expectedContentType) {
 		return nil, fmt.Errorf("unexpected PKINIT CMS eContentType %v", signedData.EncapContentInfo.EContentType)
 	}
 	if len(signedData.SignerInfos) != 1 {

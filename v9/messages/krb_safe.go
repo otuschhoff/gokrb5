@@ -1,10 +1,9 @@
 package messages
 
 import (
+	"encoding/asn1"
 	"fmt"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/asnapptag"
 	"github.com/otuschhoff/gokrb5/v9/iana/msgtype"

@@ -2,10 +2,10 @@ package pkinit
 
 import (
 	"bytes"
+	"encoding/asn1"
 	"math/big"
 	"testing"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/require"
 )
 

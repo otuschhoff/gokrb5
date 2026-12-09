@@ -2,11 +2,10 @@
 package crypto
 
 import (
+	"encoding/asn1"
 	"encoding/hex"
 	"errors"
 	"fmt"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v9/crypto/rfc3961"

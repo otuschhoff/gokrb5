@@ -1,9 +1,8 @@
 package types
 
 import (
+	"encoding/asn1"
 	"fmt"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 )
 
 // unmarshalASN1Prefix preserves the legacy decoders' acceptance of trailing data.

@@ -4,9 +4,8 @@ package gssapi
 
 import (
 	"context"
+	"encoding/asn1"
 	"math/bits"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 )
 
 // GSS-API OID names

@@ -8,12 +8,11 @@ import (
 	"crypto/rsa"
 	"crypto/sha1" // #nosec G505 -- RFC 4556 fixes the PKAuthenticator request-body digest.
 	"crypto/x509"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"io"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	krbcrypto "github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"

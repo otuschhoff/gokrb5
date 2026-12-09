@@ -1,14 +1,13 @@
 package client
 
 import (
+	"encoding/asn1"
 	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 	"sync"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/msflags"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"

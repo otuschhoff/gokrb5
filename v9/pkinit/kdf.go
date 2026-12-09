@@ -4,14 +4,12 @@ import (
 	"crypto/sha1" // #nosec G505 -- RFC 4556 legacy KDF and RFC 8636 SHA-1 KDF OID.
 	"crypto/sha256"
 	"crypto/sha512"
-	stdasn1 "encoding/asn1"
+	"encoding/asn1"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"hash"
 	"math"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	krbcrypto "github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/types"
@@ -46,7 +44,7 @@ func DeriveReplyKey(
 		return types.EncryptionKey{}, fmt.Errorf("marshal PKINIT KDF server principal: %w", err)
 	}
 
-	suppPubInfo, err := stdasn1.Marshal(PKINITSuppPubInfo{EType: etypeID, ASReq: asReq, PKASRep: pkAsRep})
+	suppPubInfo, err := asn1.Marshal(PKINITSuppPubInfo{EType: etypeID, ASReq: asReq, PKASRep: pkAsRep})
 	if err != nil {
 		return types.EncryptionKey{}, fmt.Errorf("marshal PKINIT KDF supplemental public info: %w", err)
 	}
@@ -70,40 +68,40 @@ func DeriveReplyKey(
 }
 
 func marshalKDFPrincipal(name KRB5PrincipalName) ([]byte, error) {
-	realm, err := stdasn1.Marshal(generalString(name.Realm))
+	realm, err := asn1.Marshal(generalString(name.Realm))
 	if err != nil {
 		return nil, fmt.Errorf("marshal realm: %w", err)
 	}
 
 	var wire struct {
-		Realm     stdasn1.RawValue
+		Realm     asn1.RawValue
 		Principal struct {
-			NameType   int32              `asn1:"explicit,tag:0"`
-			Components []stdasn1.RawValue `asn1:"explicit,tag:1"`
+			NameType   int32           `asn1:"explicit,tag:0"`
+			Components []asn1.RawValue `asn1:"explicit,tag:1"`
 		} `asn1:"explicit,tag:1"`
 	}
 	// RawValue bypasses struct tags, so supply the explicit [0] wrapper.
-	wire.Realm = stdasn1.RawValue{
-		Class: stdasn1.ClassContextSpecific, Tag: 0, IsCompound: true,
+	wire.Realm = asn1.RawValue{
+		Class: asn1.ClassContextSpecific, Tag: 0, IsCompound: true,
 		Bytes: realm, FullBytes: nil,
 	}
 	wire.Principal.NameType = name.PrincipalName.NameType
-	wire.Principal.Components = make([]stdasn1.RawValue, len(name.PrincipalName.NameString))
+	wire.Principal.Components = make([]asn1.RawValue, len(name.PrincipalName.NameString))
 	for i, component := range name.PrincipalName.NameString {
 		wire.Principal.Components[i] = generalString(component)
 	}
-	der, err := stdasn1.Marshal(wire)
+	der, err := asn1.Marshal(wire)
 	if err != nil {
 		return nil, fmt.Errorf("marshal principal sequence: %w", err)
 	}
 	return der, nil
 }
 
-func generalString(value string) stdasn1.RawValue {
+func generalString(value string) asn1.RawValue {
 	// GeneralString is universal tag 27. Preserve the input octets verbatim.
 	const generalStringTag = 27
-	return stdasn1.RawValue{
-		Class: stdasn1.ClassUniversal, Tag: generalStringTag, IsCompound: false,
+	return asn1.RawValue{
+		Class: asn1.ClassUniversal, Tag: generalStringTag, IsCompound: false,
 		Bytes: []byte(value), FullBytes: nil,
 	}
 }

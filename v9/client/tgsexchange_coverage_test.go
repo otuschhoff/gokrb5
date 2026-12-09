@@ -1,12 +1,12 @@
 package client
 
 import (
+	"encoding/asn1"
 	"errors"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/config"

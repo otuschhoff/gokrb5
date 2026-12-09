@@ -3,12 +3,11 @@ package types
 
 import (
 	"crypto/rand"
+	"encoding/asn1"
 	"fmt"
 	"math"
 	"math/big"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/iana"
 	"github.com/otuschhoff/gokrb5/v9/iana/asnapptag"
@@ -91,7 +90,7 @@ func (a *Authenticator) Unmarshal(b []byte) error {
 
 // Marshal the Authenticator.
 func (a *Authenticator) Marshal() ([]byte, error) {
-	b, err := asn1.Marshal(*a)
+	b, err := asn1tools.Marshal(*a)
 	if err != nil {
 		return nil, fmt.Errorf("encode authenticator: %w", err)
 	}

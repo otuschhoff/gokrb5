@@ -1,12 +1,12 @@
 package types
 
 import (
+	"encoding/asn1"
 	"encoding/hex"
 	"fmt"
 	"testing"
 	"time"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"

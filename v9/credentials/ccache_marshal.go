@@ -152,6 +152,12 @@ func (c *CCache) SetKDCTimeOffset(offset time.Duration) {
 
 // Marshal returns c encoded as a version 3 or version 4 FILE credential cache.
 func (c *CCache) Marshal() ([]byte, error) {
+	return c.AppendMarshal(nil)
+}
+
+// AppendMarshal appends the version 3 or version 4 FILE credential cache
+// encoding of c to dst and returns the extended slice.
+func (c *CCache) AppendMarshal(dst []byte) ([]byte, error) {
 	version := c.Version
 	if version == 0 {
 		version = ccacheVersion4
@@ -159,23 +165,23 @@ func (c *CCache) Marshal() ([]byte, error) {
 	if version != ccacheVersion3 && version != ccacheVersion4 {
 		return nil, fmt.Errorf("credential cache marshaling supports versions 3 and 4, not %d", version)
 	}
-	var out bytes.Buffer
+	out := bytes.NewBuffer(dst)
 	out.Grow(256 + len(c.Credentials)*256)
 	out.WriteByte(ccacheMagic)
 	out.WriteByte(version)
 	if version == ccacheVersion4 {
-		if err := marshalVersion4Header(&out, c.Header); err != nil {
+		if err := marshalVersion4Header(out, c.Header); err != nil {
 			return nil, err
 		}
 	}
-	if err := marshalPrincipal(&out, c.DefaultPrincipal); err != nil {
+	if err := marshalPrincipal(out, c.DefaultPrincipal); err != nil {
 		return nil, fmt.Errorf("invalid default principal: %w", err)
 	}
 	for i, cred := range c.Credentials {
 		if cred == nil {
 			return nil, fmt.Errorf("credential %d is nil", i)
 		}
-		if err := marshalCredential(&out, cred, version); err != nil {
+		if err := marshalCredential(out, cred, version); err != nil {
 			return nil, fmt.Errorf("invalid credential %d: %w", i, err)
 		}
 	}

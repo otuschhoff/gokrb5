@@ -4,6 +4,7 @@ package config
 
 import (
 	"bufio"
+	"encoding/asn1"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,8 +15,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/chksumtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"

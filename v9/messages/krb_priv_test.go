@@ -2,11 +2,11 @@ package messages
 
 import (
 	"bytes"
+	"encoding/asn1"
 	"encoding/hex"
 	"testing"
 	"time"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/assert"
 
 	"github.com/otuschhoff/gokrb5/v9/iana"

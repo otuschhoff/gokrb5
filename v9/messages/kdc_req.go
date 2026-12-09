@@ -6,13 +6,12 @@ package messages
 import (
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/asn1"
 	"fmt"
 	"math"
 	"math/big"
 	"slices"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/crypto"
@@ -648,7 +647,7 @@ func (k *ASReq) Marshal() ([]byte, error) {
 		Bytes:      b,
 		FullBytes:  nil,
 	}
-	mk, err := asn1.Marshal(m)
+	mk, err := asn1tools.Marshal(m)
 	if err != nil {
 		return mk, krberror.Errorf(err, krberror.EncodingError, "error marshaling AS_REQ")
 	}
@@ -677,7 +676,7 @@ func (k *TGSReq) Marshal() ([]byte, error) {
 		Bytes:      b,
 		FullBytes:  nil,
 	}
-	mk, err := asn1.Marshal(m)
+	mk, err := asn1tools.Marshal(m)
 	if err != nil {
 		return mk, krberror.Errorf(err, krberror.EncodingError, "error marshaling AS_REQ")
 	}
@@ -712,7 +711,7 @@ func (k *KDCReqBody) Marshal() ([]byte, error) {
 	if len(rawtkts.Bytes) > 0 {
 		m.AdditionalTickets = rawtkts
 	}
-	b, err = asn1.Marshal(m)
+	b, err = asn1tools.Marshal(m)
 	if err != nil {
 		return b, krberror.Errorf(err, krberror.EncodingError, "error in marshaling KDC request body")
 	}

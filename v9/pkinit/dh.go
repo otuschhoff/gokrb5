@@ -2,14 +2,12 @@ package pkinit
 
 import (
 	"crypto/rand"
-	stdasn1 "encoding/asn1"
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"io"
 	"math/big"
 	"strings"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 )
 
 // OIDDHPublicNumber is the ASN.1 object identifier for DH public numbers (1.2.840.10046.2.1).
@@ -125,11 +123,11 @@ func GenerateDHKeyForPeer(peer SubjectPublicKeyInfo, minimumBits int, random io.
 
 // PublicKey returns the RFC 3279 SubjectPublicKeyInfo representation.
 func (key *DHKey) PublicKey() (SubjectPublicKeyInfo, error) {
-	parameters, err := stdasn1.Marshal(key.params)
+	parameters, err := asn1.Marshal(key.params)
 	if err != nil {
 		return SubjectPublicKeyInfo{}, fmt.Errorf("marshal PKINIT DH parameters: %w", err)
 	}
-	public, err := stdasn1.Marshal(key.public)
+	public, err := asn1.Marshal(key.public)
 	if err != nil {
 		return SubjectPublicKeyInfo{}, fmt.Errorf("marshal PKINIT DH public value: %w", err)
 	}

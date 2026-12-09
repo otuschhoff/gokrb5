@@ -1,14 +1,13 @@
 package client
 
 import (
-	stdasn1 "encoding/asn1"
+	"encoding/asn1"
 	"errors"
 	"math"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/config"
@@ -210,7 +209,7 @@ func TestFASTMethodDataDERCompatibility(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			want, err := asn1.Marshal(tt.data)
 			require.NoError(t, err)
-			got, err := stdasn1.Marshal(tt.data)
+			got, err := asn1.Marshal(tt.data)
 			require.NoError(t, err)
 			require.Equal(t, want, got)
 		})

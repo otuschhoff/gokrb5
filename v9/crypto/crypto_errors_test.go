@@ -2,11 +2,10 @@ package crypto
 
 import (
 	"bytes"
+	"encoding/asn1"
 	"errors"
 	"strings"
 	"testing"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"

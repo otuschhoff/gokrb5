@@ -1,17 +1,17 @@
 package types
 
 import (
+	"encoding/asn1"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"time"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
-
 	"github.com/otuschhoff/gokrb5/v9/iana/adtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/msflags"
 	"github.com/otuschhoff/gokrb5/v9/iana/ntstatus"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
+	"github.com/otuschhoff/gokrb5/v9/internal/asn1tools"
 )
 
 const (
@@ -122,7 +122,7 @@ type KerbDMSAKeyPackage struct {
 }
 
 func marshalMSKILE(v any) ([]byte, error) {
-	b, err := asn1.Marshal(v)
+	b, err := asn1tools.Marshal(v)
 	if err != nil {
 		return b, fmt.Errorf("encode ASN.1 %T: %w", v, err)
 	}

@@ -1,12 +1,11 @@
 package client
 
 import (
+	"encoding/asn1"
 	"errors"
 	"fmt"
 	"sort"
 	"strconv"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/types"

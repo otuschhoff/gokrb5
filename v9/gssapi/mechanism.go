@@ -1,7 +1,7 @@
 package gssapi
 
 import (
-	"github.com/jcmturner/gofork/encoding/asn1"
+	"encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/types"
 )

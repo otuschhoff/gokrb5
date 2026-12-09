@@ -1,6 +1,6 @@
 # gokrb5 v9 Breaking-Release Roadmap
 
-Status: **Phases V9-1 and V9-1b complete** (2026-12-09); Phases V9-2 through V9-4 remain.
+Status: **Phases V9-1, V9-1b, and V9-2 complete** (2026-12-09); Phases V9-3 and V9-4 remain.
 Assessment date: 2026-12-09.
 Baseline revision: `61348d6` (`v8.6.3`, following refactoring Phase 6 and
 dependency optimization Phases D1–D4).
@@ -137,6 +137,13 @@ A `v9` major release unlocks five categories of improvement:
 
 ### Phase V9-2 — Eliminate `gofork/encoding/asn1` with stdlib `encoding/asn1` + `cryptobyte`
 
+- **Status:** **complete** (2026-12-09; `github.com/jcmturner/gofork` removed
+  from `v9/go.mod`/`v9/go.sum`; **zero third-party runtime dependencies outside
+  `golang.org/x/*`**; `BenchmarkAPReqUnmarshal`: `11,372 → 911 ns/op`
+  **-92.0%**, `1,929 → 64 B/op` **-96.7%**, `73 → 4 allocs/op` **-94.5%**;
+  `FuzzMessageUnmarshal`, `FuzzUnmarshalNegToken`, `FuzzFASTUnmarshal`, and
+  `FuzzKDCProxyMessage` all passed with 0 crashes; `scripts/lint.sh full` 0
+  issues on both v8 and v9)
 - **Scope:** Phase D5c + P-02 (`AppendMarshal` on core wire types).
 - **Steps:**
   1. Replace exported `gofork/encoding/asn1` types across `types`, `messages`,

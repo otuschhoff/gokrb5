@@ -2,12 +2,12 @@ package types
 
 import (
 	"bytes"
+	"encoding/asn1"
 	"encoding/hex"
 	"reflect"
 	"testing"
 	"time"
 
-	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/adtype"

@@ -4,13 +4,12 @@ package spnego
 import (
 	"context"
 	"crypto/rand"
+	"encoding/asn1"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"slices"
 	"time"
-
-	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/client"
 	krbcrypto "github.com/otuschhoff/gokrb5/v9/crypto"

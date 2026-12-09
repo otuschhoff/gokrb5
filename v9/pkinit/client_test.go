@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	goforkasn1 "github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/config"
@@ -85,7 +84,7 @@ func TestProcessDHReply(t *testing.T) {
 	identity, err := NewIdentity(identityCertificate, nil, identityKey, true)
 	require.NoError(t, err)
 	root, kdcCertificate, kdcKey := testKDCChain(
-		t, asn1.ObjectIdentifier(OIDPKINITKDC), "example.com", time.Now().Add(time.Hour),
+		t, OIDPKINITKDC, "example.com", time.Now().Add(time.Hour),
 	)
 	anchors := x509.NewCertPool()
 	anchors.AddCert(root)
@@ -131,7 +130,7 @@ func TestAcceptExchangeAgreesOnDHReplyKey(t *testing.T) {
 	clientIdentity, err := NewIdentity(clientCertificate, nil, clientKey, true)
 	require.NoError(t, err)
 	root, serverCertificate, serverKey := testKDCChain(
-		t, asn1.ObjectIdentifier(OIDPKINITKDC), "example.com", time.Now().Add(time.Hour),
+		t, OIDPKINITKDC, "example.com", time.Now().Add(time.Hour),
 	)
 	serverIdentity, err := NewIdentity(serverCertificate, nil, serverKey, false)
 	require.NoError(t, err)
@@ -161,7 +160,7 @@ func TestAcceptExchangeRejectsInvalidRequests(t *testing.T) {
 	clientIdentity, err := NewIdentity(clientCertificate, nil, clientKey, true)
 	require.NoError(t, err)
 	_, serverCertificate, serverKey := testKDCChain(
-		t, asn1.ObjectIdentifier(OIDPKINITKDC), "example.com", time.Now().Add(time.Hour),
+		t, OIDPKINITKDC, "example.com", time.Now().Add(time.Hour),
 	)
 	serverIdentity, err := NewIdentity(serverCertificate, nil, serverKey, false)
 	require.NoError(t, err)
@@ -201,7 +200,7 @@ func TestAcceptExchangeRejectsInvalidRequests(t *testing.T) {
 	})
 	t.Run("unsupported KDF", func(t *testing.T) {
 		options := clientOptions
-		options.SupportedKDFs = []KDFAlgorithmID{{ID: goforkasn1.ObjectIdentifier{1, 2, 3}}}
+		options.SupportedKDFs = []KDFAlgorithmID{{ID: asn1.ObjectIdentifier{1, 2, 3}}}
 		request := beginTestASRequest(t, options)
 		require.ErrorContains(t, accept(&request), "no supported KDF")
 	})
@@ -219,7 +218,7 @@ func TestProcessRSAReply(t *testing.T) {
 	identity, err := NewIdentity(certificate, nil, privateKey, true)
 	require.NoError(t, err)
 	root, kdcCertificate, kdcKey := testKDCChain(
-		t, asn1.ObjectIdentifier(OIDPKINITKDC), "example.com", time.Now().Add(time.Hour),
+		t, OIDPKINITKDC, "example.com", time.Now().Add(time.Hour),
 	)
 	anchors := x509.NewCertPool()
 	anchors.AddCert(root)
