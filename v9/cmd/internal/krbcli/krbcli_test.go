@@ -24,9 +24,9 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/krberror"
 	"github.com/otuschhoff/gokrb5/v9/messages"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 

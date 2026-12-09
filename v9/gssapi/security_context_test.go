@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -33,10 +33,10 @@ func mustSecurityContext(
 
 func TestSecurityContextBidirectionalProtection(t *testing.T) {
 	testCases := []types.EncryptionKey{
-		{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")},
-		{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef0123456789abcdef")},
-		{KeyType: etypeID.AES128_CTS_HMAC_SHA256_128, KeyValue: []byte("0123456789abcdef")},
-		{KeyType: etypeID.AES256_CTS_HMAC_SHA384_192, KeyValue: []byte("0123456789abcdef0123456789abcdef")},
+		{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")},
+		{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef0123456789abcdef")},
+		{KeyType: etypeid.AES128_CTS_HMAC_SHA256_128, KeyValue: []byte("0123456789abcdef")},
+		{KeyType: etypeid.AES256_CTS_HMAC_SHA384_192, KeyValue: []byte("0123456789abcdef0123456789abcdef")},
 	}
 	for _, key := range testCases {
 		t.Run(fmt.Sprintf("etype-%d", key.KeyType), func(t *testing.T) {
@@ -64,7 +64,7 @@ func TestSecurityContextBidirectionalProtection(t *testing.T) {
 
 func TestSecurityContextAcceptsADStyleRotation(t *testing.T) {
 	key := types.EncryptionKey{
-		KeyType:  etypeID.AES256_CTS_HMAC_SHA1_96,
+		KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
 		KeyValue: []byte("0123456789abcdef0123456789abcdef"),
 	}
 	initiator, err := NewSecurityContext(key, true, 0, 0, true)
@@ -84,7 +84,7 @@ func TestSecurityContextAcceptsADStyleRotation(t *testing.T) {
 }
 
 func TestSecurityContextSignOnlyConnection(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	initiator, err := NewSecurityContext(key, true, 3, 0, true)
 	require.NoError(t, err)
 	acceptor, err := NewSecurityContext(key, false, 0, 3, true)
@@ -112,7 +112,7 @@ func TestSecurityContextSignOnlyConnection(t *testing.T) {
 }
 
 func TestSecurityContextIgnoresAuthenticatedUnknownWrapFlags(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	initiator := mustSecurityContext(t, key, true, 0, 0, true)
 	acceptor := mustSecurityContext(t, key, false, 0, 0, true)
 	token, err := initiator.Wrap([]byte("future flag"), false)
@@ -137,7 +137,7 @@ func TestSecurityContextIgnoresAuthenticatedUnknownWrapFlags(t *testing.T) {
 }
 
 func TestSecurityContextAcceptsConfidentialExtraCount(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	const extraCount = 5
 	header := wrapHeader(MICTokenFlagSealed|MICTokenFlagAcceptorSubkey, extraCount, 0, 0)
 	plaintext := append([]byte("message"), []byte{0xff, 0xff, 0xff, 0xff, 0xff}...)
@@ -159,7 +159,7 @@ func TestSecurityContextAcceptsConfidentialExtraCount(t *testing.T) {
 }
 
 func TestSecurityContextRejectsTamperingAndReplay(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	initiator := mustSecurityContext(t, key, true, 0, 0, true)
 	acceptor := mustSecurityContext(t, key, false, 0, 0, true)
 	token, err := initiator.Wrap([]byte("message"), true)
@@ -178,7 +178,7 @@ func TestSecurityContextRejectsTamperingAndReplay(t *testing.T) {
 
 func TestSecurityContextMICProtection(t *testing.T) {
 	key := types.EncryptionKey{
-		KeyType:  etypeID.AES256_CTS_HMAC_SHA1_96,
+		KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
 		KeyValue: []byte("0123456789abcdef0123456789abcdef"),
 	}
 	initiator, err := NewSecurityContext(key, true, 4, 0, true)
@@ -222,11 +222,11 @@ func TestNilSecurityContextOperationsReturnErrors(t *testing.T) {
 }
 
 func TestNewSecurityContextRejectsUnsupportedKeys(t *testing.T) {
-	rc4Key := types.EncryptionKey{KeyType: etypeID.RC4_HMAC, KeyValue: make([]byte, 16)}
+	rc4Key := types.EncryptionKey{KeyType: etypeid.RC4_HMAC, KeyValue: make([]byte, 16)}
 	_, err := NewSecurityContext(rc4Key, true, 0, 0, false)
 	assert.ErrorContains(t, err, "requires an AES key")
 
-	shortKey := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 15)}
+	shortKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 15)}
 	_, err = NewSecurityContext(shortKey, true, 0, 0, false)
 	assert.ErrorContains(t, err, "invalid key length")
 	_, err = NewSecurityContext(types.EncryptionKey{KeyType: 999, KeyValue: make([]byte, 16)}, true, 0, 0, false)
@@ -235,7 +235,7 @@ func TestNewSecurityContextRejectsUnsupportedKeys(t *testing.T) {
 }
 
 func TestSecurityContextRejectsMalformedWrapTokens(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	initiator := mustSecurityContext(t, key, true, 0, 0, true)
 	valid, err := initiator.Wrap([]byte("message"), false)
 	require.NoError(t, err)
@@ -274,7 +274,7 @@ func TestSecurityContextRejectsMalformedWrapTokens(t *testing.T) {
 }
 
 func TestSecurityContextRejectsAuthenticatedHeaderMismatch(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	outerHeader := wrapHeader(MICTokenFlagSealed|MICTokenFlagAcceptorSubkey, 0, 0, 0)
 	innerHeader := wrapHeader(MICTokenFlagSealed|MICTokenFlagAcceptorSubkey, 0, 0, 1)
 	etype, err := crypto.GetEtype(key.KeyType)
@@ -288,7 +288,7 @@ func TestSecurityContextRejectsAuthenticatedHeaderMismatch(t *testing.T) {
 }
 
 func TestSecurityContextRejectsInvalidConfidentialExtraCount(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	header := wrapHeader(MICTokenFlagSealed|MICTokenFlagAcceptorSubkey, 100, 0, 0)
 	etype, err := crypto.GetEtype(key.KeyType)
 	require.NoError(t, err)
@@ -303,7 +303,7 @@ func TestSecurityContextRejectsInvalidConfidentialExtraCount(t *testing.T) {
 func TestSecurityContextPropagatesSendCryptoErrors(t *testing.T) {
 	t.Parallel()
 
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 
 	unknownEtype := mustSecurityContext(t, key, true, 7, 0, true)
 	unknownEtype.key.KeyType = 999
@@ -383,7 +383,7 @@ func TestSecurityContextUnwrapPreservesChecksumFailure(t *testing.T) {
 }
 
 func TestSecurityContextRejectsMalformedMIC(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	acceptor := mustSecurityContext(t, key, false, 0, 0, true)
 	assert.Error(t, acceptor.VerifyMIC([]byte("message"), []byte{0x04}))
 
@@ -399,7 +399,7 @@ func TestRotateRightEmpty(_ *testing.T) {
 }
 
 func TestSecurityContextNegoExKeysAreCloned(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	context, err := NewSecurityContext(key, true, 0, 0, true)
 	require.NoError(t, err)
 

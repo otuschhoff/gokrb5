@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 )
 
 // Klist renders the keytab in the format produced by MIT klist -k.
@@ -25,7 +25,7 @@ func (kt *Keytab) Klist(showTimestamps, showKeys, showEtypes bool) string {
 		}
 		b.WriteString(entry.Principal.String())
 		if showEtypes {
-			fmt.Fprintf(&b, " (%s) ", etypeID.ETypeToString(entry.Key.KeyType))
+			fmt.Fprintf(&b, " (%s) ", etypeid.ETypeToString(entry.Key.KeyType))
 		}
 		if showKeys {
 			fmt.Fprintf(&b, " (0x%x)", entry.Key.KeyValue)

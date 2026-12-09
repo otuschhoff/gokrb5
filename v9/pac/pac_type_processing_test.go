@@ -12,9 +12,9 @@ import (
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana/chksumtype"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -277,7 +277,7 @@ func TestPACProcessingCredentialDecryptionFailureState(t *testing.T) {
 
 	const credentialHeaderSize = 8
 	payload := make([]byte, credentialHeaderSize, credentialHeaderSize+len(encrypted))
-	binary.LittleEndian.PutUint32(payload[4:], uint32(etypeID.AES128_CTS_HMAC_SHA1_96))
+	binary.LittleEndian.PutUint32(payload[4:], uint32(etypeid.AES128_CTS_HMAC_SHA1_96))
 	payload = append(payload, encrypted...)
 	value := processingPAC(t, pacBuffer{typeID: infoTypeCredentials, data: payload})
 	expected := value

@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
 	"github.com/otuschhoff/gokrb5/v9/messages"
@@ -34,10 +34,10 @@ func TestASExchangeOwnsEnctypeOffer(t *testing.T) {
 	anchors.AddCert(root)
 	cfg := newSettings(identity, anchors, nil)
 	want := []int32{
-		etypeID.AES256_CTS_HMAC_SHA1_96,
-		etypeID.AES128_CTS_HMAC_SHA1_96,
-		etypeID.AES256_CTS_HMAC_SHA384_192,
-		etypeID.AES128_CTS_HMAC_SHA256_128,
+		etypeid.AES256_CTS_HMAC_SHA1_96,
+		etypeid.AES128_CTS_HMAC_SHA1_96,
+		etypeid.AES256_CTS_HMAC_SHA384_192,
+		etypeid.AES128_CTS_HMAC_SHA256_128,
 	}
 
 	for range 2 {
@@ -69,12 +69,12 @@ func TestPKU2USubkeyEnctypePolicy(t *testing.T) {
 		id   int32
 		want bool
 	}{
-		{name: "aes256 sha1", id: etypeID.AES256_CTS_HMAC_SHA1_96, want: true},
-		{name: "aes128 sha1", id: etypeID.AES128_CTS_HMAC_SHA1_96, want: true},
-		{name: "aes256 sha384", id: etypeID.AES256_CTS_HMAC_SHA384_192, want: true},
-		{name: "aes128 sha256", id: etypeID.AES128_CTS_HMAC_SHA256_128, want: true},
-		{name: "rc4", id: etypeID.RC4_HMAC, want: false},
-		{name: "triple des", id: etypeID.DES3_CBC_SHA1_KD, want: false},
+		{name: "aes256 sha1", id: etypeid.AES256_CTS_HMAC_SHA1_96, want: true},
+		{name: "aes128 sha1", id: etypeid.AES128_CTS_HMAC_SHA1_96, want: true},
+		{name: "aes256 sha384", id: etypeid.AES256_CTS_HMAC_SHA384_192, want: true},
+		{name: "aes128 sha256", id: etypeid.AES128_CTS_HMAC_SHA256_128, want: true},
+		{name: "rc4", id: etypeid.RC4_HMAC, want: false},
+		{name: "triple des", id: etypeid.DES3_CBC_SHA1_KD, want: false},
 		{name: "unknown", id: -1, want: false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/otuschhoff/gokrb5/v9/crypto/common"
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v9/crypto/internal/aescts"
+	"github.com/otuschhoff/gokrb5/v9/crypto/internal/common"
 )
 
 const bitsPerByte = 8

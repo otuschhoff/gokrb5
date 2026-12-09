@@ -7,8 +7,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/pac/mstypes"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 )
 
 func TestKerbValidationInfo_Unmarshal(t *testing.T) {

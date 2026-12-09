@@ -18,7 +18,7 @@ import (
 	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/chksumtype"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 )
 
 // Config represents the KRB5 configuration.
@@ -627,9 +627,9 @@ func parseConfigSection(c *Config, section string, lines []string) (error, error
 func parseETypes(names []string, allowWeak bool) []int32 {
 	var eti []int32
 	for _, name := range names {
-		id := etypeID.EtypeSupported(name)
+		id := etypeid.EtypeSupported(name)
 		// These are the only supported enctypes deprecated by RFC 8429.
-		weak := id == etypeID.RC4_HMAC || id == etypeID.DES3_CBC_SHA1_KD
+		weak := id == etypeid.RC4_HMAC || id == etypeid.DES3_CBC_SHA1_KD
 		if id == 0 || (weak && !allowWeak) {
 			continue
 		}

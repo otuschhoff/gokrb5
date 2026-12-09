@@ -16,11 +16,11 @@ import (
 
 	"github.com/otuschhoff/gokrb5/v9/iana"
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/msgtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/messages"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -209,7 +209,7 @@ func TestChangePasswordRequestAndReply(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	cname := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
 	sname := types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "kadmin/changepw")
-	serviceKey := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{1}, 32)}
+	serviceKey := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{1}, 32)}
 	ticket, sessionKey, err := messages.NewTicketWithKey(
 		cname,
 		realm,

@@ -11,13 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/adtype"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/msflags"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/iana/ntstatus"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 )
 
 const (
@@ -312,7 +312,7 @@ func TestMSKILEASN1RoundTrips(t *testing.T) {
 	now := time.Date(2026, 9, 6, 12, 34, 56, 0, time.UTC)
 	principal := testPrincipal("alice")
 	checksum := Checksum{CksumType: 16, Checksum: []byte{1, 2, 3, 4}}
-	key := EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{0x5a}, 32)}
+	key := EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{0x5a}, 32)}
 	options := NewKrbFlags()
 	SetFlag(&options, flags.PACOptionBranchAware)
 
@@ -679,7 +679,7 @@ func checkFASTRequestReplyAndChallenge(t *testing.T) {
 
 func TestFASTRoundTrips(t *testing.T) {
 	checksum := Checksum{CksumType: 16, Checksum: []byte{1, 2, 3}}
-	encrypted := EncryptedData{EType: etypeID.AES256_CTS_HMAC_SHA1_96, KVNO: 0, Cipher: []byte{4, 5, 6}}
+	encrypted := EncryptedData{EType: etypeid.AES256_CTS_HMAC_SHA1_96, KVNO: 0, Cipher: []byte{4, 5, 6}}
 	request := PAFXFastRequest{ArmoredData: KrbFastArmoredReq{
 		Armor:       KrbFastArmor{ArmorType: 1, ArmorValue: []byte{7, 8}},
 		ReqChecksum: checksum,

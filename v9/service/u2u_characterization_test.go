@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
@@ -18,7 +18,7 @@ func TestVerifyAPREQUserToUserRequiresAcceptorKeySupport(t *testing.T) {
 	const realm = "EXAMPLE.COM"
 	sender := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "sender")
 	receiver := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "receiver")
-	tgtKey := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{1}, 32)}
+	tgtKey := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{1}, 32)}
 	now := time.Now().UTC()
 	ticket, sessionKey, err := messages.NewTicketWithKey(sender, realm, receiver, realm,
 		types.NewKrbFlags(), tgtKey, 1, now, now, now.Add(time.Hour), now.Add(time.Hour))

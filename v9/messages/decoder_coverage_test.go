@@ -15,16 +15,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/otuschhoff/gokrb5/v9/asn1tools"
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana/addrtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/adtype"
-	"github.com/otuschhoff/gokrb5/v9/iana/asnAppTag"
+	"github.com/otuschhoff/gokrb5/v9/iana/asnapptag"
 	"github.com/otuschhoff/gokrb5/v9/iana/chksumtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/iana/msflags"
@@ -32,9 +31,10 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/iana/ntstatus"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
+	"github.com/otuschhoff/gokrb5/v9/internal/asn1tools"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/pac"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -162,20 +162,20 @@ func TestMessageUnmarshalByteFlipRobustness(t *testing.T) {
 func TestKDCReqMsgTypeMismatch(t *testing.T) {
 	b := mustDecodeHex(t, testdata.MarshaledKRB5as_req)
 	var m marshalKDCReq
-	_, err := asn1.UnmarshalWithParams(b, &m, fmt.Sprintf("application,explicit,tag:%v", asnAppTag.ASREQ))
+	_, err := asn1.UnmarshalWithParams(b, &m, fmt.Sprintf("application,explicit,tag:%v", asnapptag.ASREQ))
 	require.NoError(t, err)
 
 	m.MsgType = msgtype.KRB_TGS_REQ
 	raw, err := asn1.Marshal(m)
 	require.NoError(t, err)
-	err = new(ASReq).Unmarshal(asn1tools.AddASNAppTag(raw, asnAppTag.ASREQ))
+	err = new(ASReq).Unmarshal(asn1tools.AddASNAppTag(raw, asnapptag.ASREQ))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "message ID does not indicate a AS_REQ")
 
 	m.MsgType = msgtype.KRB_AS_REQ
 	raw, err = asn1.Marshal(m)
 	require.NoError(t, err)
-	err = new(TGSReq).Unmarshal(asn1tools.AddASNAppTag(raw, asnAppTag.TGSREQ))
+	err = new(TGSReq).Unmarshal(asn1tools.AddASNAppTag(raw, asnapptag.TGSREQ))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "message ID does not indicate a TGS_REQ")
 }
@@ -253,7 +253,7 @@ func TestNewTicketWithKeyEncryptError(t *testing.T) {
 	cname := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "user")
 	sname := types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "service")
 	now := time.Now().UTC()
-	shortKey := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
+	shortKey := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
 	_, _, err := NewTicketWithKey(
 		cname,
 		decoderOtherRealm,
@@ -274,8 +274,8 @@ func TestNewTicketWithKeyEncryptError(t *testing.T) {
 func TestTicketDecryptFailures(t *testing.T) {
 	var zeroEncTicketPart EncTicketPart
 
-	key := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
-	otherKey := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
+	key := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	otherKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
 
 	ed, err := crypto.GetEncryptedData([]byte("plaintext that is not an EncTicketPart"), key, keyusage.KDC_REP_TICKET, 1)
 	require.NoError(t, err)
@@ -381,7 +381,7 @@ func checkTicketPACVerification(t *testing.T, logger *log.Logger, sname types.Pr
 			Realm:      decoderExampleRealm,
 			Components: []string{decoderTicketGrantingService, decoderExampleRealm},
 			NameType:   nametype.KRB_NT_SRV_INST,
-		}, 1, types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}, time.Now()))
+		}, 1, types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}, time.Now()))
 		found, _, err := ticket.GetPACTypeWithOptions(kt, nil, logger, pacVerifyOptions())
 		require.Error(t, err, "PAC verification with the wrong key must fail")
 		if !found || !strings.HasPrefix(err.Error(), "process ticket PAC buffers:") || errors.Unwrap(err) == nil {
@@ -402,7 +402,7 @@ func ticketWithPAC(t *testing.T, sname types.PrincipalName) Ticket {
 		Realm: decoderExampleRealm,
 		EncPart: types.EncryptedData{
 			Cipher: nil,
-			EType:  etypeID.AES256_CTS_HMAC_SHA1_96,
+			EType:  etypeid.AES256_CTS_HMAC_SHA1_96,
 			KVNO:   1,
 		},
 	}
@@ -430,7 +430,7 @@ func TestKRBCredCrypto(t *testing.T) {
 	var zeroPrincipalName types.PrincipalName
 	var zeroTime time.Time
 
-	key := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	key := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 	badKey := types.EncryptionKey{KeyType: -1, KeyValue: make([]byte, 32)}
 	info := KrbCredInfo{
 		PRealm:    "",
@@ -466,7 +466,7 @@ func checkKRBCredConstruction(t *testing.T, key, badKey types.EncryptionKey, inf
 		cred, err := NewKRBCred(tickets, []KrbCredInfo{info}, key)
 		require.NoError(t, err)
 		other := types.EncryptionKey{
-			KeyType:  etypeID.AES256_CTS_HMAC_SHA1_96,
+			KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
 			KeyValue: append([]byte{1}, make([]byte, 31)...),
 		}
 		require.Error(t, cred.DecryptEncPart(other))
@@ -485,7 +485,7 @@ func checkKRBCredCryptoFailures(t *testing.T, key, badKey types.EncryptionKey) {
 	t.Run("decrypt rejects wrong key", func(t *testing.T) {
 		cred := krbCredWithEmptyTicketInfo()
 		require.NoError(t, cred.EncryptEncPart(key))
-		other := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
+		other := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
 		require.Error(t, cred.DecryptEncPart(other))
 	})
 }
@@ -502,7 +502,7 @@ func TestKRBPrivCrypto(t *testing.T) {
 	var zeroHostAddress types.HostAddress
 	var zeroTime time.Time
 
-	key := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	key := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 	badKey := types.EncryptionKey{
 		KeyValue: nil,
 		KeyType:  -1,
@@ -520,7 +520,7 @@ func TestKRBPrivCrypto(t *testing.T) {
 	assert.ErrorContains(t, encryptErr, "encrypt KRB-PRIV encrypted part:")
 	assert.ErrorContains(t, errors.Unwrap(encryptErr), "error getting etype:")
 	require.NoError(t, priv.EncryptEncPart(key))
-	other := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
+	other := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
 	require.Error(t, priv.DecryptEncPart(other))
 	require.NoError(t, priv.DecryptEncPart(key))
 	assert.Equal(t, []byte("confidential"), priv.DecryptedEncPart.UserData)
@@ -532,7 +532,7 @@ func TestAPRepCryptoErrors(t *testing.T) {
 	var zeroEncryptedData types.EncryptedData
 	var zeroEncryptionKey types.EncryptionKey
 
-	key := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	key := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 	badKey := types.EncryptionKey{
 		KeyValue: nil,
 		KeyType:  -1,
@@ -563,7 +563,7 @@ func TestAPRepCryptoErrors(t *testing.T) {
 
 	rep, err := NewAPRep(part, key)
 	require.NoError(t, err)
-	other := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
+	other := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
 	require.Error(t, rep.DecryptEncPart(other))
 	require.NoError(t, rep.DecryptEncPart(key))
 	assert.Equal(t, 123, rep.DecryptedEncPart.Cusec)
@@ -605,13 +605,13 @@ func TestAPReqCryptoErrors(t *testing.T) {
 	reqBytes := mustDecodeHex(t, testdata.MarshaledKRB5ap_req)
 	var req APReq
 	require.NoError(t, req.Unmarshal(reqBytes))
-	wrongKey := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	wrongKey := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 	require.Error(t, req.DecryptAuthenticator(wrongKey))
 }
 
 // TestKDCRepDecryptFailures covers reply decryption with wrong keys.
 func TestKDCRepDecryptFailures(t *testing.T) {
-	wrongKey := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	wrongKey := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 
 	var asRep ASRep
 	require.NoError(t, asRep.Unmarshal(mustDecodeHex(t, testdata.MarshaledKRB5as_rep)))
@@ -630,7 +630,7 @@ func TestS4UErrorPaths(t *testing.T) {
 	service := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.com")
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "user")
 	key := types.EncryptionKey{
-		KeyType:  etypeID.AES256_CTS_HMAC_SHA1_96,
+		KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
 		KeyValue: []byte("0123456789abcdeffedcba9876543210"),
 	}
 
@@ -1181,7 +1181,7 @@ func TestTGSReqConstructorsRejectBadSessionKey(t *testing.T) {
 func TestTGSRepDecryptEncPartWithKeyUsage(t *testing.T) {
 	var zeroTime time.Time
 
-	key := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	key := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 	part := EncKDCRepPart{
 		KeyExpiration: zeroTime,
 		StartTime:     zeroTime,
@@ -1311,12 +1311,12 @@ func TestKRBErrorErrorString(t *testing.T) {
 
 // TestAPRepVerifyDCETransitions covers DCE-style AP-REP verification transitions.
 func TestAPRepVerifyDCETransitions(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	key := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 	now := time.Now().UTC()
 	withSubkey := EncAPRepPart{
 		CTime:          now,
 		Cusec:          42,
-		Subkey:         types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)},
+		Subkey:         types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)},
 		SequenceNumber: 7,
 	}
 
@@ -1366,7 +1366,7 @@ func TestAPRepVerifyDCETransitions(t *testing.T) {
 	t.Run("wrong key", func(t *testing.T) {
 		rep, err := NewAPRep(withSubkey, key)
 		require.NoError(t, err)
-		other := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
+		other := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 16)}
 		require.Error(t, rep.VerifyDCE(other, 7, false, 5*time.Minute))
 	})
 }
@@ -1376,7 +1376,7 @@ func TestAPRepVerify(t *testing.T) {
 	var zeroChecksum types.Checksum
 	var zeroEncryptionKey types.EncryptionKey
 
-	key := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	key := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 	authTime := time.Now().UTC()
 	auth := types.Authenticator{
 		Cksum:             zeroChecksum,
@@ -1416,7 +1416,7 @@ func TestASRepVerifyTransitions(t *testing.T) {
 	cname := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "user")
 	sname := types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "krbtgt/EXAMPLE.COM")
 	now := time.Now().UTC()
-	key := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	key := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 
 	newReq := func() ASReq {
 		var zeroEncryptedData types.EncryptedData
@@ -1440,7 +1440,7 @@ func TestASRepVerifyTransitions(t *testing.T) {
 				SName:      sname,
 				Nonce:      4242,
 				Till:       now.Add(time.Hour),
-				EType:      []int32{etypeID.AES256_CTS_HMAC_SHA1_96},
+				EType:      []int32{etypeid.AES256_CTS_HMAC_SHA1_96},
 			},
 		}}
 	}
@@ -1790,7 +1790,7 @@ func TestTGSReqSetPADataWithSubkey(t *testing.T) {
 	cfg := s4uTestConfig()
 	cname := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "user")
 	sname := types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "krbtgt/EXAMPLE.COM")
-	key := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	key := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 
 	req, err := tgsReq(cname, sname, decoderExampleRealm, false, cfg, TGSReqOptions{
 		PACOptions:        nil,
@@ -1815,7 +1815,7 @@ func TestTGSReqSetPADataWithSubkey(t *testing.T) {
 func TestNewASReqAllOptions(t *testing.T) {
 	cfg := config.New()
 	cfg.LibDefaults.NoAddresses = true
-	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeID.AES128_CTS_HMAC_SHA1_96}
+	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
 	cfg.LibDefaults.TicketLifetime = time.Hour
 	cfg.LibDefaults.RenewLifetime = 2 * time.Hour
 	cname := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "user")
@@ -1857,7 +1857,7 @@ func TestNewASReqAllOptions(t *testing.T) {
 func TestAPReqVerifyTransitions(t *testing.T) {
 	cname := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "user")
 	sname := types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "service/host.example.com")
-	svcKey := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	svcKey := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 	now := time.Now().UTC()
 
 	kt := keytab.New()
@@ -2022,7 +2022,7 @@ func checkAPReqTicketAddress(
 		}
 		raw, err := asn1.Marshal(etp)
 		require.NoError(t, err)
-		raw = asn1tools.AddASNAppTag(raw, asnAppTag.EncTicketPart)
+		raw = asn1tools.AddASNAppTag(raw, asnapptag.EncTicketPart)
 		ed, err := crypto.GetEncryptedData(raw, svcKey, keyusage.KDC_REP_TICKET, 1)
 		require.NoError(t, err)
 		tkt.EncPart = ed
@@ -2052,7 +2052,7 @@ func checkAPReqAuthenticator(
 	t.Run("authenticator integrity failure", func(t *testing.T) {
 		tkt, _ := newTicket(t)
 		otherSession := types.EncryptionKey{
-			KeyType:  etypeID.AES256_CTS_HMAC_SHA1_96,
+			KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
 			KeyValue: append([]byte{0xFF}, make([]byte, 31)...),
 		}
 		apReq, err := NewAPReq(tkt, otherSession, newAuthenticator())
@@ -2101,7 +2101,7 @@ func TestTGSReqRejectsOutOfRangePACOption(t *testing.T) {
 	cfg := s4uTestConfig()
 	cname := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "user")
 	sname := types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "krbtgt/EXAMPLE.COM")
-	key := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	key := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 
 	_, err := NewTGSReqWithOptions(cname, decoderExampleRealm, cfg, s4uTestTicket(), key, sname, false, TGSReqOptions{
 		IncludePAC:        nil,

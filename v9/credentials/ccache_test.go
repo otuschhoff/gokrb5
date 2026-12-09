@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 

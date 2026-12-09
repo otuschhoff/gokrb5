@@ -16,7 +16,7 @@ import (
 	"github.com/jcmturner/gofork/encoding/asn1"
 
 	krbcrypto "github.com/otuschhoff/gokrb5/v9/crypto"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
 	"github.com/otuschhoff/gokrb5/v9/messages"
@@ -429,10 +429,10 @@ func marshalPKINITDHReply(serverKey *DHKey, nonce int64, kdf *KDFAlgorithmID, id
 func selectPKINITReplyEType(offered []int32) (int32, error) {
 	for _, candidate := range offered {
 		switch candidate {
-		case etypeID.AES256_CTS_HMAC_SHA1_96,
-			etypeID.AES128_CTS_HMAC_SHA1_96,
-			etypeID.AES256_CTS_HMAC_SHA384_192,
-			etypeID.AES128_CTS_HMAC_SHA256_128:
+		case etypeid.AES256_CTS_HMAC_SHA1_96,
+			etypeid.AES128_CTS_HMAC_SHA1_96,
+			etypeid.AES256_CTS_HMAC_SHA384_192,
+			etypeid.AES128_CTS_HMAC_SHA256_128:
 			return candidate, nil
 		}
 	}

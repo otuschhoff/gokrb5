@@ -8,7 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
 	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/pac"
@@ -93,7 +93,7 @@ func TestPKINITFreshnessTokenRejectsMalformedMethodData(t *testing.T) {
 func TestProcessPKINITReplyRetainsDecodeCause(t *testing.T) {
 	key, err := processPKINITReply(new(pkinit.Exchange), types.PADataSequence{
 		{PADataType: patype.PA_PK_AS_REP, PADataValue: []byte{0x80, 0x01}},
-	}, etypeID.AES128_CTS_HMAC_SHA1_96)
+	}, etypeid.AES128_CTS_HMAC_SHA1_96)
 	require.ErrorContains(t, err, "process PKINIT reply")
 	var syntax asn1.SyntaxError
 	require.ErrorAs(t, err, &syntax)

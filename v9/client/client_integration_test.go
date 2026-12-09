@@ -22,11 +22,11 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/client"
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
+	"github.com/otuschhoff/gokrb5/v9/internal/test"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/spnego"
-	"github.com/otuschhoff/gokrb5/v9/test"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 )
 
 const (
@@ -89,7 +89,7 @@ func TestClient_Login_Keytab_KDCPrefersEtypeNotInKeytab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry, err := allKeys.GetEntry(principal, 0, etypeID.AES128_CTS_HMAC_SHA1_96)
+	entry, err := allKeys.GetEntry(principal, 0, etypeid.AES128_CTS_HMAC_SHA1_96)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestClient_Login_Keytab_KDCPrefersEtypeNotInKeytab(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	cfg.LibDefaults.DefaultTktEnctypes = []string{testAES256SHA1, testAES128SHA1}
-	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeID.AES256_CTS_HMAC_SHA1_96, etypeID.AES128_CTS_HMAC_SHA1_96}
+	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES256_CTS_HMAC_SHA1_96, etypeid.AES128_CTS_HMAC_SHA1_96}
 
 	for name, port := range map[string]string{
 		"default": testdata.KDC_PORT_TEST_GOKRB5,
@@ -219,9 +219,9 @@ func TestClient_ASExchange_TGSExchange_EncTypes_Keytab(t *testing.T) {
 	}
 	for _, tst := range tests {
 		c.LibDefaults.DefaultTktEnctypes = []string{tst}
-		c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeID.ETypesByName[tst]}
+		c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.ETypesByName[tst]}
 		c.LibDefaults.DefaultTGSEnctypes = []string{tst}
-		c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeID.ETypesByName[tst]}
+		c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.ETypesByName[tst]}
 		cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
 
 		err := cl.Login()
@@ -233,7 +233,7 @@ func TestClient_ASExchange_TGSExchange_EncTypes_Keytab(t *testing.T) {
 			t.Errorf("error in TGS exchange using enctype %s: %v", tst, err)
 		}
 		assert.Equal(t, "TEST.GOKRB5", tkt.Realm, "Realm in ticket not as expected for %s test", tst)
-		assert.Equal(t, etypeID.ETypesByName[tst], key.KeyType, "Key is not for enctype %s", tst)
+		assert.Equal(t, etypeid.ETypesByName[tst], key.KeyType, "Key is not for enctype %s", tst)
 	}
 }
 
@@ -256,9 +256,9 @@ func TestClient_ASExchange_TGSExchange_EncTypes_Password(t *testing.T) {
 	}
 	for _, tst := range tests {
 		c.LibDefaults.DefaultTktEnctypes = []string{tst}
-		c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeID.ETypesByName[tst]}
+		c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.ETypesByName[tst]}
 		c.LibDefaults.DefaultTGSEnctypes = []string{tst}
-		c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeID.ETypesByName[tst]}
+		c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.ETypesByName[tst]}
 		cl := client.NewWithPassword("testuser1", "TEST.GOKRB5", "passwordvalue", c)
 
 		err := cl.Login()
@@ -270,7 +270,7 @@ func TestClient_ASExchange_TGSExchange_EncTypes_Password(t *testing.T) {
 			t.Errorf("error in TGS exchange using enctype %s: %v", tst, err)
 		}
 		assert.Equal(t, "TEST.GOKRB5", tkt.Realm, "Realm in ticket not as expected for %s test", tst)
-		assert.Equal(t, etypeID.ETypesByName[tst], key.KeyType, "Key is not for enctype %s", tst)
+		assert.Equal(t, etypeid.ETypesByName[tst], key.KeyType, "Key is not for enctype %s", tst)
 	}
 }
 
@@ -670,9 +670,9 @@ func TestClient_GetServiceTicket_Trusted_Resource_Domain(t *testing.T) {
 	c.LibDefaults.DefaultRealm = "TEST.GOKRB5"
 	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
 	c.LibDefaults.DefaultTktEnctypes = []string{testAES256SHA1}
-	c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeID.AES256_CTS_HMAC_SHA1_96}
+	c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES256_CTS_HMAC_SHA1_96}
 	c.LibDefaults.DefaultTGSEnctypes = []string{testAES256SHA1}
-	c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeID.AES256_CTS_HMAC_SHA1_96}
+	c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.AES256_CTS_HMAC_SHA1_96}
 
 	if err := cl.Login(); err != nil {
 		t.Fatalf("error on login: %v\n", err)
@@ -683,7 +683,7 @@ func TestClient_GetServiceTicket_Trusted_Resource_Domain(t *testing.T) {
 		t.Fatalf("error getting service ticket: %v\n", err)
 	}
 	assert.Equal(t, spn, tkt.SName.PrincipalNameString())
-	assert.Equal(t, etypeID.AES256_CTS_HMAC_SHA1_96, key.KeyType)
+	assert.Equal(t, etypeid.AES256_CTS_HMAC_SHA1_96, key.KeyType)
 
 	b, _ = hex.DecodeString(testdata.KEYTAB_SYSHTTP_RESDOM_GOKRB5)
 	skt := keytab.New()

@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -483,7 +483,7 @@ func (kt *Keytab) AddKey(p Principal, kvno uint32, key types.EncryptionKey, ts t
 		return fmt.Errorf("validate keytab key enctype: %w", err)
 	}
 	keySize := et.GetKeyByteSize()
-	if key.KeyType == etypeID.AES256_CTS_HMAC_SHA384_192 {
+	if key.KeyType == etypeid.AES256_CTS_HMAC_SHA384_192 {
 		keySize = 32
 	}
 	if len(key.KeyValue) != keySize {

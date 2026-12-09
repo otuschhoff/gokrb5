@@ -6,7 +6,7 @@ import (
 	"log"
 	"testing"
 
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 

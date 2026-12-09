@@ -12,7 +12,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/crypto/rfc3961"
 	"github.com/otuschhoff/gokrb5/v9/crypto/rfc8009"
 	"github.com/otuschhoff/gokrb5/v9/iana/chksumtype"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -46,22 +46,22 @@ type passwordHints struct {
 //nolint:ireturn // Multiple enctypes implement the published interface.
 func GetEtype(id int32) (etype.EType, error) {
 	switch id {
-	case etypeID.AES128_CTS_HMAC_SHA1_96:
+	case etypeid.AES128_CTS_HMAC_SHA1_96:
 		var et Aes128CtsHmacSha96
 		return et, nil
-	case etypeID.AES256_CTS_HMAC_SHA1_96:
+	case etypeid.AES256_CTS_HMAC_SHA1_96:
 		var et Aes256CtsHmacSha96
 		return et, nil
-	case etypeID.AES128_CTS_HMAC_SHA256_128:
+	case etypeid.AES128_CTS_HMAC_SHA256_128:
 		var et Aes128CtsHmacSha256128
 		return et, nil
-	case etypeID.AES256_CTS_HMAC_SHA384_192:
+	case etypeid.AES256_CTS_HMAC_SHA384_192:
 		var et Aes256CtsHmacSha384192
 		return et, nil
-	case etypeID.DES3_CBC_SHA1_KD:
+	case etypeid.DES3_CBC_SHA1_KD:
 		var et Des3CbcSha1Kd
 		return et, nil
-	case etypeID.RC4_HMAC:
+	case etypeid.RC4_HMAC:
 		var et RC4HMAC
 		return et, nil
 	default:
@@ -324,7 +324,7 @@ func krbFXPRFPlus(key, pepper []byte, length int, et etype.EType) ([]byte, error
 
 func krbFXPseudoRandom(key, input []byte, et etype.EType) ([]byte, error) {
 	switch et.GetETypeID() {
-	case etypeID.AES128_CTS_HMAC_SHA256_128, etypeID.AES256_CTS_HMAC_SHA384_192:
+	case etypeid.AES128_CTS_HMAC_SHA256_128, etypeid.AES256_CTS_HMAC_SHA384_192:
 		return cryptoOperation("compute aes-sha2 prf").bytes(rfc8009.DeriveRandom(key, input, et))
 	default:
 		return cryptoOperation("compute rfc3961 prf").bytes(rfc3961.PseudoRandom(key, input, et))

@@ -12,7 +12,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/iana/addrtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
@@ -25,10 +25,10 @@ func newCoverageTGSRequest(t *testing.T) (*Client, messages.TGSReq, messages.Tic
 	t.Helper()
 	cfg := config.New()
 	cfg.LibDefaults.DNSLookupKDC = true
-	cfg.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeID.AES128_CTS_HMAC_SHA1_96}
+	cfg.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
 	client := NewWithPassword("alice", exchangeFixtureRealm, "password", cfg)
 	tgt := s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	request, err := messages.NewTGSReq(client.Credentials.CName(), exchangeFixtureRealm, cfg, tgt, key,
 		types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/server.example.org"), false)
 	if err != nil {
@@ -81,7 +81,7 @@ func TestServiceTicketCacheAndDelegationGuards(t *testing.T) {
 	client, _, _, _ := newCoverageTGSRequest(t)
 	spn := "HTTP/server.example.org"
 	ticket := s4uTestTicket(exchangeFixtureRealm, spn)
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	now := time.Now().UTC()
 	client.cache.addEntryWithDetails(
 		ticket,

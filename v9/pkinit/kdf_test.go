@@ -11,7 +11,7 @@ import (
 	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/require"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -26,10 +26,10 @@ func TestDeriveReplyKeyRFC8636SHA256(t *testing.T) {
 		server,
 		bytesOf(0xaa, 10),
 		bytesOf(0xbb, 9),
-		etypeID.AES256_CTS_HMAC_SHA1_96,
+		etypeid.AES256_CTS_HMAC_SHA1_96,
 	)
 	require.NoError(t, err)
-	require.Equal(t, etypeID.AES256_CTS_HMAC_SHA1_96, key.KeyType)
+	require.Equal(t, etypeid.AES256_CTS_HMAC_SHA1_96, key.KeyType)
 	require.Equal(t, "77ef4e48c420ae3fec75109d7981697eed5d295c90c62564f7bfd101fa9bc1d5", hex.EncodeToString(key.KeyValue))
 }
 
@@ -81,7 +81,7 @@ func TestKRB5PrincipalNameDecodesLegacyPrintableString(t *testing.T) {
 }
 
 func TestDeriveLegacyReplyKeyRFC4556Set1(t *testing.T) {
-	key, err := DeriveLegacyReplyKey(make([]byte, 256), nil, nil, etypeID.AES256_CTS_HMAC_SHA1_96)
+	key, err := DeriveLegacyReplyKey(make([]byte, 256), nil, nil, etypeid.AES256_CTS_HMAC_SHA1_96)
 	require.NoError(t, err)
 	require.Equal(t, "5ee50d675c809fe59e4a7762c54b65837547eafb159bd8cdc75ffca5911e4c41", hex.EncodeToString(key.KeyValue))
 }
@@ -93,7 +93,7 @@ func TestDeriveReplyKeyRejectsUnknownKDF(t *testing.T) {
 		nil,
 		principal, principal,
 		nil, nil,
-		etypeID.AES256_CTS_HMAC_SHA1_96,
+		etypeid.AES256_CTS_HMAC_SHA1_96,
 	)
 	require.ErrorContains(t, err, "unsupported PKINIT KDF OID")
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana"
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/iana/msgtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
@@ -165,7 +165,7 @@ func passwordChangeClient(t *testing.T, sessionKey types.EncryptionKey, respond 
 	})
 	cl := NewWithPassword("user", passwdTestRealm, "old-password-for-test", cfg,
 		DisablePAReqEncPARep(true), KKDCPClient(&httpClient))
-	et, err := crypto.GetEtype(etypeID.AES128_CTS_HMAC_SHA1_96)
+	et, err := crypto.GetEtype(etypeid.AES128_CTS_HMAC_SHA1_96)
 	require.NoError(t, err)
 	replyKey, _, err := cl.Key(et, 0, nil)
 	require.NoError(t, err)

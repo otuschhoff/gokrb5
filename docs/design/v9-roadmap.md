@@ -1,6 +1,6 @@
 # gokrb5 v9 Breaking-Release Roadmap
 
-Status: **Phase V9-1 complete** (2026-12-09); Phases V9-2 through V9-4 remain.
+Status: **Phases V9-1 and V9-1b complete** (2026-12-09); Phases V9-2 through V9-4 remain.
 Assessment date: 2026-12-09.
 Baseline revision: `61348d6` (`v8.6.3`, following refactoring Phase 6 and
 dependency optimization Phases D1–D4).
@@ -120,6 +120,18 @@ A `v9` major release unlocks five categories of improvement:
      stuttered `SPNEGO*` constructors) and fix legacy error typos/casing.
 - **Exit criteria:** `goidentity/v6`, `rpc/v2`, and `go-uuid` absent from
   `v9/go.mod` and `v9/go.sum`; full gate green.
+
+---
+
+### Phase V9-1b — Package, directory, and filename structure cleanup
+
+- **Status:** **complete** (2026-12-09; 0 canonical lint issues on both v8 and v9; all v9 race tests, cross-builds, and examples pass)
+- **Steps:**
+  1. Remove empty `v9/bin/` and collapse obsolete Go 1.18/1.19 `pkinit/certpool_go11*.go` shims into `v9/pkinit/certpool.go`.
+  2. Lowercase mixed-case `iana` subpackages: `iana/asnAppTag` → `iana/asnapptag` and `iana/etypeID` → `iana/etypeid`.
+  3. Internalize non-public helper and fixture packages: `v9/test/` → `v9/internal/test/`, `v9/asn1tools/` → `v9/internal/asn1tools/`, and `v9/crypto/common/` → `v9/crypto/internal/common/`.
+  4. Normalize all 75 mixed-case/kebab-case/phase-named `.go` files across `v9/` to lowercase `snake_case.go`.
+- **Exit criteria:** Zero uppercase/hyphen `.go` filenames in `v9/`; zero exported test/fixture packages; full v8+v9 lint, race, vet, examples, and cross-build gates green.
 
 ---
 

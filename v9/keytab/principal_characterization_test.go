@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -98,7 +98,7 @@ func TestGetEntryTieBreaks(t *testing.T) {
 			Principal:     p,
 			Timestamp:     time.Unix(ts, 0),
 			KVNO:          kvno,
-			Key:           types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte{key}},
+			Key:           types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte{key}},
 			kvno32Present: false,
 		}
 	}
@@ -146,7 +146,7 @@ func TestAppendToFileNoEntries(t *testing.T) {
 			"password",
 			time.Unix(1700000000, 0),
 			1,
-			etypeID.AES128_CTS_HMAC_SHA1_96,
+			etypeid.AES128_CTS_HMAC_SHA1_96,
 		)
 		require.NoError(t, err)
 		require.NoError(t, kt.WriteFile(path))

@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/pac/internal/ndr"
 	"github.com/otuschhoff/gokrb5/v9/pac/mstypes"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 )
 
 // claimsSetBytesFromVector decodes the ClaimsSetMetadata of the supplied

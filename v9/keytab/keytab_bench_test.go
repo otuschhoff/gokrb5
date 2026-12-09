@@ -4,7 +4,7 @@ import (
 	"encoding/hex"
 	"testing"
 
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 )
 
 func BenchmarkKeytabUnmarshal(b *testing.B) {

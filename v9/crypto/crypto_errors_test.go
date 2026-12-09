@@ -9,7 +9,7 @@ import (
 	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -51,7 +51,7 @@ func TestEncryptionProfileErrorContext(t *testing.T) {
 func TestEncryptedDataPreservesEncryptionFailure(t *testing.T) {
 	t.Parallel()
 
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("test-key-marker")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("test-key-marker")}
 	ed, err := GetEncryptedData([]byte("test-plaintext-marker"), key, 1, 0)
 	if ed.EType != 0 || ed.KVNO != 0 || ed.Cipher != nil {
 		t.Fatal("encryption failure returned encrypted data")

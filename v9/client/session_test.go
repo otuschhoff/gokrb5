@@ -15,13 +15,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/config"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/msflags"
+	"github.com/otuschhoff/gokrb5/v9/internal/test"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/messages"
-	"github.com/otuschhoff/gokrb5/v9/test"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -94,7 +94,7 @@ func TestClient_AutoRenew_Goroutine(t *testing.T) {
 	c := mustClientTestConfig(t, testdata.KRB5_CONF)
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5_SHORTTICKETS}
 	// This KDC does not support the preferred preauth type, but renewal should still succeed.
-	c.LibDefaults.PreferredPreauthTypes = []int{int(etypeID.DES3_CBC_SHA1_KD)}
+	c.LibDefaults.PreferredPreauthTypes = []int{int(etypeid.DES3_CBC_SHA1_KD)}
 	cl := NewWithKeytab("testuser2", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
@@ -246,7 +246,7 @@ func TestAddSessionDefaultsStartTimeToAuthTime(t *testing.T) {
 	var ticket messages.Ticket
 	ticket.SName = types.NewPrincipalName(2, "krbtgt/"+clientTestOrgRealm)
 	var part messages.EncKDCRepPart
-	part.Key = types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
+	part.Key = types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)}
 	part.Flags = types.NewKrbFlags()
 	part.AuthTime = authTime
 	part.EndTime = authTime.Add(time.Hour)

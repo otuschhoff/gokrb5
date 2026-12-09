@@ -8,10 +8,10 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/otuschhoff/gokrb5/v9/crypto/common"
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v9/crypto/internal/aescts"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/crypto/internal/common"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 )
 
 const bitsPerByte = 8
@@ -19,7 +19,7 @@ const bitsPerByte = 8
 // EncryptData encrypts the data provided using methods specific to the etype provided as defined in RFC 8009.
 func EncryptData(key, data []byte, e etype.EType) ([]byte, []byte, error) {
 	kl := e.GetKeyByteSize()
-	if e.GetETypeID() == etypeID.AES256_CTS_HMAC_SHA384_192 {
+	if e.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
 		kl = 32
 	}
 	if len(key) != kl {
@@ -37,7 +37,7 @@ func EncryptData(key, data []byte, e etype.EType) ([]byte, []byte, error) {
 // The encrypted data is concatenated with its integrity hash to create an encrypted message.
 func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, []byte, error) {
 	kl := e.GetKeyByteSize()
-	if e.GetETypeID() == etypeID.AES256_CTS_HMAC_SHA384_192 {
+	if e.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
 		kl = 32
 	}
 	if len(key) != kl {
@@ -79,7 +79,7 @@ func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, [
 // DecryptData decrypts the data provided using the methods specific to the etype provided as defined in RFC 8009.
 func DecryptData(key, data []byte, e etype.EType) ([]byte, error) {
 	kl := e.GetKeyByteSize()
-	if e.GetETypeID() == etypeID.AES256_CTS_HMAC_SHA384_192 {
+	if e.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
 		kl = 32
 	}
 	if len(key) != kl {

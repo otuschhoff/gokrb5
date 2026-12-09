@@ -13,7 +13,7 @@ import (
 
 	"github.com/otuschhoff/gokrb5/v9/cmd/internal/krbcli"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/messages"
 )
@@ -176,7 +176,7 @@ func writeCacheEntry(stdout, stderr io.Writer, entry *credentials.Credential, sh
 			ticketEType = ticket.EncPart.EType
 		}
 		if _, err := fmt.Fprintf(stdout, "\tEtype (skey, tkt): %s, %s\n",
-			etypeID.ETypeToString(entry.Key.KeyType), etypeID.ETypeToString(ticketEType)); err != nil {
+			etypeid.ETypeToString(entry.Key.KeyType), etypeid.ETypeToString(ticketEType)); err != nil {
 			return fail(stderr, err, false)
 		}
 	}

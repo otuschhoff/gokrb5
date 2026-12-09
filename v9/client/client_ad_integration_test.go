@@ -8,7 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/otuschhoff/gokrb5/v9/test/ad"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/ad"
 )
 
 // The AD integration tests discover the domain from the host's FQDN and read

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/krberror"
 	"github.com/otuschhoff/gokrb5/v9/messages"
@@ -24,7 +24,7 @@ func TestChangePasswdMsgAPReqError(t *testing.T) {
 		"EXAMPLE.ORG",
 		passwordFixture,
 		ticket,
-		types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: []byte{1}},
+		types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: []byte{1}},
 	)
 	if err == nil {
 		t.Fatal("accepted an invalid session key")
@@ -52,7 +52,7 @@ func TestChangePasswdMsgRequiresTicketServicePrincipal(t *testing.T) {
 		"EXAMPLE.ORG",
 		"fixture-text",
 		ticket,
-		types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)},
+		types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)},
 	)
 	if err == nil || !strings.Contains(err.Error(), "ticket service principal is missing") {
 		t.Fatalf("want a missing ticket service principal error, got %v", err)

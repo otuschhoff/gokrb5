@@ -12,12 +12,12 @@ import (
 
 	"github.com/jcmturner/gofork/encoding/asn1"
 
-	"github.com/otuschhoff/gokrb5/v9/asn1tools"
 	"github.com/otuschhoff/gokrb5/v9/client"
 	krbcrypto "github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
+	"github.com/otuschhoff/gokrb5/v9/internal/asn1tools"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/service"

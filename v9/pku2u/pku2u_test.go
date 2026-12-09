@@ -22,7 +22,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
 	"github.com/otuschhoff/gokrb5/v9/iana/chksumtype"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
 	"github.com/otuschhoff/gokrb5/v9/messages"
@@ -560,7 +560,7 @@ func TestAPExchangeRejectsTamperedMessages(t *testing.T) {
 	fixture := newAPExchangeFixture(t)
 	t.Run("RC4 subkey", func(t *testing.T) {
 		request := fixture.makeRequest(t, func(authenticator *types.Authenticator) {
-			authenticator.SubKey = types.EncryptionKey{KeyType: etypeID.RC4_HMAC, KeyValue: make([]byte, 16)}
+			authenticator.SubKey = types.EncryptionKey{KeyType: etypeid.RC4_HMAC, KeyValue: make([]byte, 16)}
 		})
 		if err := fixture.accept(request); err == nil {
 			t.Fatal("accepted RC4 authenticator subkey")

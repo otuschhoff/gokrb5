@@ -9,11 +9,11 @@ import (
 
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/iana/adtype"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/pac"
 	"github.com/otuschhoff/gokrb5/v9/pac/mstypes"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 

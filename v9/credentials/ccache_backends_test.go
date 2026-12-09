@@ -14,7 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -31,7 +31,7 @@ func sampleTestCCache(user, realm string) *CCache {
 			PrincipalName: types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "krbtgt/"+realm),
 		},
 		Key: types.EncryptionKey{
-			KeyType:  etypeID.AES256_CTS_HMAC_SHA1_96,
+			KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
 			KeyValue: make([]byte, 32),
 		},
 		AuthTime:    now,

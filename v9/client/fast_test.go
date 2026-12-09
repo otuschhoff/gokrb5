@@ -16,7 +16,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/iana"
 	"github.com/otuschhoff/gokrb5/v9/iana/chksumtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/iana/msflags"
 	"github.com/otuschhoff/gokrb5/v9/iana/msgtype"
@@ -32,11 +32,11 @@ func newFASTTestState(t *testing.T) (*Client, *fastState, messages.ASReq) {
 	t.Helper()
 	cfg := config.New()
 	cfg.LibDefaults.DNSLookupKDC = true
-	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeID.AES128_CTS_HMAC_SHA1_96}
+	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
 	cname := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "user")
-	armorKey := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	armorKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	armorTicket := s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
-	cl := NewWithKeytab("user", exchangeFixtureRealm, phase5Keytab(t, etypeID.AES128_CTS_HMAC_SHA1_96), cfg,
+	cl := NewWithKeytab("user", exchangeFixtureRealm, phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96), cfg,
 		FASTArmorWithIdentity(armorTicket, armorKey, cname, exchangeFixtureRealm),
 		DisablePAReqEncPARep(true),
 	)
@@ -128,7 +128,7 @@ func TestFASTASPreAuthEchoesCookie(t *testing.T) {
 	var emptyPrincipal types.PrincipalName
 
 	cl, state, request := newFASTTestState(t)
-	info, err := asn1.Marshal(types.ETypeInfo2{{Salt: "", S2KParams: nil, EType: etypeID.AES128_CTS_HMAC_SHA1_96}})
+	info, err := asn1.Marshal(types.ETypeInfo2{{Salt: "", S2KParams: nil, EType: etypeid.AES128_CTS_HMAC_SHA1_96}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +271,7 @@ func TestFASTASExchangeRejectsUnarmoredReplyAfterActivation(t *testing.T) {
 	)
 
 	cl, _, request := newFASTTestState(t)
-	info, err := asn1.Marshal(types.ETypeInfo2{{Salt: "", S2KParams: nil, EType: etypeID.AES128_CTS_HMAC_SHA1_96}})
+	info, err := asn1.Marshal(types.ETypeInfo2{{Salt: "", S2KParams: nil, EType: etypeid.AES128_CTS_HMAC_SHA1_96}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestFASTASExchangeRejectsUnarmoredReplyAfterActivation(t *testing.T) {
 			PVNO:             iana.PVNO, MsgType: msgtype.KRB_AS_REP,
 			CRealm: request.ReqBody.Realm, CName: request.ReqBody.CName,
 			Ticket:  s4uTestTicket(request.ReqBody.Realm, request.ReqBody.SName.PrincipalNameString()),
-			EncPart: types.EncryptedData{KVNO: 0, EType: etypeID.AES128_CTS_HMAC_SHA1_96, Cipher: []byte("unarmored")},
+			EncPart: types.EncryptedData{KVNO: 0, EType: etypeid.AES128_CTS_HMAC_SHA1_96, Cipher: []byte("unarmored")},
 		}}
 		return reply.Marshal()
 	}
@@ -333,7 +333,7 @@ func TestFASTStateActivatesFromRealmMetadata(t *testing.T) {
 func TestFASTArmorKeytabAcquisitionFailures(t *testing.T) {
 	cfg := config.New()
 	cfg.LibDefaults.DNSLookupKDC = true
-	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeID.AES128_CTS_HMAC_SHA1_96}
+	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
 
 	empty := NewWithPassword("user", exchangeFixtureRealm, "password", cfg, FASTArmorFromKeytab(keytab.New()))
 	_, err := empty.newFASTState(exchangeFixtureRealm, true)
@@ -344,7 +344,7 @@ func TestFASTArmorKeytabAcquisitionFailures(t *testing.T) {
 		exchangeFixtureRealm,
 		"password",
 		cfg,
-		FASTArmorFromKeytab(phase5Keytab(t, etypeID.AES128_CTS_HMAC_SHA1_96)),
+		FASTArmorFromKeytab(phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96)),
 	)
 	client.sendToKDCFunc = func([]byte, string) ([]byte, error) { return nil, errors.New("offline") }
 	if _, err := client.newFASTState(exchangeFixtureRealm, true); err == nil || !strings.Contains(
@@ -368,7 +368,7 @@ func TestFASTExplicitArmorValidation(t *testing.T) {
 		cname:  emptyPrincipal,
 		realm:  "",
 		ticket: s4uTestTicket(exchangeFixtureRealm, "HTTP/not-a-tgt"),
-		key:    types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")},
+		key:    types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")},
 	}
 	if err := state.activate(client, exchangeFixtureRealm); err == nil || !strings.Contains(err.Error(), "not a TGT") {
 		t.Fatalf("invalid armor ticket error = %v", err)
@@ -446,7 +446,7 @@ func testKDCReplyFields(body *messages.KDCReqBody, messageType int) messages.KDC
 func marshalFASTTestReplyPart(t *testing.T, body *messages.KDCReqBody, keyValue string, now time.Time) []byte {
 	t.Helper()
 	part := messages.EncKDCRepPart{
-		Key:           types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte(keyValue)},
+		Key:           types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte(keyValue)},
 		LastReqs:      nil,
 		Nonce:         body.Nonce,
 		KeyExpiration: time.Time{},
@@ -468,7 +468,7 @@ func marshalFASTTestReplyPart(t *testing.T, body *messages.KDCReqBody, keyValue 
 func TestFASTVerifyASReplyStrengthensKey(t *testing.T) {
 	cl, state, request := newFASTTestState(t)
 	require.NoError(t, state.setASPreAuth(cl, nil, &request))
-	strengthen := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("strengthen-key!!")}
+	strengthen := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("strengthen-key!!")}
 	strengthened, err := crypto.KRBFXCF2(strengthen, state.replyKey, []byte("strengthenkey"), []byte("replykey"))
 	require.NoError(t, err)
 	now := time.Now().UTC()
@@ -526,7 +526,7 @@ func TestFASTTGSRequestUsesImplicitArmor(t *testing.T) {
 
 	cl, _, _ := newFASTTestState(t)
 	tgt := s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
-	sessionKey := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("tgt-session-key!")}
+	sessionKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("tgt-session-key!")}
 	request, err := messages.NewTGSReq(cl.Credentials.CName(), exchangeFixtureRealm, cl.Config, tgt, sessionKey,
 		types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.org"), false)
 	require.NoError(t, err)
@@ -574,7 +574,7 @@ func TestFASTTGSRequestUsesImplicitArmor(t *testing.T) {
 func TestFASTVerifyTGSReplyUsesStrengthenedSubkey(t *testing.T) {
 	cl, _, _ := newFASTTestState(t)
 	tgt := s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
-	sessionKey := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("tgt-session-key!")}
+	sessionKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("tgt-session-key!")}
 	request, err := messages.NewTGSReq(cl.Credentials.CName(), exchangeFixtureRealm, cl.Config, tgt, sessionKey,
 		types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.org"), false)
 	require.NoError(t, err)
@@ -583,7 +583,7 @@ func TestFASTVerifyTGSReplyUsesStrengthenedSubkey(t *testing.T) {
 	if _, ierr := state.wrapTGSRequest(request, tgt, sessionKey); ierr != nil {
 		t.Fatal(ierr)
 	}
-	strengthen := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("strengthen-key!!")}
+	strengthen := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("strengthen-key!!")}
 	replyKey, err := crypto.KRBFXCF2(strengthen, state.replyKey, []byte("strengthenkey"), []byte("replykey"))
 	require.NoError(t, err)
 	now := time.Now().UTC()
@@ -666,7 +666,7 @@ func TestFASTTGSExchangeRejectsUnarmoredReply(t *testing.T) {
 	cl, _, _ := newFASTTestState(t)
 	cl.settings.requireFAST = true
 	tgt := s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
-	sessionKey := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("tgt-session-key!")}
+	sessionKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("tgt-session-key!")}
 	request, err := messages.NewTGSReq(cl.Credentials.CName(), exchangeFixtureRealm, cl.Config, tgt, sessionKey,
 		types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.org"), false)
 	if err != nil {
@@ -686,7 +686,7 @@ func TestFASTTGSExchangeRejectsUnarmoredReply(t *testing.T) {
 			PVNO:             iana.PVNO, MsgType: msgtype.KRB_TGS_REP,
 			CRealm: request.ReqBody.Realm, CName: request.ReqBody.CName,
 			Ticket:  s4uTestTicket(request.ReqBody.Realm, request.ReqBody.SName.PrincipalNameString()),
-			EncPart: types.EncryptedData{KVNO: 0, EType: etypeID.AES128_CTS_HMAC_SHA1_96, Cipher: []byte("unarmored")},
+			EncPart: types.EncryptedData{KVNO: 0, EType: etypeid.AES128_CTS_HMAC_SHA1_96, Cipher: []byte("unarmored")},
 		}}
 		return reply.Marshal()
 	}

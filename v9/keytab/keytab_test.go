@@ -21,9 +21,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -200,7 +200,7 @@ func TestStringJSONAndWrite(t *testing.T) {
 		"password",
 		time.Unix(1, 0).UTC(),
 		2,
-		etypeID.AES256_CTS_HMAC_SHA1_96,
+		etypeid.AES256_CTS_HMAC_SHA1_96,
 	))
 	text := kt.String()
 	require.Contains(t, text, "KVNO Timestamp")
@@ -649,7 +649,7 @@ func FuzzUnmarshal(f *testing.F) {
 
 func TestLoad(t *testing.T) {
 	t.Parallel()
-	f := "test/testdata/testuser1.testtab"
+	f := "internal/test/testdata/testuser1.testtab"
 	cwd, _ := os.Getwd()
 	dir := os.Getenv("TRAVIS_BUILD_DIR")
 	if dir != "" {
@@ -738,9 +738,9 @@ func TestKeytabEntriesUser(t *testing.T) {
 	// Generate the same keytab with gokrb5
 	ts := ktutil.Entries[0].Timestamp
 	encTypes := []int32{
-		etypeID.AES256_CTS_HMAC_SHA1_96,
-		etypeID.AES128_CTS_HMAC_SHA1_96,
-		etypeID.RC4_HMAC,
+		etypeid.AES256_CTS_HMAC_SHA1_96,
+		etypeid.AES128_CTS_HMAC_SHA1_96,
+		etypeid.RC4_HMAC,
 	}
 
 	kt := New()
@@ -778,9 +778,9 @@ func TestKeytabEntriesService(t *testing.T) {
 	// Generate the same keytab with gokrb5
 	ts := ktutil.Entries[0].Timestamp
 	encTypes := []int32{
-		etypeID.AES256_CTS_HMAC_SHA1_96,
-		etypeID.AES128_CTS_HMAC_SHA1_96,
-		etypeID.RC4_HMAC,
+		etypeid.AES256_CTS_HMAC_SHA1_96,
+		etypeid.AES128_CTS_HMAC_SHA1_96,
+		etypeid.RC4_HMAC,
 	}
 
 	kt := New()
@@ -961,7 +961,7 @@ func TestAddEntryHighKVNO(t *testing.T) {
 		"password",
 		time.Unix(1700000000, 0),
 		300,
-		etypeID.AES128_CTS_HMAC_SHA1_96,
+		etypeid.AES128_CTS_HMAC_SHA1_96,
 	))
 	b, err := kt.Marshal()
 	if err != nil {

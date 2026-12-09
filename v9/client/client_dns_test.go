@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	"github.com/otuschhoff/gokrb5/v9/config"
+	"github.com/otuschhoff/gokrb5/v9/internal/test"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
-	"github.com/otuschhoff/gokrb5/v9/test"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 )
 
 func TestClient_Login_DNSKDCs(t *testing.T) {

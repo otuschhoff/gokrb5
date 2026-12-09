@@ -65,3 +65,15 @@ import "github.com/otuschhoff/gokrb5/v9/pac/mstypes"
 - `crypto/common` and `crypto/rfc8009`: error strings now use idiomatic
   lowercase Go style (`"invalid message block size when padding"`,
   `"data not valid to pad: zero size"`, `"invalid s2kparams length"`).
+
+## Phase V9-1b Changes (Package & Layout Cleanup)
+
+- **Lowercase `iana` package names:**
+  - `github.com/otuschhoff/gokrb5/v9/iana/asnAppTag` → `github.com/otuschhoff/gokrb5/v9/iana/asnapptag`
+  - `github.com/otuschhoff/gokrb5/v9/iana/etypeID` → `github.com/otuschhoff/gokrb5/v9/iana/etypeid`
+- **Internalized helper & test packages:**
+  - `v9/test/...` → `v9/internal/test/...`
+  - `v9/asn1tools` → `v9/internal/asn1tools`
+  - `v9/crypto/common` → `v9/crypto/internal/common`
+- **Filename normalization:** All `.go` filenames in `v9/` now use lowercase
+  `snake_case.go` (no impact on Go import paths or symbols).

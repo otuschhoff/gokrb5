@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -60,7 +60,7 @@ func TestNTLMSupplementalCredUnmarshal(t *testing.T) {
 }
 
 func TestCredentialInfoFailurePaths(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{1}, 16)}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{1}, 16)}
 	tests := []struct {
 		name  string
 		data  []byte
@@ -82,7 +82,7 @@ func TestCredentialInfoFailurePaths(t *testing.T) {
 	}
 
 	var info CredentialsInfo
-	info.EType = uint32(etypeID.RC4_HMAC)
+	info.EType = uint32(etypeid.RC4_HMAC)
 	if err := info.DecryptEncPart(key); err == nil || !strings.Contains(err.Error(), "not the correct type") {
 		t.Fatalf("key type error = %v", err)
 	}
@@ -110,7 +110,7 @@ func TestCredentialInfoReadsFullOpaquePayload(t *testing.T) {
 
 	const headerLength = 8
 	payload := make([]byte, headerLength+8192)
-	binary.LittleEndian.PutUint32(payload[4:], uint32(etypeID.AES128_CTS_HMAC_SHA1_96))
+	binary.LittleEndian.PutUint32(payload[4:], uint32(etypeid.AES128_CTS_HMAC_SHA1_96))
 	payload[headerLength] = 1
 	var info CredentialsInfo
 	var missingKey types.EncryptionKey

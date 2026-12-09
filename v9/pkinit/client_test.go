@@ -17,7 +17,7 @@ import (
 
 	"github.com/otuschhoff/gokrb5/v9/config"
 	krbcrypto "github.com/otuschhoff/gokrb5/v9/crypto"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
@@ -35,7 +35,7 @@ func TestProcessReplyRejectsNilExchange(t *testing.T) {
 	require.NoError(t, err)
 
 	var exchange *Exchange
-	_, err = exchange.ProcessReply(encoded, etypeID.AES256_CTS_HMAC_SHA1_96)
+	_, err = exchange.ProcessReply(encoded, etypeid.AES256_CTS_HMAC_SHA1_96)
 	require.ErrorContains(t, err, "exchange is nil")
 }
 
@@ -113,14 +113,14 @@ func TestProcessDHReply(t *testing.T) {
 		EncKeyPack: nil,
 	}).Marshal()
 	require.NoError(t, err)
-	result, err := exchange.ProcessReply(replyDER, etypeID.AES256_CTS_HMAC_SHA1_96)
+	result, err := exchange.ProcessReply(replyDER, etypeid.AES256_CTS_HMAC_SHA1_96)
 	require.NoError(t, err)
 
 	clientPublic, err := exchange.dhKey.PublicKey()
 	require.NoError(t, err)
 	secret, err := serverKey.SharedSecret(clientPublic)
 	require.NoError(t, err)
-	want, err := DeriveLegacyReplyKey(secret, exchange.clientNonce, serverNonce, etypeID.AES256_CTS_HMAC_SHA1_96)
+	want, err := DeriveLegacyReplyKey(secret, exchange.clientNonce, serverNonce, etypeid.AES256_CTS_HMAC_SHA1_96)
 	require.NoError(t, err)
 	require.Equal(t, want, result.ReplyKey)
 	require.Equal(t, expires, result.DHKeyExpiration)
@@ -207,7 +207,7 @@ func TestAcceptExchangeRejectsInvalidRequests(t *testing.T) {
 	})
 	t.Run("RC4 only", func(t *testing.T) {
 		request := testASRequest(t)
-		request.ReqBody.EType = []int32{etypeID.RC4_HMAC}
+		request.ReqBody.EType = []int32{etypeid.RC4_HMAC}
 		_, err := BeginExchange(&request, clientOptions)
 		require.NoError(t, err)
 		require.ErrorContains(t, accept(&request), "no supported AES")
@@ -227,7 +227,7 @@ func TestProcessRSAReply(t *testing.T) {
 	options := testTrustedKDCOptions(identity, anchors, ModeRSA)
 	exchange, err := BeginExchange(&req, options)
 	require.NoError(t, err)
-	et, err := krbcrypto.GetEtype(etypeID.AES128_CTS_HMAC_SHA1_96)
+	et, err := krbcrypto.GetEtype(etypeid.AES128_CTS_HMAC_SHA1_96)
 	require.NoError(t, err)
 	replyKey := types.EncryptionKey{KeyType: et.GetETypeID(), KeyValue: make([]byte, et.GetKeyByteSize())}
 	_, err = rand.Read(replyKey.KeyValue)

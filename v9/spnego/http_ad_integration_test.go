@@ -15,8 +15,8 @@ import (
 
 	"github.com/otuschhoff/gokrb5/v9/client"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/ad"
 	"github.com/otuschhoff/gokrb5/v9/service"
-	"github.com/otuschhoff/gokrb5/v9/test/ad"
 )
 
 // TestSPNEGO_AD_EndToEnd authenticates the discovered AD user against a gokrb5

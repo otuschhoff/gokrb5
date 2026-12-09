@@ -11,7 +11,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/iana/msgtype"
@@ -24,10 +24,10 @@ import (
 
 func supportedEnctypes() []int32 {
 	return []int32{
-		etypeID.AES256_CTS_HMAC_SHA1_96,
-		etypeID.AES128_CTS_HMAC_SHA1_96,
-		etypeID.AES256_CTS_HMAC_SHA384_192,
-		etypeID.AES128_CTS_HMAC_SHA256_128,
+		etypeid.AES256_CTS_HMAC_SHA1_96,
+		etypeid.AES128_CTS_HMAC_SHA1_96,
+		etypeid.AES256_CTS_HMAC_SHA384_192,
+		etypeid.AES128_CTS_HMAC_SHA256_128,
 	}
 }
 

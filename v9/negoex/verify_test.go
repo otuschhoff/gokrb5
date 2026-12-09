@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -27,7 +27,7 @@ func TestMakeChecksumPreservesCryptoErrors(t *testing.T) {
 			name:   "short key",
 			prefix: "compute NEGOEX VERIFY checksum:",
 			cause:  "incorrect keysize",
-			key:    types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte{1}},
+			key:    types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte{1}},
 		},
 	}
 	for _, tt := range tests {
@@ -51,7 +51,7 @@ func TestMakeChecksumPreservesCryptoErrors(t *testing.T) {
 func TestVerifyChecksumPreservesCryptoErrors(t *testing.T) {
 	t.Parallel()
 
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	transcript := []byte("transcript")
 	const usage = keyusage.NEGOEX_INITIATOR_CHECKSUM
 	checksum, err := MakeChecksum(key, usage, transcript)

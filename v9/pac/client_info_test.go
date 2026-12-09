@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/pac/mstypes"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 )
 
 func TestPAC_ClientInfo_Unmarshal(t *testing.T) {

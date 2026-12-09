@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
-	"github.com/otuschhoff/gokrb5/v9/test/ad"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/ad"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 

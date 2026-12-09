@@ -16,12 +16,12 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/krberror"
 	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/service"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -57,7 +57,7 @@ func TestSPNEGOSecurityContextRetainsKeyError(t *testing.T) {
 	t.Parallel()
 
 	s := new(SPNEGO)
-	s.contextKey.KeyType = etypeID.AES128_CTS_HMAC_SHA1_96
+	s.contextKey.KeyType = etypeid.AES128_CTS_HMAC_SHA1_96
 	err := s.completeSecurityContext(true)
 	require.ErrorContains(t, err, "create SPNEGO security context:")
 	require.ErrorContains(t, err, "invalid key length")
@@ -586,7 +586,7 @@ func TestSPNEGOInvalidInitiatorTransitions(t *testing.T) {
 
 func TestSPNEGORejectsUnsolicitedDCEFinalReply(t *testing.T) {
 	acceptor := NewAcceptor(keytab.New())
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	reply, err := messages.NewAPRep(messages.EncAPRepPart{
 		CTime:          time.Time{},
 		Cusec:          0,
@@ -607,7 +607,7 @@ func TestSPNEGOContinuationRequiresMIC(t *testing.T) {
 	mechanism.offeredMechTypes = []asn1.ObjectIdentifier{gssapi.OIDKRB5.OID()}
 	mechanism.requireMechMIC = true
 	mechanism.replyKey = types.EncryptionKey{
-		KeyType:  etypeID.AES128_CTS_HMAC_SHA1_96,
+		KeyType:  etypeid.AES128_CTS_HMAC_SHA1_96,
 		KeyValue: []byte("0123456789abcdef"),
 	}
 	token := responseNegotiationToken(mechanismResponse(NegStateAcceptCompleted, gssapi.OIDKRB5.OID(), nil))

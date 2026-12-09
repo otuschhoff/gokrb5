@@ -10,7 +10,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
@@ -97,7 +97,7 @@ func TestKeyPreservesPasswordDerivationCause(t *testing.T) {
 
 	const password = "test-password"
 	cl := NewWithPassword("user", "EXAMPLE.ORG", password, config.New())
-	et, err := crypto.GetEtype(etypeID.AES128_CTS_HMAC_SHA1_96)
+	et, err := crypto.GetEtype(etypeid.AES128_CTS_HMAC_SHA1_96)
 	require.NoError(t, err)
 	paData, err := asn1.Marshal(types.PADataSequence{
 		{PADataType: patype.PA_ETYPE_INFO2, PADataValue: []byte{0x30, 0x01}},

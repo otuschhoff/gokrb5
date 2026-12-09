@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/pac/mstypes"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -28,8 +28,8 @@ func TestVerifyPACChecksumEnctypeError(t *testing.T) {
 }
 
 func TestPACVerifyOptions(t *testing.T) {
-	serverKey := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{0x51}, 16)}
-	kdcKey := types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{0x52}, 32)}
+	serverKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{0x51}, 16)}
+	kdcKey := types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{0x52}, 32)}
 	ticketData := []byte("ticket with zero PAC placeholder")
 	data, err := minimalPAC().Sign(serverKey, kdcKey, SignOptions{IncludeFullChecksum: true, TicketData: ticketData})
 	if err != nil {

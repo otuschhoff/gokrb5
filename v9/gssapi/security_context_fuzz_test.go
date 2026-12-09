@@ -3,13 +3,13 @@ package gssapi
 import (
 	"testing"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
 func FuzzSecurityContextUnwrap(f *testing.F) {
 	key := types.EncryptionKey{
-		KeyType:  etypeID.AES256_CTS_HMAC_SHA384_192,
+		KeyType:  etypeid.AES256_CTS_HMAC_SHA384_192,
 		KeyValue: []byte("0123456789abcdef0123456789abcdef"),
 	}
 	for _, confidential := range []bool{false, true} {
@@ -33,7 +33,7 @@ func FuzzSecurityContextUnwrap(f *testing.F) {
 }
 
 func FuzzSecurityContextVerifyMIC(f *testing.F) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	initiator := mustSecurityContext(f, key, true, 0, 0, true)
 	token, err := initiator.GetMIC([]byte("seed message"))
 	if err != nil {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 )
 
 func TestWeakETypeListCompatibility(t *testing.T) {
@@ -26,9 +26,9 @@ func TestLibDefaultsLegacyEnctypePolicy(t *testing.T) {
 	const names = "rc4-hmac arcfour-hmac aes128-sha1 arcfour-hmac-md5 des3-cbc-sha1-kd des3-cbc-sha1 rc4-hmac-exp"
 	lists := "default_tgs_enctypes=" + names + "\n" +
 		"default_tkt_enctypes=" + names + "\npermitted_enctypes=" + names + "\n"
-	aesDefaults := []int32{etypeID.AES256_CTS_HMAC_SHA1_96, etypeID.AES128_CTS_HMAC_SHA1_96}
-	aes128 := etypeID.AES128_CTS_HMAC_SHA1_96
-	rc4 := etypeID.RC4_HMAC
+	aesDefaults := []int32{etypeid.AES256_CTS_HMAC_SHA1_96, etypeid.AES128_CTS_HMAC_SHA1_96}
+	aes128 := etypeid.AES128_CTS_HMAC_SHA1_96
+	rc4 := etypeid.RC4_HMAC
 	for _, tc := range []struct {
 		name string
 		body string
@@ -39,7 +39,7 @@ func TestLibDefaultsLegacyEnctypePolicy(t *testing.T) {
 		{name: "lists without opt-in", body: lists, want: []int32{aes128}},
 		{
 			name: "explicit opt-in", body: lists + "allow_weak_crypto=true\n",
-			want: []int32{rc4, rc4, aes128, rc4, etypeID.DES3_CBC_SHA1_KD},
+			want: []int32{rc4, rc4, aes128, rc4, etypeid.DES3_CBC_SHA1_KD},
 		},
 		{
 			name: "opt-in overridden", body: "allow_weak_crypto=true\n" + lists + "allow_weak_crypto=false\n",
@@ -99,9 +99,9 @@ func TestLibDefaultsLineAndCollectionSemantics(t *testing.T) {
 	want := newLibDefaults()
 	want.DefaultRealm = secondValue
 	want.DefaultTGSEnctypes = []string{aes256, aes128}
-	want.DefaultTGSEnctypeIDs = []int32{etypeID.AES256_CTS_HMAC_SHA384_192, etypeID.AES128_CTS_HMAC_SHA256_128}
+	want.DefaultTGSEnctypeIDs = []int32{etypeid.AES256_CTS_HMAC_SHA384_192, etypeid.AES128_CTS_HMAC_SHA256_128}
 	want.DefaultTktEnctypes = []string{aes128}
-	want.DefaultTktEnctypeIDs = []int32{etypeID.AES128_CTS_HMAC_SHA256_128}
+	want.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA256_128}
 	want.PermittedEnctypes = []string{}
 	want.PermittedEnctypeIDs = nil
 	want.PKINITAnchors = []string{"FILE:first", "FILE:" + secondValue}

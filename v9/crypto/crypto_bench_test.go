@@ -3,11 +3,11 @@ package crypto
 import (
 	"testing"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 )
 
 func BenchmarkAES256CTSEncryptDecrypt(b *testing.B) {
-	et, err := GetEtype(etypeID.AES256_CTS_HMAC_SHA1_96)
+	et, err := GetEtype(etypeid.AES256_CTS_HMAC_SHA1_96)
 	if err != nil {
 		b.Fatal(err)
 	}

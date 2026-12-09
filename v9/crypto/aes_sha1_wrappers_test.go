@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -18,8 +18,8 @@ func TestAESSHA1WrapperContracts(t *testing.T) {
 		hashID   int32
 		keyBytes int
 	}{
-		{"AES128", Aes128CtsHmacSha96{}, bytes.Repeat([]byte{1}, 16), etypeID.AES128_CTS_HMAC_SHA1_96, 15, 16},
-		{"AES256", Aes256CtsHmacSha96{}, bytes.Repeat([]byte{2}, 32), etypeID.AES256_CTS_HMAC_SHA1_96, 16, 32},
+		{"AES128", Aes128CtsHmacSha96{}, bytes.Repeat([]byte{1}, 16), etypeid.AES128_CTS_HMAC_SHA1_96, 15, 16},
+		{"AES256", Aes256CtsHmacSha96{}, bytes.Repeat([]byte{2}, 32), etypeid.AES256_CTS_HMAC_SHA1_96, 16, 32},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -73,7 +73,7 @@ func checkAESSHA1RoundTrips(t *testing.T, enctype etype.EType, key, message []by
 }
 
 func TestEncryptedDataRoundTripAndErrors(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{3}, 16)}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: bytes.Repeat([]byte{3}, 16)}
 	message := []byte("encrypted data wrapper")
 	ed, err := GetEncryptedData(message, key, 7, 4)
 	if err != nil || ed.EType != key.KeyType || ed.KVNO != 4 {

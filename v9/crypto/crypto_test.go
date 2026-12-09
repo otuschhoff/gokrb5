@@ -7,7 +7,7 @@ import (
 	"github.com/jcmturner/gofork/encoding/asn1"
 	"github.com/stretchr/testify/assert"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -21,8 +21,8 @@ const (
 
 func TestGetKeyFromPasswordSelectsMatchingETypeInfo2Entry(t *testing.T) {
 	entries := types.ETypeInfo2{
-		{EType: etypeID.AES256_CTS_HMAC_SHA1_96, Salt: fixtureAES256Salt, S2KParams: nil},
-		{EType: etypeID.AES128_CTS_HMAC_SHA1_96, Salt: "aes128-salt", S2KParams: nil},
+		{EType: etypeid.AES256_CTS_HMAC_SHA1_96, Salt: fixtureAES256Salt, S2KParams: nil},
+		{EType: etypeid.AES128_CTS_HMAC_SHA1_96, Salt: "aes128-salt", S2KParams: nil},
 	}
 	value, err := asn1.Marshal(entries)
 	if err != nil {
@@ -31,7 +31,7 @@ func TestGetKeyFromPasswordSelectsMatchingETypeInfo2Entry(t *testing.T) {
 	pas := types.PADataSequence{{PADataType: patype.PA_ETYPE_INFO2, PADataValue: value}}
 	var cname types.PrincipalName
 	key, selected, err := GetKeyFromPasswordForETypes(
-		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeID.AES128_CTS_HMAC_SHA1_96}, pas,
+		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeid.AES128_CTS_HMAC_SHA1_96}, pas,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -43,19 +43,19 @@ func TestGetKeyFromPasswordSelectsMatchingETypeInfo2Entry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assert.Equal(t, etypeID.AES128_CTS_HMAC_SHA1_96, key.KeyType)
+	assert.Equal(t, etypeid.AES128_CTS_HMAC_SHA1_96, key.KeyType)
 	assert.Equal(t, expected, key.KeyValue)
 }
 
 func TestGetKeyFromPasswordUsesDefaultForOmittedETypeInfo2Salt(t *testing.T) {
 	cname := types.PrincipalName{NameType: 0, NameString: []string{"testuser1"}}
-	entries := types.ETypeInfo2{{EType: etypeID.AES256_CTS_HMAC_SHA1_96, Salt: "", S2KParams: nil}}
+	entries := types.ETypeInfo2{{EType: etypeid.AES256_CTS_HMAC_SHA1_96, Salt: "", S2KParams: nil}}
 	value, err := asn1.Marshal(entries)
 	if err != nil {
 		t.Fatal(err)
 	}
 	pas := types.PADataSequence{{PADataType: patype.PA_ETYPE_INFO2, PADataValue: value}}
-	key, selected, err := GetKeyFromPassword("passwordvalue", cname, "TEST.GOKRB5", etypeID.AES256_CTS_HMAC_SHA1_96, pas)
+	key, selected, err := GetKeyFromPassword("passwordvalue", cname, "TEST.GOKRB5", etypeid.AES256_CTS_HMAC_SHA1_96, pas)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +78,7 @@ func TestGetKeyFromPasswordPreservesExplicitEmptyETypeInfo2Salt(t *testing.T) {
 		t.Fatal(err)
 	}
 	pas := types.PADataSequence{{PADataType: patype.PA_ETYPE_INFO2, PADataValue: value}}
-	key, selected, err := GetKeyFromPassword("passwordvalue", cname, "TEST.GOKRB5", etypeID.AES256_CTS_HMAC_SHA1_96, pas)
+	key, selected, err := GetKeyFromPassword("passwordvalue", cname, "TEST.GOKRB5", etypeid.AES256_CTS_HMAC_SHA1_96, pas)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,8 +94,8 @@ func TestGetKeyFromPasswordPreservesExplicitEmptyETypeInfo2Salt(t *testing.T) {
 
 func TestGetKeyFromPasswordUsesKDCPreferenceOrder(t *testing.T) {
 	entries := types.ETypeInfo2{
-		{EType: etypeID.AES256_CTS_HMAC_SHA1_96, Salt: fixtureAES256Salt, S2KParams: nil},
-		{EType: etypeID.AES128_CTS_HMAC_SHA1_96, Salt: "aes128-salt", S2KParams: nil},
+		{EType: etypeid.AES256_CTS_HMAC_SHA1_96, Salt: fixtureAES256Salt, S2KParams: nil},
+		{EType: etypeid.AES128_CTS_HMAC_SHA1_96, Salt: "aes128-salt", S2KParams: nil},
 	}
 	value, err := asn1.Marshal(entries)
 	if err != nil {
@@ -104,17 +104,17 @@ func TestGetKeyFromPasswordUsesKDCPreferenceOrder(t *testing.T) {
 	pas := types.PADataSequence{{PADataType: patype.PA_ETYPE_INFO2, PADataValue: value}}
 	var cname types.PrincipalName
 	key, _, err := GetKeyFromPasswordForETypes(fixturePassword, cname, "EXAMPLE.ORG", []int32{
-		etypeID.AES128_CTS_HMAC_SHA1_96,
-		etypeID.AES256_CTS_HMAC_SHA1_96,
+		etypeid.AES128_CTS_HMAC_SHA1_96,
+		etypeid.AES256_CTS_HMAC_SHA1_96,
 	}, pas)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assert.Equal(t, etypeID.AES256_CTS_HMAC_SHA1_96, key.KeyType)
+	assert.Equal(t, etypeid.AES256_CTS_HMAC_SHA1_96, key.KeyType)
 }
 
 func TestGetKeyFromPasswordETypeInfo2PrecedesPasswordSalt(t *testing.T) {
-	entries := types.ETypeInfo2{{EType: etypeID.AES128_CTS_HMAC_SHA1_96, Salt: "info2-salt", S2KParams: nil}}
+	entries := types.ETypeInfo2{{EType: etypeid.AES128_CTS_HMAC_SHA1_96, Salt: "info2-salt", S2KParams: nil}}
 	value, err := asn1.Marshal(entries)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +125,7 @@ func TestGetKeyFromPasswordETypeInfo2PrecedesPasswordSalt(t *testing.T) {
 	}
 	var cname types.PrincipalName
 	key, selected, err := GetKeyFromPassword(
-		fixturePassword, cname, "EXAMPLE.ORG", etypeID.AES128_CTS_HMAC_SHA1_96, pas,
+		fixturePassword, cname, "EXAMPLE.ORG", etypeid.AES128_CTS_HMAC_SHA1_96, pas,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -141,7 +141,7 @@ func TestGetKeyFromPasswordETypeInfo2PrecedesPasswordSalt(t *testing.T) {
 }
 
 func TestGetKeyFromPasswordUsesETypeInfoOnly(t *testing.T) {
-	entries := types.ETypeInfo{{EType: etypeID.DES3_CBC_SHA1_KD, Salt: []byte("legacy-salt")}}
+	entries := types.ETypeInfo{{EType: etypeid.DES3_CBC_SHA1_KD, Salt: []byte("legacy-salt")}}
 	value, err := asn1.Marshal(entries)
 	if err != nil {
 		t.Fatal(err)
@@ -149,7 +149,7 @@ func TestGetKeyFromPasswordUsesETypeInfoOnly(t *testing.T) {
 	pas := types.PADataSequence{{PADataType: patype.PA_ETYPE_INFO, PADataValue: value}}
 	var cname types.PrincipalName
 	key, selected, err := GetKeyFromPasswordForETypes(
-		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeID.DES3_CBC_SHA1_KD}, pas,
+		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeid.DES3_CBC_SHA1_KD}, pas,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -161,17 +161,17 @@ func TestGetKeyFromPasswordUsesETypeInfoOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assert.Equal(t, etypeID.DES3_CBC_SHA1_KD, key.KeyType)
+	assert.Equal(t, etypeid.DES3_CBC_SHA1_KD, key.KeyType)
 	assert.Equal(t, expected, key.KeyValue)
 }
 
 func TestGetKeyFromPasswordETypeInfo2PrecedesETypeInfo(t *testing.T) {
-	infoValue, err := asn1.Marshal(types.ETypeInfo{{EType: etypeID.AES128_CTS_HMAC_SHA1_96, Salt: []byte("info-salt")}})
+	infoValue, err := asn1.Marshal(types.ETypeInfo{{EType: etypeid.AES128_CTS_HMAC_SHA1_96, Salt: []byte("info-salt")}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	info2Value, err := asn1.Marshal(types.ETypeInfo2{
-		{EType: etypeID.AES128_CTS_HMAC_SHA1_96, Salt: "info2-salt", S2KParams: nil},
+		{EType: etypeid.AES128_CTS_HMAC_SHA1_96, Salt: "info2-salt", S2KParams: nil},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -182,7 +182,7 @@ func TestGetKeyFromPasswordETypeInfo2PrecedesETypeInfo(t *testing.T) {
 	}
 	var cname types.PrincipalName
 	key, selected, err := GetKeyFromPasswordForETypes(
-		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeID.AES128_CTS_HMAC_SHA1_96}, pas,
+		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeid.AES128_CTS_HMAC_SHA1_96}, pas,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -200,16 +200,16 @@ func TestGetKeyFromPasswordETypeInfo2PrecedesETypeInfo(t *testing.T) {
 func TestGetKeyFromPasswordSkipsUnsupportedRequestedEType(t *testing.T) {
 	cname := types.PrincipalName{NameType: 0, NameString: []string{"user"}}
 	key, _, err := GetKeyFromPasswordForETypes(
-		fixturePassword, cname, "EXAMPLE.ORG", []int32{999, etypeID.AES128_CTS_HMAC_SHA1_96}, nil,
+		fixturePassword, cname, "EXAMPLE.ORG", []int32{999, etypeid.AES128_CTS_HMAC_SHA1_96}, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
-	assert.Equal(t, etypeID.AES128_CTS_HMAC_SHA1_96, key.KeyType)
+	assert.Equal(t, etypeid.AES128_CTS_HMAC_SHA1_96, key.KeyType)
 }
 
 func TestGetKeyFromPasswordRejectsUnmatchedETypeInfo(t *testing.T) {
-	entries := types.ETypeInfo2{{EType: etypeID.AES256_CTS_HMAC_SHA1_96, Salt: fixtureAES256Salt, S2KParams: nil}}
+	entries := types.ETypeInfo2{{EType: etypeid.AES256_CTS_HMAC_SHA1_96, Salt: fixtureAES256Salt, S2KParams: nil}}
 	value, err := asn1.Marshal(entries)
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +220,7 @@ func TestGetKeyFromPasswordRejectsUnmatchedETypeInfo(t *testing.T) {
 		PADataValue: value,
 	}}
 	_, _, err = GetKeyFromPasswordForETypes(
-		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeID.AES128_CTS_HMAC_SHA1_96}, pas,
+		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeid.AES128_CTS_HMAC_SHA1_96}, pas,
 	)
 	assert.Error(t, err)
 }

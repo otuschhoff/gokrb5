@@ -12,7 +12,7 @@ import (
 	"github.com/jcmturner/gofork/encoding/asn1"
 
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/ntstatus"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -429,7 +429,7 @@ func newTestScheme(id AuthScheme) *testSchemeMechanism {
 	scheme.context = &testContext{
 		available: true,
 		key: types.EncryptionKey{
-			KeyType:  etypeID.AES256_CTS_HMAC_SHA1_96,
+			KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
 			KeyValue: []byte("0123456789abcdef0123456789abcdef"),
 		},
 		verifyAvailable: true,
@@ -894,7 +894,7 @@ func TestAlertVerifyNoKey(t *testing.T) {
 }
 
 func TestVerifyChecksumOverConversation(t *testing.T) {
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	checksum, err := MakeChecksum(key, 23, []byte("transcript"))
 	if err != nil {
 		t.Fatal(err)

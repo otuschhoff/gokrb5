@@ -10,7 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/negoex"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -327,7 +327,7 @@ func newTestNegoExScheme() *testNegoExScheme {
 		id: negoex.AuthScheme{1, 2, 3, 4},
 		context: &testMechanismContext{
 			negoExKey: types.EncryptionKey{
-				KeyType:  etypeID.AES256_CTS_HMAC_SHA1_96,
+				KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
 				KeyValue: []byte("0123456789abcdef0123456789abcdef"),
 			},
 			verifyErr: nil,

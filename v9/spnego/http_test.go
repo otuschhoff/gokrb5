@@ -26,10 +26,10 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/client"
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
+	"github.com/otuschhoff/gokrb5/v9/internal/test"
+	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/service"
-	"github.com/otuschhoff/gokrb5/v9/test"
-	"github.com/otuschhoff/gokrb5/v9/test/testdata"
 )
 
 func mustHTTPRequest(t testing.TB, method, url string, body io.Reader) *http.Request {

@@ -8,7 +8,7 @@ import (
 
 	"github.com/jcmturner/gofork/encoding/asn1"
 
-	"github.com/otuschhoff/gokrb5/v9/iana/asnAppTag"
+	"github.com/otuschhoff/gokrb5/v9/iana/asnapptag"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
 )
 
@@ -279,7 +279,7 @@ func (v *PAFXError) Unmarshal(b []byte) error {
 	if len(rest) != 0 {
 		return fmt.Errorf("trailing ASN.1 data: %d bytes", len(rest))
 	}
-	if raw.Class != asn1.ClassApplication || raw.Tag != asnAppTag.KRBError || !raw.IsCompound {
+	if raw.Class != asn1.ClassApplication || raw.Tag != asnapptag.KRBError || !raw.IsCompound {
 		return errors.New("PA-FX-ERROR must contain an application-tagged KRB-ERROR")
 	}
 	*v = append((*v)[:0], b...)

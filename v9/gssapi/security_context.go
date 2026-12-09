@@ -10,7 +10,7 @@ import (
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -38,13 +38,13 @@ func NewSecurityContext(
 		return nil, fmt.Errorf("select RFC 4121 context enctype: %w", err)
 	}
 	switch key.KeyType {
-	case etypeID.AES128_CTS_HMAC_SHA1_96, etypeID.AES256_CTS_HMAC_SHA1_96,
-		etypeID.AES128_CTS_HMAC_SHA256_128, etypeID.AES256_CTS_HMAC_SHA384_192:
+	case etypeid.AES128_CTS_HMAC_SHA1_96, etypeid.AES256_CTS_HMAC_SHA1_96,
+		etypeid.AES128_CTS_HMAC_SHA256_128, etypeid.AES256_CTS_HMAC_SHA384_192:
 	default:
 		return nil, fmt.Errorf("RFC 4121 context requires an AES key, got enctype %d", key.KeyType)
 	}
 	keySize := etype.GetKeyByteSize()
-	if key.KeyType == etypeID.AES256_CTS_HMAC_SHA384_192 {
+	if key.KeyType == etypeid.AES256_CTS_HMAC_SHA384_192 {
 		keySize = aes256KeyByteSize
 	}
 	if len(key.KeyValue) != keySize {

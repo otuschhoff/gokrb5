@@ -13,7 +13,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana"
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/iana/msgtype"
@@ -430,13 +430,13 @@ func TestS4UExchangeRetainsVerificationError(t *testing.T) {
 func s4uClientTestConfig() *config.Config {
 	cfg := config.New()
 	cfg.LibDefaults.NoAddresses = true
-	cfg.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeID.AES128_CTS_HMAC_SHA1_96}
+	cfg.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
 	return cfg
 }
 
 func s4uTestKey(seed byte) types.EncryptionKey {
 	return types.EncryptionKey{
-		KeyType:  etypeID.AES128_CTS_HMAC_SHA1_96,
+		KeyType:  etypeid.AES128_CTS_HMAC_SHA1_96,
 		KeyValue: []byte{seed, seed, seed, seed, seed, seed, seed, seed, seed, seed, seed, seed, seed, seed, seed, seed},
 	}
 }
@@ -451,7 +451,7 @@ func s4uTestTicket(realm, spn string) messages.Ticket {
 		SName:            types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, spn),
 		EncPart: types.EncryptedData{
 			KVNO:   0,
-			EType:  etypeID.AES128_CTS_HMAC_SHA1_96,
+			EType:  etypeid.AES128_CTS_HMAC_SHA1_96,
 			Cipher: []byte("ticket:" + realm + ":" + spn),
 		},
 	}

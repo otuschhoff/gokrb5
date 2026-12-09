@@ -6,7 +6,7 @@ import (
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v9/iana/chksumtype"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 )
 
 type rfc8009Contract struct {
@@ -22,12 +22,12 @@ func TestRFC8009ETypeContracts(t *testing.T) {
 	tests := []rfc8009Contract{
 		{
 			name: "AES128 SHA256", etype: Aes128CtsHmacSha256128{},
-			etypeID: etypeID.AES128_CTS_HMAC_SHA256_128, checksumID: chksumtype.HMAC_SHA256_128_AES128,
+			etypeID: etypeid.AES128_CTS_HMAC_SHA256_128, checksumID: chksumtype.HMAC_SHA256_128_AES128,
 			keyBytes: 16, hmacBits: 128,
 		},
 		{
 			name: "AES256 SHA384", etype: Aes256CtsHmacSha384192{},
-			etypeID: etypeID.AES256_CTS_HMAC_SHA384_192, checksumID: chksumtype.HMAC_SHA384_192_AES256,
+			etypeID: etypeid.AES256_CTS_HMAC_SHA384_192, checksumID: chksumtype.HMAC_SHA384_192_AES256,
 			keyBytes: 32, hmacBits: 192,
 		},
 	}

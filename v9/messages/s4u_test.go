@@ -13,7 +13,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v9/crypto/rfc4757"
 	"github.com/otuschhoff/gokrb5/v9/iana/chksumtype"
-	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/keyusage"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
@@ -84,7 +84,7 @@ func TestNewS4U2SelfTGSReq(t *testing.T) {
 	config := s4uTestConfig()
 	service := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.com")
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	var options S4U2SelfReqOptions
 	req, err := NewS4U2SelfTGSReq(
 		service, s4uTestRealm, config, s4uTestTicket(), key, service, user, s4uTestRealm, options,
@@ -117,7 +117,7 @@ func TestNewS4U2SelfTGSReqRejectsInvalidCertificate(t *testing.T) {
 	config := s4uTestConfig()
 	service := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.com")
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	var options S4U2SelfReqOptions
 	options.SubjectCertificate = []byte("not DER")
 	_, err := NewS4U2SelfTGSReq(
@@ -132,7 +132,7 @@ func TestNewS4U2ProxyTGSReq(t *testing.T) {
 	config := s4uTestConfig()
 	service := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.com")
 	target := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/target.example.com")
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	evidence := s4uTestTicket()
 	var options TGSReqOptions
 	options.PACOptions = []int{flags.PACOptionResourceBasedConstrainedDelegation}
@@ -160,7 +160,7 @@ func TestPAS4UX509UserRequestAndReplyChecksums(t *testing.T) {
 	config := s4uTestConfig()
 	service := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.com")
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	var options S4U2SelfReqOptions
 	request, err := NewS4U2SelfTGSReq(
 		service, s4uTestRealm, config, s4uTestTicket(), key, service, user, s4uTestRealm, options,
@@ -236,7 +236,7 @@ func TestVerifyS4UX509UserReplyRequiresUsageAcknowledgement(t *testing.T) {
 	config := s4uTestConfig()
 	service := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.com")
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
-	key := types.EncryptionKey{KeyType: etypeID.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	var options S4U2SelfReqOptions
 	request, err := NewS4U2SelfTGSReq(
 		service, s4uTestRealm, config, s4uTestTicket(), key, service, user, s4uTestRealm, options,
@@ -281,7 +281,7 @@ func TestVerifyS4UX509UserReplyRequiresUsageAcknowledgement(t *testing.T) {
 func s4uTestConfig() *config.Config {
 	c := config.New()
 	c.LibDefaults.NoAddresses = true
-	c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeID.AES128_CTS_HMAC_SHA1_96}
+	c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
 	return c
 }
 
@@ -291,7 +291,7 @@ func s4uTestTicket() Ticket {
 	ticket.Realm = s4uTestRealm
 	ticket.SName = types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "krbtgt/EXAMPLE.COM")
 	ticket.EncPart = types.EncryptedData{
-		EType:  etypeID.AES128_CTS_HMAC_SHA1_96,
+		EType:  etypeid.AES128_CTS_HMAC_SHA1_96,
 		KVNO:   0,
 		Cipher: []byte("ticket"),
 	}
