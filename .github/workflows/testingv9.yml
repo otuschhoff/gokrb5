@@ -1,0 +1,71 @@
+name: v9
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v9-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Format, vet, and module checks (v9)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v9
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache-dependency-path: |
+            v9/go.sum
+            v9/examples/go.sum
+      - name: Check formatting and vet
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+      - name: Check module files
+        run: |
+          go mod tidy -diff
+          go -C examples mod tidy -diff
+
+  unit:
+    name: Unit v9 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: v9
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache-dependency-path: v9/go.sum
+      - name: Run unit tests
+        run: go test ./...
+
+  race:
+    name: Race detector (v9)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v9
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache-dependency-path: v9/go.sum
+      - name: Run race tests
+        run: go test -race ./...

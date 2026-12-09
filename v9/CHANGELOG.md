@@ -1,0 +1,149 @@
+# Changelog
+
+## [v8.6.3] - 2026-12-09
+
+### Changed
+
+- Reduced `v8` direct dependencies from 12 to 8 and total external modules from
+  23 to 17 with zero public API breakage:
+  - Replaced archived `github.com/github/smimesign` (and 7 stale transitive
+    modules) in `pkinit` with a native RFC 5652 `SignedData` encoder/decoder
+    using stdlib `encoding/asn1` and `crypto/x509`.
+  - Insourced `github.com/jcmturner/aescts/v2` into `crypto/internal/aescts`
+    (-12.6% `B/op` on `BenchmarkAES256CTSEncryptDecrypt`) and migrated
+    `rfc3962`/`rfc8009` PBKDF2 derivation to stdlib `crypto/pbkdf2`.
+  - Replaced direct `github.com/hashicorp/go-uuid` in `credentials` with a
+    stack-buffered stdlib `crypto/rand` RFC 4122 v4 UUID helper.
+  - Replaced direct `golang.org/x/net/http2/hpack` in `pac` with a zero-tree
+    canonical RFC 7541 Huffman decoder.
+- Reduced heap allocations and latency across `spnego` (single-pass
+  `cryptobyte` decoder: -83.7% to -90.5% `allocs/op`, -82.3% to -85.2%
+  `ns/op`), `credentials` (eliminated scalar `binary.Write`/`Read` boxing and
+  preallocated `NameString`: -46.1% to -59.1% `allocs/op`), `pac/internal/ndr`
+  (inline conformant-count buffer: -22.0% to -26.7% `allocs/op`), `config`
+  (removed per-call `regexp.MustCompile`), and `messages`.
+
+### Fixed
+
+- Fixed Windows SID RID extraction in `credentials` UID token expansion and
+  POSIX-rooted path validation on Windows.
+- Synced `v8/examples/go.mod` and `v8/examples/go.sum` and resolved all
+  canonical `golangci-lint` + NilAway findings.
+
+## [v8.6.2] - 2026-12-09
+
+### Added
+
+- Credential cache backend support for `MEMORY:`, `DIR:`, `KCM:`, and
+  `KEYRING:` in `credentials` alongside `FILE:`, dispatched through
+  `LoadCCache`, `(*CCache).WriteFile`, `DestroyCCache`, `ListCCaches`,
+  `ParseCCacheName`, `DefaultCCacheName`, `ResolveDefaultCCache`, and
+  `gokdestroy`.
+- `MEMORY:` process-scoped in-memory cache registry with snapshot isolation.
+- `DIR:` MIT-compatible collection (`DIR:/path`) and subsidiary
+  (`DIR::/path/tkt*`) cache support with atomic `0600` writes, bounded
+  `primary` file reads, traversal protection, and `SwitchDirPrimary`.
+- `KCM:` MIT/Heimdal/SSSD Unix domain socket client (`KRB5_KCM_SOCKET` and
+  standard socket paths) using scatter-gather `writev` framing, bounded
+  request/reply sizes, KDC offset support, and `KCMError` wrapping
+  `fs.ErrNotExist` for not-found status codes.
+- `KEYRING:` Linux kernel keyring backend via `golang.org/x/sys/unix`
+  (`thread`, `process`, `session`, `user`, `persistent:<uid>`, and `legacy`
+  anchors; `big_key` fallback for credentials exceeding 32767 bytes).
+
+### Changed
+
+- `DefaultCCacheResolution` now exposes `Name` and `Residual` alongside
+  `Source`, `Scheme`, `Path`, and `ConfigPath`.
+- `DefaultCCacheName` returns canonical `SCHEME:residual` names for
+  non-`FILE` backends while preserving bare filesystem paths for `FILE:`.
+
+## [v8.6.1] - 2026-12-09
+
+### Added
+
+- `config.LoadWithOptions` with bounded, cycle-safe MIT-compatible `include`
+  and `includedir` resolution (`WithDisableIncludes`, `WithMaxFileSize`,
+  `WithMaxTotalSize`, `WithMaxIncludeDepth`, `WithMaxIncludedFiles`),
+  non-blocking regular-file reads, and fail-closed `module` handling.
+- `LibDefaults.DefaultCCacheNameExplicit()` and `Config.HasUnresolvedDirectives()`
+  / `Config.UnresolvedDirectives()` so callers can distinguish explicit
+  `default_ccache_name` settings from built-in defaults and detect unresolved
+  directives when parsing from readers.
+- `credentials.ResolveDefaultCCache` and `credentials.ValidateCCacheFilePath`
+  providing MIT-precedence default FILE ccache resolution with source/scheme
+  diagnostics and classified, non-leaking errors (`UnsupportedCCacheSchemeError`,
+  `InvalidCCachePathError`, `UnexpandableCCacheTokenError`,
+  `ConfigResolutionError`, and associated sentinel errors).
+
+### Changed
+
+- Updated the built-in default credential cache template in `config` and
+  `credentials` from `FILE:/tmp/krb5cc_%{uid}` to `FILE:/tmp/krb5cc_%{euid}`
+  to match MIT `libkrb5` `DEFCCNAME` on Linux/Unix.
+- Reduced memory allocations across PAC/NDR and credential cache decoders.
+
+### Fixed
+
+- Fail closed in `credentials.ResolveCCacheName` / `DefaultCCacheName` when
+  `%{username}`, `%{uid}`, `%{euid}`, `%{TEMP}`, or unknown `%{...}` tokens
+  cannot be expanded, and reject NUL bytes, relative paths, and non-clean
+  FILE cache paths.
+- Preserve fail-closed semantics for explicit vs. unset `KRB5_CONFIG` and
+  unreadable, malformed, or directive-bearing `krb5.conf` files without
+  opening or creating the resolved cache file.
+
+## [v8.6.0] - 2026-11-21
+
+### Upgrade notes
+
+- The minimum Go version remains **1.26.0**. The module path is
+  `github.com/otuschhoff/gokrb5/v8`.
+- The built-in client enctype lists now contain only AES. If your deployment
+  still needs RC4 or Triple-DES, explicitly list the required enctypes and set
+  `allow_weak_crypto = true` in `[libdefaults]`. The flag alone does not add
+  them. The exported `config.WeakETypeList` constant retains its v8.5.4 value.
+- The legacy SPNEGO HTTP client requires `http.Request.GetBody` when it needs
+  to replay a nonempty body during authentication. The authentication exchange
+  is limited to ten round trips, with a separate redirect budget per request.
+
+### Added
+
+- `client.KDCTimeOffset` sets an initial client offset for KDC clock skew.
+- New GSS interfaces describe token-based contexts, message protection, and
+  NEGOEX key export. NEGOEX exports `ErrInvalidConversationState`.
+- CI v3]: https://github.com/otuschhoff/gokrb5/compare/v8.6.2...v8.6.3
+[v8.6.2]: https://github.com/otuschhoff/gokrb5/compare/v8.6.1...v8.6.2
+[v8.6.erifies certificate-only PKINIT against a pinned Samba AD fixture with
+  MIT 2]: https://github.com/otuschhoff/gokrb5/compare/v8.6.1...v8.6.2
+[v8.6.Kerberos. The test requires an RFC 8636 KDF and has verified SHA-256;
+  it does not cover native Windows AD or Samba with Heimdal.
+
+### Changed
+
+- KDC and password-change SRV discovery uses Go's standard resolver instead
+  of `dnsutils/v2`. Gorilla session support remains in the checkout examples,
+  outside the v8 library module.
+- Selected DER encoders, including RFC 8636 KDF principal encoding, now use
+  the standard library. `gofork` remains for public types, legacy decoding,
+  and other compatibility requirements.
+- More crypto, protocol, and I/O errors preserve their causes for
+  `errors.Is` and `errors.As`, including failures during cleanup.
+
+### Fixed
+
+- Receive UDP KDC replies larger than 4 KiB without silently truncating them.
+- Close intermediate HTTP negotiation responses without taking ownership of
+  the final response body. Reopen replayable bodies when following redirects.
+- Make replay-cache checks and updates atomic and distinguish exact client
+  principals, realms, and services.
+- Bound PAC/NDR multidimensional array handling and return errors for invalid
+  decode targets rather than panicking in reflection.
+- Return errors when exporting an incompletely initialized client or
+  importing a nil credential cache.
+
+For earlier changes, see the [changelog at v8.5.4].
+
+[v8.6.1]: https://github.com/otuschhoff/gokrb5/compare/v8.6.0...v8.6.1
+[v8.6.0]: https://github.com/otuschhoff/gokrb5/compare/v8.5.4...v8.6.0
+[changelog at v8.5.4]: https://github.com/otuschhoff/gokrb5/blob/v8.5.4/v8/CHANGELOG.md

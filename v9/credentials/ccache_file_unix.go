@@ -1,0 +1,12 @@
+//go:build aix || darwin || dragonfly || freebsd || illumos || linux || netbsd || openbsd || solaris
+
+package credentials
+
+import (
+	"os"
+	"strconv"
+)
+
+func currentCacheUIDs() (string, string) {
+	return strconv.Itoa(os.Getuid()), strconv.Itoa(os.Geteuid())
+}

@@ -31,7 +31,9 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version: '1.26.11'
-          cache-dependency-path: v8/go.sum
+          cache-dependency-path: |
+            v8/go.sum
+            v9/go.sum
 
       - name: Cache custom linter
         id: lint-cache

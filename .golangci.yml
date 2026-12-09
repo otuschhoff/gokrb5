@@ -14,7 +14,7 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(github.com/otuschhoff/gokrb5/v8)
+        - prefix(github.com/otuschhoff/gokrb5/)
 
 linters:
   default: none # Explicit allowlist prevents surprise breakage on upgrades
@@ -108,10 +108,10 @@ linters:
     custom:
       nilaway:
         type: module
-        description: Interprocedural nil-panic analysis for gokrb5/v8
+        description: Interprocedural nil-panic analysis for gokrb5 v8 and v9
         original-url: https://github.com/uber-go/nilaway
         settings:
-          include-pkgs: github.com/otuschhoff/gokrb5/v8
+          include-pkgs: github.com/otuschhoff/gokrb5/v8,github.com/otuschhoff/gokrb5/v9
           pretty-print: "false"
           group-error-messages: "false"
           exclude-test-files: "false"
@@ -119,8 +119,8 @@ linters:
   exclusions:
     rules:
       # NewErrorf creates an original classified error; use krberror.Errorf when a cause exists.
-      - path: '^v8/messages/'
-        text: '^error returned from external package is unwrapped: sig: func github\.com/otuschhoff/gokrb5/v8/krberror\.NewErrorf\('
+      - path: '^v[89]/messages/'
+        text: '^error returned from external package is unwrapped: sig: func github\.com/otuschhoff/gokrb5/v[89]/krberror\.NewErrorf\('
         linters:
           - wrapcheck
       # Relax complexity, global-table, and error-wrapping rules in test files

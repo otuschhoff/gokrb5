@@ -40,10 +40,10 @@ linters:
     custom:
       nilaway:
         type: module
-        description: Interprocedural nil-flow analysis for gokrb5/v8 using the official NilAway adapter.
+        description: Interprocedural nil-flow analysis for gokrb5 v8 and v9 using the official NilAway adapter.
         original-url: https://github.com/uber-go/nilaway
         settings:
-          include-pkgs: github.com/otuschhoff/gokrb5/v8
+          include-pkgs: github.com/otuschhoff/gokrb5/v8,github.com/otuschhoff/gokrb5/v9
           pretty-print: "false"
           group-error-messages: "false"
           exclude-test-files: "false"

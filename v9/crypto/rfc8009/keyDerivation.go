@@ -1,0 +1,124 @@
+package rfc8009
+
+import (
+	"crypto/hmac"
+	"crypto/pbkdf2"
+	"encoding/binary"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math"
+
+	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeID"
+)
+
+const (
+	s2kParamsZero = 32768
+	uint32Bytes   = 4
+)
+
+// DeriveRandom for key derivation as defined in RFC 8009
+func DeriveRandom(protocolKey, usage []byte, e etype.EType) ([]byte, error) {
+	h := e.GetHashFunc()()
+	return KDF_HMAC_SHA2(protocolKey, []byte("prf"), usage, h.Size()*bitsPerByte, e), nil
+}
+
+// DeriveKey derives a key from the protocol key based on the usage and the etype's specific methods.
+//
+// https://tools.ietf.org/html/rfc8009#section-5
+func DeriveKey(protocolKey, label []byte, e etype.EType) []byte {
+	var context []byte
+	kl := e.GetKeySeedBitLength()
+	if e.GetETypeID() == etypeID.AES256_CTS_HMAC_SHA384_192 {
+		kl = 192
+		if string(label) == "kerberos" || len(label) > 0 && label[len(label)-1] == 0xAA {
+			kl = 256
+		}
+	}
+	return e.RandomToKey(KDF_HMAC_SHA2(protocolKey, label, context, kl, e))
+}
+
+// RandomToKey returns a key from the bytes provided according to the definition in RFC 8009.
+func RandomToKey(b []byte) []byte {
+	return b
+}
+
+// StringToKey returns a key derived from the string provided according to the definition in RFC 8009.
+func StringToKey(secret, salt, s2kparams string, e etype.EType) ([]byte, error) {
+	i, err := S2KparamsToItertions(s2kparams)
+	if err != nil {
+		return nil, err
+	}
+	return StringToKeyIter(secret, salt, i, e)
+}
+
+// StringToKeyIter returns a key derived from the string provided according to the definition in RFC 8009.
+func StringToKeyIter(secret, salt string, iterations int, e etype.EType) ([]byte, error) {
+	tkey := e.RandomToKey(StringToPBKDF2(secret, salt, iterations, e))
+	key, err := e.DeriveKey(tkey, []byte("kerberos"))
+	if err != nil {
+		return key, fmt.Errorf("derive protocol key: %w", err)
+	}
+	return key, nil
+}
+
+// StringToPBKDF2 derives key material from a passphrase and salt using PBKDF2 (PKCS #5 v2.0).
+func StringToPBKDF2(secret, salt string, iterations int, e etype.EType) []byte {
+	kl := e.GetKeyByteSize()
+	if e.GetETypeID() == etypeID.AES256_CTS_HMAC_SHA384_192 {
+		kl = 32
+	}
+	key, err := pbkdf2.Key(e.GetHashFunc(), secret, []byte(salt), iterations, kl)
+	if err != nil {
+		return []byte{}
+	}
+	return key
+}
+
+// KDF_HMAC_SHA2 derives a key according to RFC 8009, section 3.
+//
+//nolint:revive // Preserve the published function name, which matches RFC 8009 notation.
+func KDF_HMAC_SHA2(protocolKey, label, context []byte, kl int, e etype.EType) []byte {
+	// k: Length in bits of the key to be outputted, expressed in big-endian binary representation in 4 bytes.
+	k := make([]byte, uint32Bytes)
+	if kl < 0 || uint64(kl) > math.MaxUint32 {
+		return []byte{}
+	}
+	binary.BigEndian.PutUint32(k, uint32(kl)) // #nosec G115 -- bounded by uint32 range above.
+
+	c := make([]byte, uint32Bytes)
+	binary.BigEndian.PutUint32(c, uint32(1))
+	c = append(c, label...)
+	c = append(c, byte(0))
+	if len(context) > 0 {
+		c = append(c, context...)
+	}
+	c = append(c, k...)
+
+	mac := hmac.New(e.GetHashFunc(), protocolKey)
+	mac.Write(c)
+	return mac.Sum(nil)[:(kl / bitsPerByte)]
+}
+
+// GetSaltP returns the salt value based on the etype name: https://tools.ietf.org/html/rfc8009#section-4
+func GetSaltP(salt, ename string) string {
+	b := []byte(ename)
+	b = append(b, byte(0))
+	b = append(b, []byte(salt)...)
+	return string(b)
+}
+
+// S2KparamsToItertions converts the string representation of iterations to an integer for RFC 8009.
+func S2KparamsToItertions(s2kparams string) (int, error) {
+	var i uint32
+	if len(s2kparams) != hex.EncodedLen(uint32Bytes) {
+		return s2kParamsZero, errors.New("invalid s2kparams length")
+	}
+	b, err := hex.DecodeString(s2kparams)
+	if err != nil {
+		return s2kParamsZero, fmt.Errorf("invalid s2kparams, cannot decode string to bytes: %w", err)
+	}
+	i = binary.BigEndian.Uint32(b)
+	return int(i), nil
+}
