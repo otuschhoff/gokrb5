@@ -1,5 +1,19 @@
 # Changelog
 
+## [v9.0.1] - 2026-12-09
+
+### Fixed
+
+- Fixed GitHub Actions CI workflow failures across `v7`, `v8`, and `v9`:
+  - Added an Ubuntu archive APT sources fallback before installing `krb5-user`
+    in the `v7` and `v8` integration jobs to handle `ubuntu-26.04` runner
+    images (`20261207.23.1`) missing default Ubuntu APT mirrors.
+  - Switched the `v8` and `v9` macOS unit-test matrix jobs from `macos-latest`
+    (`macos-26-arm64`) to `macos-26-intel` to avoid macOS arm64 runner capacity
+    acquisition timeouts while preserving macOS 26 test coverage.
+  - Moved the `v8` `Check iOS package graph` job (`GOOS=ios GOARCH=arm64
+    CGO_ENABLED=1 go list -deps ./...`) from `macos-latest` to `ubuntu-26.04`.
+
 ## [v9.0.0] - 2026-12-09
 
 ### Breaking Changes

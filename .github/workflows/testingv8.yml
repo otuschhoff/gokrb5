@@ -57,7 +57,7 @@ jobs:
             go: '1.26.x'
           - os: ubuntu-26.04
             go: stable
-          - os: macos-latest
+          - os: macos-26-intel
             go: stable
           - os: windows-latest
             go: stable
@@ -203,7 +203,7 @@ jobs:
 
   ios-packages:
     name: Check iOS package graph
-    runs-on: macos-latest
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     defaults:
       run:
@@ -258,6 +258,17 @@ jobs:
       - name: Start integration test dependencies
         run: |
           sudo apt-get update
+          if ! apt-cache show krb5-user >/dev/null 2>&1; then
+            . /etc/os-release
+            sudo tee /etc/apt/sources.list.d/ubuntu-archive-fallback.sources >/dev/null <<EOF
+          Types: deb
+          URIs: http://archive.ubuntu.com/ubuntu/
+          Suites: ${VERSION_CODENAME} ${VERSION_CODENAME}-updates ${VERSION_CODENAME}-security
+          Components: main universe
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          EOF
+            sudo apt-get update
+          fi
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -yq krb5-user
           sudo chmod 666 /var/run/docker.sock
           sudo docker run -d -h ns.test.gokrb5 -v /etc/localtime:/etc/localtime:ro -e "TEST_KDC_ADDR=${TEST_KDC_ADDR}" -e "TEST_HTTP_ADDR=${TEST_HTTP_ADDR}" -p ${DNSUTILS_OVERRIDE_NS}:53 -p ${DNSUTILS_OVERRIDE_NS}:53/udp --name dns jcmturner/gokrb5@sha256:578e7b318f2d4e4adfb1429b049e74cb339cc47c48e26aa866520fac3e1a2a37
