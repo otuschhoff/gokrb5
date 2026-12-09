@@ -235,7 +235,7 @@ func TestResolveDefaultCCacheConfigErrorsFailClosed(t *testing.T) {
 		assert.Equal(t, "includedir", cfgErr.Directive)
 	})
 
-	t.Run("includedir setting KCM fails closed with normalized scheme", func(t *testing.T) {
+	t.Run("includedir setting KCM resolves KCM scheme from config", func(t *testing.T) {
 		t.Parallel()
 
 		dir := t.TempDir()
@@ -246,15 +246,16 @@ func TestResolveDefaultCCacheConfigErrorsFailClosed(t *testing.T) {
 		cfgPath := filepath.Join(dir, "krb5.conf")
 		require.NoError(t, os.WriteFile(cfgPath, []byte("includedir "+incDir+"\n[libdefaults]\ndefault_realm = EXAMPLE.COM\n"), 0o600))
 
-		_, err := ResolveDefaultCCache(
+		res, err := ResolveDefaultCCache(
 			WithEnvLookup(mapEnvLookup(nil)),
 			WithDefaultConfigPath(cfgPath),
 		)
-		require.ErrorIs(t, err, ErrUnsupportedCCacheScheme)
-		schemeErr, ok := errors.AsType[*UnsupportedCCacheSchemeError](err)
-		require.True(t, ok)
-		assert.Equal(t, "KCM", schemeErr.Scheme)
-		assert.Equal(t, CCacheSourceConfig, schemeErr.Source)
+		require.NoError(t, err)
+		assert.Equal(t, CCacheSourceConfig, res.Source)
+		assert.Equal(t, CCacheSchemeKCM, res.Scheme)
+		assert.Equal(t, "KCM:", res.Name)
+		assert.Empty(t, res.Path)
+		assert.Equal(t, cfgPath, res.ConfigPath)
 	})
 
 	t.Run("disabled includes fail closed", func(t *testing.T) {
@@ -278,6 +279,36 @@ func TestResolveDefaultCCacheConfigErrorsFailClosed(t *testing.T) {
 func TestResolveCCacheSchemesPathsAndTokens(t *testing.T) {
 	t.Parallel()
 
+	t.Run("supported non-FILE schemes resolve with normalized metadata", func(t *testing.T) {
+		t.Parallel()
+
+		cases := []struct {
+			input        string
+			wantScheme   string
+			wantName     string
+			wantResidual string
+			wantPath     string
+		}{
+			{input: "KCM:", wantScheme: "KCM", wantName: "KCM:", wantResidual: ""},
+			{input: "kcm:%{euid}", wantScheme: "KCM", wantName: "KCM:2000", wantResidual: "2000"},
+			{input: "DIR:/run/user/%{euid}/krb5cc", wantScheme: "DIR", wantName: "DIR:/run/user/2000/krb5cc", wantResidual: "/run/user/2000/krb5cc", wantPath: "/run/user/2000/krb5cc"},
+			{input: "DIR::/run/user/2000/krb5cc/tkt1", wantScheme: "DIR", wantName: "DIR::/run/user/2000/krb5cc/tkt1", wantResidual: ":/run/user/2000/krb5cc/tkt1", wantPath: "/run/user/2000/krb5cc/tkt1"},
+			{input: "KEYRING:persistent:%{euid}", wantScheme: "KEYRING", wantName: "KEYRING:persistent:2000", wantResidual: "persistent:2000"},
+			{input: "MEMORY:ephemeral", wantScheme: "MEMORY", wantName: "MEMORY:ephemeral", wantResidual: "ephemeral"},
+		}
+		for _, tc := range cases {
+			res, err := ResolveDefaultCCache(
+				WithEnvLookup(mapEnvLookup(map[string]string{"KRB5CCNAME": tc.input})),
+				withTokenResolver(fixedTokenResolver("1000", "2000", "alice", "/tmp", nil)),
+			)
+			require.NoError(t, err, "input=%q", tc.input)
+			assert.Equal(t, tc.wantScheme, res.Scheme)
+			assert.Equal(t, tc.wantName, res.Name)
+			assert.Equal(t, tc.wantResidual, res.Residual)
+			assert.Equal(t, tc.wantPath, res.Path)
+		}
+	})
+
 	t.Run("unsupported schemes return normalized scheme without leaking residual", func(t *testing.T) {
 		t.Parallel()
 
@@ -285,11 +316,9 @@ func TestResolveCCacheSchemesPathsAndTokens(t *testing.T) {
 			input      string
 			wantScheme string
 		}{
-			{input: "KCM:", wantScheme: "KCM"},
-			{input: "kcm:1000-secret", wantScheme: "KCM"},
-			{input: "DIR::/run/user/1000/secret", wantScheme: "DIR"},
-			{input: "KEYRING:persistent:1000", wantScheme: "KEYRING"},
-			{input: "MEMORY:secret-cache", wantScheme: "MEMORY"},
+			{input: "API:secret-cache", wantScheme: "API"},
+			{input: "mslsa:secret-cache", wantScheme: "MSLSA"},
+			{input: "CUSTOM:secret-cache", wantScheme: "CUSTOM"},
 		}
 		for _, tc := range cases {
 			_, err := ResolveDefaultCCache(

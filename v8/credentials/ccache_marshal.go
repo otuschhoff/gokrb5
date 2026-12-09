@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v8/iana/nametype"
-	"github.com/otuschhoff/gokrb5/v8/internal/fileio"
 	"github.com/otuschhoff/gokrb5/v8/types"
 )
 
@@ -404,21 +403,15 @@ func marshalData(out *bytes.Buffer, data []byte) error {
 	return nil
 }
 
-// WriteFile atomically writes c to path with mode 0600.
+// WriteFile writes c to the credential cache identified by path for any
+// supported backend (FILE, MEMORY, DIR, KCM, or KEYRING).
+// FILE and DIR caches are written atomically with mode 0600.
 func (c *CCache) WriteFile(path string) error {
-	resolved, err := resolveCCacheName(path)
+	ref, err := ParseCCacheName(path)
 	if err != nil {
 		return err
 	}
-	b, err := c.Marshal()
-	if err != nil {
-		return err
-	}
-	if err := fileio.AtomicWrite(resolved, b); err != nil {
-		return fmt.Errorf("write credential cache: %w", err)
-	}
-	c.Path = resolved
-	return nil
+	return writeCCacheByRef(ref, c)
 }
 
 func clonePrincipal(p Principal) Principal {

@@ -632,6 +632,12 @@ func TestDefaultCCacheNameResolution(t *testing.T) {
 	if ierr := os.Setenv("KRB5CCNAME", "DIR:/tmp/cache"); ierr != nil {
 		t.Fatal(ierr)
 	}
+	path, err = DefaultCCacheName(cfg)
+	assert.NoError(t, err)
+	assert.Equal(t, "DIR:/tmp/cache", path)
+	if ierr := os.Setenv("KRB5CCNAME", "API:unsupported-cache"); ierr != nil {
+		t.Fatal(ierr)
+	}
 	_, err = DefaultCCacheName(cfg)
 	assert.Error(t, err)
 }

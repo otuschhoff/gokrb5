@@ -114,7 +114,10 @@ func currentCacheUsername() (string, error) {
 	return current.Username, nil
 }
 
-// DefaultCCacheName resolves the default FILE credential cache path.
+// DefaultCCacheName resolves the default credential cache name.
+// For FILE caches, it returns the filesystem path without the "FILE:" prefix
+// for backward compatibility. For other supported backends (MEMORY, DIR, KCM,
+// KEYRING), it returns the canonical "SCHEME:residual" name.
 func DefaultCCacheName(cfg *config.Config) (string, error) {
 	name := os.Getenv("KRB5CCNAME")
 	source := CCacheSourceEnv
@@ -130,7 +133,14 @@ func DefaultCCacheName(cfg *config.Config) (string, error) {
 		name = defaultCCacheName
 		source = CCacheSourceDefault
 	}
-	return resolveCCacheNameWith(name, source, defaultTokenResolver())
+	ref, err := parseCCacheNameWith(name, source, defaultTokenResolver())
+	if err != nil {
+		return "", err
+	}
+	if ref.Scheme == CCacheSchemeFile {
+		return ref.Path, nil
+	}
+	return ref.Name, nil
 }
 
 // ResolveCCacheName resolves a FILE credential cache name to a validated

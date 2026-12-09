@@ -1,5 +1,33 @@
 # Changelog
 
+## [v8.6.2] - 2026-12-09
+
+### Added
+
+- Credential cache backend support for `MEMORY:`, `DIR:`, `KCM:`, and
+  `KEYRING:` in `credentials` alongside `FILE:`, dispatched through
+  `LoadCCache`, `(*CCache).WriteFile`, `DestroyCCache`, `ListCCaches`,
+  `ParseCCacheName`, `DefaultCCacheName`, `ResolveDefaultCCache`, and
+  `gokdestroy`.
+- `MEMORY:` process-scoped in-memory cache registry with snapshot isolation.
+- `DIR:` MIT-compatible collection (`DIR:/path`) and subsidiary
+  (`DIR::/path/tkt*`) cache support with atomic `0600` writes, bounded
+  `primary` file reads, traversal protection, and `SwitchDirPrimary`.
+- `KCM:` MIT/Heimdal/SSSD Unix domain socket client (`KRB5_KCM_SOCKET` and
+  standard socket paths) using scatter-gather `writev` framing, bounded
+  request/reply sizes, KDC offset support, and `KCMError` wrapping
+  `fs.ErrNotExist` for not-found status codes.
+- `KEYRING:` Linux kernel keyring backend via `golang.org/x/sys/unix`
+  (`thread`, `process`, `session`, `user`, `persistent:<uid>`, and `legacy`
+  anchors; `big_key` fallback for credentials exceeding 32767 bytes).
+
+### Changed
+
+- `DefaultCCacheResolution` now exposes `Name` and `Residual` alongside
+  `Source`, `Scheme`, `Path`, and `ConfigPath`.
+- `DefaultCCacheName` returns canonical `SCHEME:residual` names for
+  non-`FILE` backends while preserving bare filesystem paths for `FILE:`.
+
 ## [v8.6.1] - 2026-12-09
 
 ### Added
@@ -55,7 +83,8 @@
 - New GSS interfaces describe token-based contexts, message protection, and
   NEGOEX key export. NEGOEX exports `ErrInvalidConversationState`.
 - CI verifies certificate-only PKINIT against a pinned Samba AD fixture with
-  MIT Kerberos. The test requires an RFC 8636 KDF and has verified SHA-256;
+  MIT 2]: https://github.com/otuschhoff/gokrb5/compare/v8.6.1...v8.6.2
+[v8.6.Kerberos. The test requires an RFC 8636 KDF and has verified SHA-256;
   it does not cover native Windows AD or Samba with Heimdal.
 
 ### Changed

@@ -51,9 +51,13 @@ func (e *ConfigResolutionError) Unwrap() []error {
 type DefaultCCacheResolution struct {
 	// Source identifies which configuration layer supplied the cache name.
 	Source CCacheSource
-	// Scheme is the normalized credential cache type (currently "FILE").
+	// Scheme is the normalized credential cache type ("FILE", "MEMORY", "DIR", "KCM", or "KEYRING").
 	Scheme string
-	// Path is the resolved and validated filesystem path for FILE caches.
+	// Name is the canonical "SCHEME:residual" cache name with expanded tokens.
+	Name string
+	// Residual is the token-expanded residual portion after "SCHEME:".
+	Residual string
+	// Path is the resolved and validated filesystem path for FILE and DIR caches, and empty otherwise.
 	Path string
 	// ConfigPath is the krb5.conf path that supplied the setting (or was consulted), if any.
 	ConfigPath string
@@ -176,14 +180,16 @@ func ResolveDefaultCCache(opts ...DefaultCCacheOption) (DefaultCCacheResolution,
 }
 
 func finalizeCCacheResolution(raw string, source CCacheSource, cfgPath string, tokens tokenResolver) (DefaultCCacheResolution, error) {
-	path, err := resolveCCacheNameWith(raw, source, tokens)
+	ref, err := parseCCacheNameWith(raw, source, tokens)
 	if err != nil {
 		return DefaultCCacheResolution{}, err
 	}
 	return DefaultCCacheResolution{
 		Source:     source,
-		Scheme:     ccacheSchemeFile,
-		Path:       path,
+		Scheme:     ref.Scheme,
+		Name:       ref.Name,
+		Residual:   ref.Residual,
+		Path:       ref.Path,
 		ConfigPath: cfgPath,
 	}, nil
 }

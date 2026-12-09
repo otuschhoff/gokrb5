@@ -35,7 +35,7 @@ func TestDestroyQuietSuppressesErrors(t *testing.T) {
 	}
 	t.Setenv("KRB5_CONFIG", configPath)
 	var stderr bytes.Buffer
-	assert.Equal(t, 1, run([]string{"-q", "-c", "DIR:/unsupported"}, &stderr))
+	assert.Equal(t, 1, run([]string{"-q", "-c", "API:/unsupported"}, &stderr))
 	assert.Empty(t, stderr.String())
 }
 
@@ -122,7 +122,7 @@ func TestDestroyDefaultCacheAndUnsupportedDefault(t *testing.T) {
 		t.Fatalf("default cache still exists: %v", err)
 	}
 
-	t.Setenv("KRB5CCNAME", "DIR:/unsupported")
+	t.Setenv("KRB5CCNAME", "API:/unsupported")
 	stderr.Reset()
 	if code := run([]string{"-A"}, &stderr); code != 1 || !strings.Contains(stderr.String(), "while destroying cache") {
 		t.Fatalf("unsupported default = %d, %q", code, stderr.String())

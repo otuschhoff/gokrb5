@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 
 	"github.com/otuschhoff/gokrb5/v8/cmd/internal/krbcli"
@@ -47,11 +48,7 @@ func run(args []string, stderr io.Writer) int {
 			return fail(stderr, err, opts.quiet)
 		}
 	}
-	path, err := credentials.ResolveCCacheName(name)
-	if err != nil {
-		return fail(stderr, err, opts.quiet)
-	}
-	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+	if err := credentials.DestroyCCache(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fail(stderr, err, opts.quiet)
 	}
 	return 0

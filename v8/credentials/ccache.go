@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"time"
 
@@ -76,22 +75,14 @@ type Credential struct {
 	SecondTicket []byte
 }
 
-// LoadCCache reads a FILE credential cache. File read errors wrap the underlying filesystem error.
+// LoadCCache reads a credential cache from any supported backend
+// (FILE, MEMORY, DIR, KCM, or KEYRING). Missing caches wrap [fs.ErrNotExist].
 func LoadCCache(cpath string) (*CCache, error) {
-	path, err := resolveCCacheName(cpath)
+	ref, err := ParseCCacheName(cpath)
 	if err != nil {
 		return new(CCache), err
 	}
-	c := new(CCache)
-	b, err := os.ReadFile(path) // #nosec G304 -- path is an explicit API/test/config input, not request-derived traversal.
-	if err != nil {
-		return c, fmt.Errorf("read credential cache file: %w", err)
-	}
-	err = c.Unmarshal(b)
-	if err == nil {
-		c.Path = path
-	}
-	return c, err
+	return loadCCacheByRef(ref)
 }
 
 // Unmarshal a byte slice of credential cache data into CCache type.
