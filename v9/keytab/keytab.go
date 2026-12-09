@@ -1110,7 +1110,7 @@ func readUint32(b []byte, p *int, e *binary.ByteOrder) (uint32, error) {
 	return i, nil
 }
 
-func readBytes(b []byte, p *int, s int) ([]byte, error) {
+func readSlice(b []byte, p *int, s int) ([]byte, error) {
 	if *p < 0 {
 		return nil, fmt.Errorf("%d cannot be less than zero", *p)
 	}
@@ -1120,9 +1120,18 @@ func readBytes(b []byte, p *int, s int) ([]byte, error) {
 	if s > len(b)-*p {
 		return nil, fmt.Errorf("need %d bytes at offset %d, input length is %d", s, *p, len(b))
 	}
-	r := make([]byte, s)
-	copy(r, b[*p:*p+s])
+	slice := b[*p : *p+s]
 	*p += s
+	return slice, nil
+}
+
+func readBytes(b []byte, p *int, s int) ([]byte, error) {
+	slice, err := readSlice(b, p, s)
+	if err != nil {
+		return nil, err
+	}
+	r := make([]byte, s)
+	copy(r, slice)
 	return r, nil
 }
 
@@ -1142,19 +1151,11 @@ func readSizedString(b []byte, p *int, e *binary.ByteOrder) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	s := int(l)
-	if *p < 0 {
-		return "", fmt.Errorf("%d cannot be less than zero", *p)
+	slice, err := readSlice(b, p, int(l))
+	if err != nil {
+		return "", err
 	}
-	if s < 0 {
-		return "", fmt.Errorf("%d cannot be less than zero", s)
-	}
-	if s > len(b)-*p {
-		return "", fmt.Errorf("need %d bytes at offset %d, input length is %d", s, *p, len(b))
-	}
-	str := string(b[*p : *p+s])
-	*p += s
-	return str, nil
+	return string(slice), nil
 }
 
 func validRecordLength(b []byte, endian binary.ByteOrder, remaining int) bool {

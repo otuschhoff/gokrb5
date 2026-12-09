@@ -15,7 +15,7 @@ type unionSelection struct {
 func (dec *Decoder) fillStruct(v reflect.Value, localDef *deferredQueue) error {
 	dec.current = append(dec.current, v.Type().Name())
 	var selection unionSelection
-	for i := 0; i < v.NumField(); i++ {
+	for i := range v.NumField() {
 		fieldName := v.Type().Field(i).Name
 		if !v.Field(i).CanSet() {
 			return fmt.Errorf("NDR field %s cannot be set", fieldName)

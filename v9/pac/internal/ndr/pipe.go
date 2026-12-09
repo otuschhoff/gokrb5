@@ -42,7 +42,7 @@ func (dec *Decoder) readPipeCount(existing int) (int, error) {
 }
 
 func (dec *Decoder) fillPipeChunk(chunk reflect.Value, tag reflect.StructTag) error {
-	for i := 0; i < chunk.Len(); i++ {
+	for i := range chunk.Len() {
 		var deferred deferredQueue
 		if err := dec.fill(chunk.Index(i), tag, &deferred); err != nil {
 			return fmt.Errorf("could not fill element %d of pipe: %w", i, err)

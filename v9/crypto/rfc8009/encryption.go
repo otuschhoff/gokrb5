@@ -16,14 +16,18 @@ import (
 
 const bitsPerByte = 8
 
+func encryptionKeySize(e etype.EType) int {
+	if e.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
+		return 32
+	}
+	return e.GetKeyByteSize()
+}
+
 // EncryptData encrypts the data provided using methods specific to the etype provided as defined in RFC 8009.
 func EncryptData(key, data []byte, e etype.EType) ([]byte, []byte, error) {
-	kl := e.GetKeyByteSize()
-	if e.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
-		kl = 32
-	}
+	kl := encryptionKeySize(e)
 	if len(key) != kl {
-		return []byte{}, []byte{}, fmt.Errorf("incorrect keysize: expected: %v actual: %v", e.GetKeyByteSize(), len(key))
+		return []byte{}, []byte{}, fmt.Errorf("incorrect keysize: expected: %v actual: %v", kl, len(key))
 	}
 	var ivz [aes.BlockSize]byte
 	iv, ciphertext, err := aescts.Encrypt(key, ivz[:], data)
@@ -36,10 +40,7 @@ func EncryptData(key, data []byte, e etype.EType) ([]byte, []byte, error) {
 // EncryptMessage encrypts the message provided using the methods specific to the etype provided as defined in RFC 8009.
 // The encrypted data is concatenated with its integrity hash to create an encrypted message.
 func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, []byte, error) {
-	kl := e.GetKeyByteSize()
-	if e.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
-		kl = 32
-	}
+	kl := encryptionKeySize(e)
 	if len(key) != kl {
 		return []byte{}, []byte{}, fmt.Errorf("incorrect keysize: expected: %v actual: %v", kl, len(key))
 	}
@@ -79,10 +80,7 @@ func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, [
 
 // DecryptData decrypts the data provided using the methods specific to the etype provided as defined in RFC 8009.
 func DecryptData(key, data []byte, e etype.EType) ([]byte, error) {
-	kl := e.GetKeyByteSize()
-	if e.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
-		kl = 32
-	}
+	kl := encryptionKeySize(e)
 	if len(key) != kl {
 		return []byte{}, fmt.Errorf("incorrect keysize: expected: %v actual: %v", kl, len(key))
 	}

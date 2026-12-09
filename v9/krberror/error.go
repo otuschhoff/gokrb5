@@ -47,12 +47,14 @@ func (e PolicyError) Is(target error) bool {
 	return target == e.Kind || errors.Is(e.Cause, target)
 }
 
+type ntStatusProvider interface {
+	error
+	NTStatus() (ntstatus.Code, bool)
+}
+
 // NTStatus returns an extended status carried by the KDC error.
 func (e PolicyError) NTStatus() (ntstatus.Code, bool) {
-	var provider interface {
-		NTStatus() (ntstatus.Code, bool)
-	}
-	if errors.As(e.Cause, &provider) {
+	if provider, ok := errors.AsType[ntStatusProvider](e.Cause); ok {
 		return provider.NTStatus()
 	}
 	return 0, false
@@ -100,10 +102,7 @@ func (e Krberror) Unwrap() error {
 
 // NTStatus returns an MS-KILE extended status exposed by the wrapped error.
 func (e Krberror) NTStatus() (ntstatus.Code, bool) {
-	var provider interface {
-		NTStatus() (ntstatus.Code, bool)
-	}
-	if e.cause != nil && errors.As(e.cause, &provider) {
+	if provider, ok := errors.AsType[ntStatusProvider](e.cause); ok {
 		return provider.NTStatus()
 	}
 	return 0, false

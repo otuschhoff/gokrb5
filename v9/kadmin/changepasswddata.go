@@ -18,7 +18,7 @@ type ChangePasswdData struct {
 func (c *ChangePasswdData) Marshal() ([]byte, error) {
 	b, err := asn1tools.Marshal(*c)
 	if err != nil {
-		return []byte{}, fmt.Errorf("marshal kpasswd change data: %w", err)
+		return nil, fmt.Errorf("marshal kpasswd change data: %w", err)
 	}
 	return b, nil
 }

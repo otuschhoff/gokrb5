@@ -86,7 +86,6 @@ func NewKRB5TokenAPREQWithOptions(
 	sessionKey types.EncryptionKey,
 	options KRB5TokenAPREQOptions,
 ) (KRB5Token, error) {
-	// TODO consider providing the SPN rather than the specific tkt and key and get these from the krb client.
 	var m KRB5Token
 	m.OID = gssapi.OIDKRB5.OID()
 	if len(options.MechTypes) > 0 {
@@ -226,7 +225,7 @@ func (m *KRB5Token) Marshal() ([]byte, error) {
 	case TOK_ID_KRB_AP_REQ:
 		tb, err = m.APReq.Marshal()
 		if err != nil {
-			return []byte{}, fmt.Errorf("error marshalling AP_REQ for MechToken: %w", err)
+			return nil, fmt.Errorf("error marshalling AP_REQ for MechToken: %w", err)
 		}
 	case TOK_ID_KRB_AP_REP:
 		tb, err = m.APRep.Marshal()
@@ -234,7 +233,7 @@ func (m *KRB5Token) Marshal() ([]byte, error) {
 			return nil, fmt.Errorf("error marshalling AP_REP for MechToken: %w", err)
 		}
 	case TOK_ID_KRB_ERROR:
-		return []byte{}, errors.New("marshal of KRB_ERROR GSSAPI MechToken not supported by gokrb5")
+		return nil, errors.New("marshal of KRB_ERROR GSSAPI MechToken not supported by gokrb5")
 	}
 	b = append(b, tb...)
 	return asn1tools.AddASNAppTag(b, 0), nil

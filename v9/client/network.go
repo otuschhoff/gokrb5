@@ -9,11 +9,19 @@ import (
 	"io"
 	"math"
 	"net"
+	"sync"
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
 	"github.com/otuschhoff/gokrb5/v9/messages"
 )
+
+//nolint:gochecknoglobals // Stateless sync.Pool reusing 64 KiB UDP scratch buffers across KDC calls.
+var udpRecvBufPool = sync.Pool{
+	New: func() any {
+		return new([maxUDPDatagramSize]byte)
+	},
+}
 
 const (
 	maxKDCResponseSize = 16 << 20
@@ -174,17 +182,21 @@ func exchangeUDP(conn net.Conn, b []byte) ([]byte, error) {
 	if n != len(b) {
 		return r, fmt.Errorf("error sending to (%s): %w", conn.RemoteAddr().String(), io.ErrShortWrite)
 	}
-	udpbuf := make([]byte, maxUDPDatagramSize)
-	n, err = conn.Read(udpbuf)
+	bufPtr, ok := udpRecvBufPool.Get().(*[maxUDPDatagramSize]byte)
+	if !ok || bufPtr == nil {
+		bufPtr = new([maxUDPDatagramSize]byte)
+	}
+	defer udpRecvBufPool.Put(bufPtr)
+	n, err = conn.Read(bufPtr[:])
 	if err != nil {
 		return nil, fmt.Errorf("sending over UDP failed to %s: %w", conn.RemoteAddr().String(), err)
 	}
 	if n < 1 {
 		return nil, fmt.Errorf("no response data from %s", conn.RemoteAddr().String())
 	}
-	// Copy into a right-sized slice so the 64 KiB receive buffer is not pinned.
+	// Copy into a right-sized slice so the pooled 64 KiB receive buffer is not retained.
 	r = make([]byte, n)
-	copy(r, udpbuf[:n])
+	copy(r, bufPtr[:n])
 	return r, nil
 }
 

@@ -12,8 +12,7 @@ import (
 
 // KDCError returns the KDC error embedded in err, if any.
 func KDCError(err error) (messages.KRBError, bool) {
-	var kdcErr messages.KRBError
-	return kdcErr, errors.As(err, &kdcErr)
+	return errors.AsType[messages.KRBError](err)
 }
 
 // ErrorText maps common library and KDC failures to MIT-compatible text.
@@ -75,11 +74,12 @@ func InitialCredentialErrorText(err error, principal, realm string) string {
 }
 
 func appendNTStatus(text string, err error) string {
-	var provider interface {
+	type ntStatusProvider interface {
+		error
 		NTStatus() (ntstatus.Code, bool)
 	}
-	if errors.As(err, &provider) {
-		if status, ok := provider.NTStatus(); ok {
+	if provider, ok := errors.AsType[ntStatusProvider](err); ok {
+		if status, hasStatus := provider.NTStatus(); hasStatus {
 			return fmt.Sprintf("%s: %s (0x%08X)", text, status, uint32(status))
 		}
 	}

@@ -352,13 +352,13 @@ func isReferralReply(reply messages.TGSRep, request messages.TGSReq) bool {
 }
 
 func isKDCError(err error, code int32) bool {
-	var kdcError messages.KRBError
-	return errors.As(err, &kdcError) && kdcError.ErrorCode == code
+	kdcError, ok := errors.AsType[messages.KRBError](err)
+	return ok && kdcError.ErrorCode == code
 }
 
 func classifyS4UError(err error, proxy bool) error {
-	var kdcError messages.KRBError
-	if !errors.As(err, &kdcError) {
+	kdcError, ok := errors.AsType[messages.KRBError](err)
+	if !ok {
 		return err
 	}
 	switch kdcError.ErrorCode {

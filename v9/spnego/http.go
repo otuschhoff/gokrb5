@@ -489,31 +489,26 @@ func setRequestSPN(r *http.Request) (types.PrincipalName, error) {
 	if r == nil || r.URL == nil {
 		return types.PrincipalName{}, errors.New("HTTP request or URL is nil")
 	}
-	h := strings.TrimSuffix(r.URL.Host, ".")
-	// This if statement checks if the host includes a port number
+	host := strings.TrimSuffix(r.URL.Host, ".")
+	port := ""
 	if strings.LastIndex(r.URL.Host, ":") > strings.LastIndex(r.URL.Host, "]") {
-		// There is a port number in the URL
-		host, p, err := net.SplitHostPort(h)
+		var err error
+		host, port, err = net.SplitHostPort(host)
 		if err != nil {
 			return types.PrincipalName{}, fmt.Errorf("split HTTP host and port: %w", err)
 		}
-		name, err := net.DefaultResolver.LookupCNAME(r.Context(), host)
-		if name != "" && err == nil {
-			// Underlying canonical name should be used for SPN
-			host = strings.ToLower(name)
-		}
-		host = strings.TrimSuffix(host, ".")
-		r.Host = fmt.Sprintf("%s:%s", host, p)
-		return types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/"+host), nil
 	}
-	name, err := net.DefaultResolver.LookupCNAME(r.Context(), h)
-	if name != "" && err == nil {
+	if name, err := net.DefaultResolver.LookupCNAME(r.Context(), host); name != "" && err == nil {
 		// Underlying canonical name should be used for SPN
-		h = strings.ToLower(name)
+		host = strings.ToLower(name)
 	}
-	h = strings.TrimSuffix(h, ".")
-	r.Host = h
-	return types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/"+h), nil
+	host = strings.TrimSuffix(host, ".")
+	if port != "" {
+		r.Host = fmt.Sprintf("%s:%s", host, port)
+	} else {
+		r.Host = host
+	}
+	return types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/"+host), nil
 }
 
 // SetSPNEGOHeader gets the service ticket and sets it as the SPNEGO authorization header on HTTP request object.

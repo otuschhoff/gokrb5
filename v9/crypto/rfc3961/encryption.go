@@ -61,6 +61,7 @@ func DES3EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byt
 		if err != nil {
 			return []byte{}, []byte{}, fmt.Errorf("error deriving key for encryption: %w", err)
 		}
+		defer clear(k)
 	}
 
 	iv, b, err := e.EncryptData(k, plainBytes)
@@ -109,6 +110,7 @@ func DES3DecryptMessage(key, ciphertext []byte, usage uint32, e etype.EType) ([]
 	if err != nil {
 		return nil, fmt.Errorf("error deriving key: %w", err)
 	}
+	defer clear(k)
 	// Strip off the checksum from the end
 	b, err := e.DecryptData(k, ciphertext[:len(ciphertext)-checksumSize])
 	if err != nil {

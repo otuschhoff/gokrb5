@@ -46,9 +46,11 @@ func EncryptMessage(key, data []byte, usage uint32, _ bool, e etype.EType) ([]by
 	}
 	k1 := key
 	k2 := HMAC(k1, UsageToMSMsgType(usage))
+	defer clear(k2)
 	confounder = append(confounder, data...)
 	chksum := HMAC(k2, confounder)
 	k3 := HMAC(k2, chksum)
+	defer clear(k3)
 
 	ed, err := EncryptData(k3, confounder, e)
 	if err != nil {
@@ -70,6 +72,8 @@ func DecryptMessage(key, data []byte, usage uint32, _ bool, e etype.EType) ([]by
 	checksum := data[:checksumSize]
 	ct := data[checksumSize:]
 	_, k2, k3 := deriveKeys(key, checksum, usage)
+	defer clear(k2)
+	defer clear(k3)
 
 	pt, err := DecryptData(k3, ct, e)
 	if err != nil {

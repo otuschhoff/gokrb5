@@ -456,7 +456,7 @@ func (c *Credentials) Marshal() ([]byte, error) {
 		SessionID:       c.sessionID,
 	}
 	if err := enc.Encode(&mc); err != nil {
-		return []byte{}, fmt.Errorf("encode credentials gob: %w", err)
+		return nil, fmt.Errorf("encode credentials gob: %w", err)
 	}
 	return buf.Bytes(), nil
 }

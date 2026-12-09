@@ -82,7 +82,7 @@ func makeSubSlices(v reflect.Value, l []int) {
 		return
 	}
 	nextLength := l[0]
-	for i := 0; i < v.Len(); i++ {
+	for i := range v.Len() {
 		s := reflect.MakeSlice(ty, nextLength, nextLength)
 		v.Index(i).Set(s)
 		// Are there more sub dimensions?
@@ -205,7 +205,7 @@ func (dec *Decoder) fillFixedArray(v reflect.Value, tag reflect.StructTag, def *
 
 // readUniDimensionalFixedArray reads an array (not slice) from the byte stream.
 func (dec *Decoder) fillUniDimensionalFixedArray(v reflect.Value, tag reflect.StructTag, def *deferredQueue) error {
-	for i := 0; i < v.Len(); i++ {
+	for i := range v.Len() {
 		err := dec.fill(v.Index(i), tag, def)
 		if err != nil {
 			return fmt.Errorf("could not fill index %d of fixed array: %w", i, err)

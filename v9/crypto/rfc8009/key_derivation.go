@@ -65,10 +65,7 @@ func StringToKeyIter(secret, salt string, iterations int, e etype.EType) ([]byte
 
 // StringToPBKDF2 derives key material from a passphrase and salt using PBKDF2 (PKCS #5 v2.0).
 func StringToPBKDF2(secret, salt string, iterations int, e etype.EType) []byte {
-	kl := e.GetKeyByteSize()
-	if e.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
-		kl = 32
-	}
+	kl := encryptionKeySize(e)
 	key, err := pbkdf2.Key(e.GetHashFunc(), secret, []byte(salt), iterations, kl)
 	if err != nil {
 		return []byte{}

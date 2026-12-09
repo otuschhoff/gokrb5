@@ -180,7 +180,7 @@ func (dec *Decoder) conformantScan(v reflect.Value, tag reflect.StructTag) error
 		dec.noteConformantValue(v, ndrTag)
 		return nil
 	}
-	for i := 0; i < v.NumField(); i++ {
+	for i := range v.NumField() {
 		if err := dec.conformantScan(v.Field(i), v.Type().Field(i).Tag); err != nil {
 			return err
 		}

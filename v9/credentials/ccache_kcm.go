@@ -201,8 +201,7 @@ func (k *kcmClient) loadCredentialsContext(ctx context.Context, nameBytes []byte
 	for off := 0; off < len(uuidReply); off += kcmUUIDSize {
 		credReply, cerr := k.callContext(ctx, kcmOpGetCredByUUID, nameBytes, uuidReply[off:off+kcmUUIDSize])
 		if cerr != nil {
-			var kerr *KCMError
-			if errors.As(cerr, &kerr) && kerr.Code == krb5ErrCCEnd {
+			if kerr, ok := errors.AsType[*KCMError](cerr); ok && kerr.Code == krb5ErrCCEnd {
 				continue
 			}
 			return cerr

@@ -188,7 +188,7 @@ func parsePrincipal(b []byte, p *int, c *CCache, e *binary.ByteOrder) (Principal
 	if nc > 0 {
 		princ.PrincipalName.NameString = make([]string, 0, nc)
 	}
-	for i := 0; i < nc; i++ {
+	for range nc {
 		component, err := readDataView(b, p, *e)
 		if err != nil {
 			return Principal{}, err

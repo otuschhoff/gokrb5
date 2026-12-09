@@ -81,7 +81,7 @@ func (k *KRBPriv) Marshal() ([]byte, error) {
 	}
 	b, err := asn1.Marshal(tk)
 	if err != nil {
-		return []byte{}, fmt.Errorf("encode KRB-PRIV: %w", err)
+		return nil, fmt.Errorf("encode KRB-PRIV: %w", err)
 	}
 	b = asn1tools.AddASNAppTag(b, asnapptag.KRBPriv)
 	return b, nil
