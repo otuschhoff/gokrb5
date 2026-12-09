@@ -34,6 +34,9 @@ func (l *LibDefaults) parseOption(key, value, line string) error {
 	}
 	if target := l.stringOption(key); target != nil {
 		*target = strings.TrimSpace(value)
+		if key == "default_ccache_name" {
+			l.defaultCCacheNameExplicit = true
+		}
 		return nil
 	}
 	return l.parseCollectionOption(key, value, line)

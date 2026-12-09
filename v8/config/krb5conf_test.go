@@ -136,7 +136,7 @@ const (
     "Canonicalize": false,
     "CCacheType": 4,
 	"Clockskew": 300000000000,
-	"DefaultCCacheName": "FILE:/tmp/krb5cc_%{uid}",
+	"DefaultCCacheName": "FILE:/tmp/krb5cc_%{euid}",
 	"DefaultClientKeytabName": "FILE:/home/gokrb5/client.keytab",
     "DefaultKeytabName": "FILE:/etc/krb5.keytab",
     "DefaultRealm": "TEST.GOKRB5",

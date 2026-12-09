@@ -11,5 +11,5 @@ func currentCacheUIDs() (string, string) {
 	if current, err := user.Current(); err == nil {
 		return current.Uid, current.Uid
 	}
-	return "0", "0"
+	return "", ""
 }

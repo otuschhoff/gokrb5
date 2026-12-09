@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"io"
 	"net"
-	"os"
 	"os/user"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +30,30 @@ type Config struct {
 	// CaPaths
 	// AppDefaults
 	// Plugins
+
+	unresolvedDirectives []string
+}
+
+// UnresolvedDirectives returns the names of any directives (such as "include",
+// "includedir", or "module") encountered during parsing that were not resolved.
+func (c *Config) UnresolvedDirectives() []string {
+	if c == nil || len(c.unresolvedDirectives) == 0 {
+		return nil
+	}
+	return slices.Clone(c.unresolvedDirectives)
+}
+
+// HasUnresolvedDirectives reports whether parsing encountered any unresolved
+// directives such as "include", "includedir", or "module".
+func (c *Config) HasUnresolvedDirectives() bool {
+	return c != nil && len(c.unresolvedDirectives) > 0
+}
+
+func (c *Config) recordUnresolvedDirective(kind string) {
+	if kind == "" || slices.Contains(c.unresolvedDirectives, kind) {
+		return
+	}
+	c.unresolvedDirectives = append(c.unresolvedDirectives, kind)
 }
 
 // WeakETypeList is the historical list of weak enctype names, retained for
@@ -40,6 +64,7 @@ const WeakETypeList = "des-cbc-crc des-cbc-md4 des-cbc-md5 des-cbc-raw des3-cbc-
 const defaultEnctypes = "aes256-cts-hmac-sha1-96 aes128-cts-hmac-sha1-96"
 
 const (
+	defaultCCacheName         = "FILE:/tmp/krb5cc_%{euid}"
 	defaultCCacheType         = 4
 	defaultClockskew          = 5 * time.Minute
 	defaultTicketLifetime     = 24 * time.Hour
@@ -81,20 +106,24 @@ func NewFromReader(r io.Reader) (*Config, error) {
 // parse error returns a nil config.
 func NewFromScanner(scanner *bufio.Scanner) (*Config, error) {
 	c := New()
-	scanned := scanConfigSections(scanner)
-	if err := scanner.Err(); err != nil {
+	chunks, err := scanConfigChunks(scanner)
+	if err != nil {
 		return nil, fmt.Errorf("error reading Kerberos configuration: %w", err)
 	}
 
 	var warning error
-	for i, start := range scanned.starts {
-		end := len(scanned.lines)
-		if i+1 < len(scanned.starts) {
-			end = scanned.starts[i+1]
+	for _, chunk := range chunks {
+		if chunk.directiveKind != "" {
+			c.recordUnresolvedDirective(chunk.directiveKind)
+			warning = UnsupportedDirective{
+				directive: chunk.directiveKind,
+				text:      fmt.Sprintf("%s directive is not supported when parsing from a reader", chunk.directiveKind),
+			}
+			continue
 		}
-		sectionWarning, err := parseConfigSection(c, scanned.names[start], scanned.lines[start:end])
-		if err != nil {
-			return nil, err
+		sectionWarning, parseErr := parseConfigSection(c, chunk.section, chunk.lines)
+		if parseErr != nil {
+			return nil, parseErr
 		}
 		if sectionWarning != nil {
 			warning = sectionWarning
@@ -111,7 +140,7 @@ type LibDefaults struct {
 	Canonicalize            bool          // default false
 	CCacheType              int           // default is 4. unlikely to implement older
 	Clockskew               time.Duration // max allowed skew in seconds, default 300
-	DefaultCCacheName       string        // default FILE:/tmp/krb5cc_%{uid}
+	DefaultCCacheName       string        // default FILE:/tmp/krb5cc_%{euid}
 	DefaultClientKeytabName string        // default is build-time configurable in MIT krb5
 	DefaultKeytabName       string        // default /etc/krb5.keytab
 	DefaultRealm            string
@@ -155,6 +184,14 @@ type LibDefaults struct {
 	// 1465 and does not allow values above 32700.
 	UDPPreferenceLimit int
 	VerifyAPReqNofail  bool // default false
+
+	defaultCCacheNameExplicit bool
+}
+
+// DefaultCCacheNameExplicit reports whether default_ccache_name was explicitly
+// set in a parsed [libdefaults] section rather than populated from the built-in default.
+func (l LibDefaults) DefaultCCacheNameExplicit() bool {
+	return l.defaultCCacheNameExplicit
 }
 
 // Create a new LibDefaults struct.
@@ -171,7 +208,7 @@ func newLibDefaults() LibDefaults {
 	}
 	l.CCacheType = defaultCCacheType
 	l.Clockskew = defaultClockskew
-	l.DefaultCCacheName = "FILE:/tmp/krb5cc_%{uid}"
+	l.DefaultCCacheName = defaultCCacheName
 	l.DefaultClientKeytabName = "FILE:/var/kerberos/krb5/user/%{euid}/client.keytab"
 	l.DefaultKeytabName = "/etc/krb5.keytab"
 	l.DefaultTGSEnctypes = strings.Fields(defaultEnctypes)
@@ -470,39 +507,37 @@ func (c *Config) ResolveRealm(domainName string) string {
 	return ""
 }
 
-// Load parses Kerberos configuration from cfgPath and closes the file.
-// It returns the config, if any, from [NewFromScanner]. A file-open error
-// returns a nil config. Parse warnings and errors are joined with any
-// file-close error, so use [errors.AsType] to check for [UnsupportedDirective]
-// rather than a direct type assertion. A close error can accompany a non-nil
-// config even if parsing succeeded without a warning.
+// Load parses Kerberos configuration from cfgPath, resolving MIT-compatible
+// include and includedir directives with default safety bounds.
+// Use [LoadWithOptions] to customize limits or disable include resolution.
 func Load(cfgPath string) (*Config, error) {
-	fh, err := os.Open(cfgPath) // #nosec G304 -- path is an explicit API/test/config input, not request-derived traversal.
-	if err != nil {
-		return nil, errors.New("configuration file could not be opened: " + cfgPath + " " + err.Error())
-	}
-	cfg, parseErr := NewFromScanner(bufio.NewScanner(fh))
-	closeErr := fh.Close()
-	if err := errors.Join(parseErr, closeErr); err != nil {
-		return cfg, err
-	}
-	return cfg, nil
+	return LoadWithOptions(cfgPath)
 }
 
 const realmsSectionName = "realms"
 
-type scannedConfigSections struct {
-	lines  []string
-	starts []int
-	names  map[int]string
+type configChunk struct {
+	section       string
+	lines         []string
+	directiveKind string
+	directiveArg  string
 }
 
-func scanConfigSections(scanner *bufio.Scanner) scannedConfigSections {
-	scanned := scannedConfigSections{
-		lines:  []string{},
-		starts: []int{},
-		names:  make(map[int]string),
+func scanConfigChunks(scanner *bufio.Scanner) ([]configChunk, error) {
+	var chunks []configChunk
+	var currentSection string
+	var currentLines []string
+
+	flush := func() {
+		if currentSection != "" && len(currentLines) > 0 {
+			chunks = append(chunks, configChunk{
+				section: currentSection,
+				lines:   currentLines,
+			})
+			currentLines = nil
+		}
 	}
+
 	commentLine := regexp.MustCompile(`^\s*(#|;|\n)`)
 	libdefaultsSection := regexp.MustCompile(`^\s*\[libdefaults\]\s*`)
 	realmsSection := regexp.MustCompile(`^\s*\[realms\]\s*`)
@@ -510,28 +545,63 @@ func scanConfigSections(scanner *bufio.Scanner) scannedConfigSections {
 	unknownSection := regexp.MustCompile(`^\s*\[.*\]\s*`)
 	for scanner.Scan() {
 		line := scanner.Text()
-		var section string
-		switch {
-		case commentLine.MatchString(line):
-			continue
-		case libdefaultsSection.MatchString(line):
-			section = "libdefaults"
-		case realmsSection.MatchString(line):
-			section = realmsSectionName
-		case domainRealmSection.MatchString(line):
-			section = "domain_realm"
-		case unknownSection.MatchString(line):
-			section = "unknown_section"
-		default:
-			scanned.lines = append(scanned.lines, line)
+		if commentLine.MatchString(line) {
 			continue
 		}
-		// Headers at the same offset use the last header's name.
-		start := len(scanned.lines)
-		scanned.names[start] = section
-		scanned.starts = append(scanned.starts, start)
+		if kind, arg, ok := parseConfigDirective(line); ok {
+			flush()
+			chunks = append(chunks, configChunk{
+				directiveKind: kind,
+				directiveArg:  arg,
+			})
+			continue
+		}
+		if section, ok := matchSectionHeader(line, libdefaultsSection, realmsSection, domainRealmSection, unknownSection); ok {
+			flush()
+			currentSection = section
+			continue
+		}
+		if currentSection != "" {
+			currentLines = append(currentLines, line)
+		}
 	}
-	return scanned
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("scan configuration: %w", err)
+	}
+	flush()
+	return chunks, nil
+}
+
+func matchSectionHeader(line string, libdefaultsSection, realmsSection, domainRealmSection, unknownSection *regexp.Regexp) (string, bool) {
+	switch {
+	case libdefaultsSection.MatchString(line):
+		return "libdefaults", true
+	case realmsSection.MatchString(line):
+		return realmsSectionName, true
+	case domainRealmSection.MatchString(line):
+		return "domain_realm", true
+	case unknownSection.MatchString(line):
+		return "unknown_section", true
+	default:
+		return "", false
+	}
+}
+
+func parseConfigDirective(line string) (string, string, bool) {
+	trimmed := strings.TrimSpace(line)
+	for _, kind := range []string{"includedir", "include", "module"} {
+		if trimmed == kind {
+			return kind, "", true
+		}
+		if rest, ok := strings.CutPrefix(trimmed, kind); ok && len(rest) > 0 && (rest[0] == ' ' || rest[0] == '\t') {
+			arg := strings.TrimSpace(rest)
+			if strings.HasPrefix(arg, "=") {
+				return "", "", false
+			}
+			return kind, arg, true
+		}
+	}
+	return "", "", false
 }
 
 // parseConfigSection returns an unsupported-directive warning separately from a fatal error.
@@ -552,8 +622,8 @@ func parseConfigSection(c *Config, section string, lines []string) (error, error
 			return nil, fmt.Errorf("error processing %s section: %w", section, err)
 		}
 	}
-	if section == realmsSectionName {
-		c.Realms = realms
+	if section == realmsSectionName && len(realms) > 0 {
+		c.Realms = append(c.Realms, realms...)
 	}
 	return err, nil
 }

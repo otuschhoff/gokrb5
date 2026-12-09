@@ -1,5 +1,40 @@
 # Changelog
 
+## [v8.6.1] - 2026-12-09
+
+### Added
+
+- `config.LoadWithOptions` with bounded, cycle-safe MIT-compatible `include`
+  and `includedir` resolution (`WithDisableIncludes`, `WithMaxFileSize`,
+  `WithMaxTotalSize`, `WithMaxIncludeDepth`, `WithMaxIncludedFiles`),
+  non-blocking regular-file reads, and fail-closed `module` handling.
+- `LibDefaults.DefaultCCacheNameExplicit()` and `Config.HasUnresolvedDirectives()`
+  / `Config.UnresolvedDirectives()` so callers can distinguish explicit
+  `default_ccache_name` settings from built-in defaults and detect unresolved
+  directives when parsing from readers.
+- `credentials.ResolveDefaultCCache` and `credentials.ValidateCCacheFilePath`
+  providing MIT-precedence default FILE ccache resolution with source/scheme
+  diagnostics and classified, non-leaking errors (`UnsupportedCCacheSchemeError`,
+  `InvalidCCachePathError`, `UnexpandableCCacheTokenError`,
+  `ConfigResolutionError`, and associated sentinel errors).
+
+### Changed
+
+- Updated the built-in default credential cache template in `config` and
+  `credentials` from `FILE:/tmp/krb5cc_%{uid}` to `FILE:/tmp/krb5cc_%{euid}`
+  to match MIT `libkrb5` `DEFCCNAME` on Linux/Unix.
+- Reduced memory allocations across PAC/NDR and credential cache decoders.
+
+### Fixed
+
+- Fail closed in `credentials.ResolveCCacheName` / `DefaultCCacheName` when
+  `%{username}`, `%{uid}`, `%{euid}`, `%{TEMP}`, or unknown `%{...}` tokens
+  cannot be expanded, and reject NUL bytes, relative paths, and non-clean
+  FILE cache paths.
+- Preserve fail-closed semantics for explicit vs. unset `KRB5_CONFIG` and
+  unreadable, malformed, or directive-bearing `krb5.conf` files without
+  opening or creating the resolved cache file.
+
 ## [v8.6.0] - 2026-11-21
 
 ### Upgrade notes
@@ -48,5 +83,6 @@
 
 For earlier changes, see the [changelog at v8.5.4].
 
+[v8.6.1]: https://github.com/otuschhoff/gokrb5/compare/v8.6.0...v8.6.1
 [v8.6.0]: https://github.com/otuschhoff/gokrb5/compare/v8.5.4...v8.6.0
 [changelog at v8.5.4]: https://github.com/otuschhoff/gokrb5/blob/v8.5.4/v8/CHANGELOG.md
