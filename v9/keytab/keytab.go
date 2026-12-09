@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"os"
 	"slices"
 	"sort"
 	"strings"
@@ -20,17 +19,19 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
+	"github.com/otuschhoff/gokrb5/v9/internal/fileio"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
 const (
-	keytabFirstByte  byte = 0o5
-	keytabVersion1        = 1
-	keytabVersion2        = 2
-	keytabHeaderSize      = 2
-	wireUint16Size        = 2
-	wireUint32Size        = 4
-	maxShortKVNO          = math.MaxUint8
+	keytabFirstByte   byte = 0o5
+	keytabVersion1         = 1
+	keytabVersion2         = 2
+	keytabHeaderSize       = 2
+	wireUint16Size         = 2
+	wireUint32Size         = 4
+	maxShortKVNO           = math.MaxUint8
+	maxKeytabFileSize      = 16 << 20
 )
 
 var (
@@ -579,16 +580,6 @@ func (kt *Keytab) Merge(other *Keytab) int {
 	return added
 }
 
-// Create a new principal.
-func newPrincipal() Principal {
-	var c []string
-	return Principal{
-		Realm:      "",
-		Components: c,
-		NameType:   0,
-	}
-}
-
 // Load reads a keytab file. File read errors wrap the underlying filesystem error.
 func Load(ktPath string) (*Keytab, error) {
 	path, _, err := ResolveName(ktPath, nil)
@@ -596,7 +587,7 @@ func Load(ktPath string) (*Keytab, error) {
 		return new(Keytab), err
 	}
 	kt := new(Keytab)
-	b, err := os.ReadFile(path) // #nosec G304,G703 -- keytab path is an explicit caller-selected credential path.
+	b, err := fileio.ReadRegularFile(path, maxKeytabFileSize)
 	if err != nil {
 		return kt, fmt.Errorf("read keytab file: %w", err)
 	}
@@ -609,7 +600,7 @@ func Load(ktPath string) (*Keytab, error) {
 
 // Read reads and unmarshals a keytab from r.
 func (kt *Keytab) Read(r io.Reader) error {
-	b, err := io.ReadAll(r)
+	b, err := fileio.ReadLimited(r, maxKeytabFileSize)
 	if err != nil {
 		return fmt.Errorf("read keytab stream: %w", err)
 	}
@@ -900,24 +891,31 @@ func readEntryKVNO(b []byte, p *int, ke *Entry, e *binary.ByteOrder) error {
 }
 
 func (e Entry) marshal(v int, endian binary.ByteOrder) ([]byte, error) {
-	var b []byte
-	pb, err := e.Principal.marshal(v, endian)
-	if err != nil {
-		return b, err
+	// Reserve 4 bytes at the front for the record length header so we avoid
+	// copying the entire serialized entry a second time.
+	est := wireUint32Size + wireUint16Size + wireUint16Size + len(e.Principal.Realm) +
+		wireUint32Size + 9 + len(e.Key.KeyValue) + wireUint32Size
+	for _, c := range e.Principal.Components {
+		est += wireUint16Size + len(c)
 	}
-	b = append(b, pb...)
+	b := make([]byte, wireUint32Size, est)
+	var err error
+	b, err = e.Principal.appendMarshal(b, v, endian)
+	if err != nil {
+		return nil, err
+	}
 
 	timestamp, err := keytabInt32("timestamp", e.Timestamp.Unix())
 	if err != nil {
-		return b, err
+		return nil, err
 	}
 	keyType, err := keytabUint16("encryption type", int64(e.Key.KeyType))
 	if err != nil {
-		return b, err
+		return nil, err
 	}
 	keyLength, err := keytabUint16("key length", int64(len(e.Key.KeyValue)))
 	if err != nil {
-		return b, err
+		return nil, err
 	}
 	var t [9]byte
 	endian.PutUint32(t[:4], uint32(timestamp)) // #nosec G115 -- encode the signed timestamp's two's-complement bits.
@@ -933,20 +931,17 @@ func (e Entry) marshal(v int, endian binary.ByteOrder) ([]byte, error) {
 		b = append(b, kvno[:]...)
 	}
 
-	// Add the length header
-	recordLength, err := keytabUint32("record length", int64(len(b)))
+	recordLength, err := keytabUint32("record length", int64(len(b)-wireUint32Size))
 	if err != nil {
-		return b, err
+		return nil, err
 	}
-	header := make([]byte, wireUint32Size, wireUint32Size+len(b))
-	endian.PutUint32(header, recordLength)
-	b = append(header, b...)
+	endian.PutUint32(b[:wireUint32Size], recordLength)
 	return b, nil
 }
 
 // Parse the Keytab bytes of a principal into a Keytab entry's principal.
 func parsePrincipal(b []byte, p *int, version uint8, e *binary.ByteOrder) (Principal, error) {
-	principal := newPrincipal()
+	var principal Principal
 	componentCount, err := readInt16(b, p, e)
 	if err != nil {
 		return Principal{}, err
@@ -958,17 +953,21 @@ func parsePrincipal(b []byte, p *int, version uint8, e *binary.ByteOrder) (Princ
 	if componentCount <= 0 {
 		return Principal{}, fmt.Errorf("principal component count must be positive: %d", componentCount)
 	}
-	realm, err := readSizedBytes(b, p, e)
+	realm, err := readSizedString(b, p, e)
 	if err != nil {
 		return Principal{}, err
 	}
-	principal.Realm = string(realm)
-	for i := 0; i < int(componentCount); i++ {
-		component, cerr := readSizedBytes(b, p, e)
+	principal.Realm = realm
+	// Bound preallocation by the maximum number of 2-byte-prefixed components that can fit.
+	maxPossible := (len(b) - *p) / wireUint16Size
+	prealloc := min(int(componentCount), maxPossible)
+	principal.Components = make([]string, 0, prealloc)
+	for range int(componentCount) {
+		component, cerr := readSizedString(b, p, e)
 		if cerr != nil {
 			return Principal{}, cerr
 		}
-		principal.Components = append(principal.Components, string(component))
+		principal.Components = append(principal.Components, component)
 	}
 	if version != keytabVersion1 {
 		// Name Type is omitted in version 1
@@ -983,8 +982,7 @@ func parsePrincipal(b []byte, p *int, version uint8, e *binary.ByteOrder) (Princ
 	return principal, nil
 }
 
-func (p Principal) marshal(v int, endian binary.ByteOrder) ([]byte, error) {
-	b := make([]byte, wireUint16Size)
+func (p Principal) appendMarshal(b []byte, v int, endian binary.ByteOrder) ([]byte, error) {
 	componentCount := len(p.Components)
 	if v == keytabVersion1 {
 		componentCount++
@@ -993,27 +991,27 @@ func (p Principal) marshal(v int, endian binary.ByteOrder) ([]byte, error) {
 	if err != nil {
 		return b, err
 	}
-	endian.PutUint16(b[0:], count)
-	realm, err := marshalString(p.Realm, endian)
+	var u16 [wireUint16Size]byte
+	endian.PutUint16(u16[:], count)
+	b = append(b, u16[:]...)
+	b, err = appendMarshalString(b, p.Realm, endian)
 	if err != nil {
 		return b, err
 	}
-	b = append(b, realm...)
 	for _, c := range p.Components {
-		cb, err := marshalString(c, endian)
+		b, err = appendMarshalString(b, c, endian)
 		if err != nil {
 			return b, err
 		}
-		b = append(b, cb...)
 	}
 	if v != keytabVersion1 {
 		nameType, err := keytabUint32("principal name type", int64(p.NameType))
 		if err != nil {
 			return b, err
 		}
-		t := make([]byte, wireUint32Size)
-		endian.PutUint32(t, nameType)
-		b = append(b, t...)
+		var t [wireUint32Size]byte
+		endian.PutUint32(t[:], nameType)
+		b = append(b, t[:]...)
 	}
 	return b, nil
 }
@@ -1039,13 +1037,14 @@ func keytabUint32(name string, value int64) (uint32, error) {
 	return uint32(value), nil
 }
 
-func marshalString(s string, endian binary.ByteOrder) ([]byte, error) {
+func appendMarshalString(b []byte, s string, endian binary.ByteOrder) ([]byte, error) {
 	length, err := keytabUint16("string length", int64(len(s)))
 	if err != nil {
 		return nil, err
 	}
-	b := make([]byte, wireUint16Size, wireUint16Size+len(s))
-	endian.PutUint16(b, length)
+	var u16 [wireUint16Size]byte
+	endian.PutUint16(u16[:], length)
+	b = append(b, u16[:]...)
 	return append(b, s...), nil
 }
 
@@ -1134,6 +1133,28 @@ func readSizedBytes(b []byte, p *int, e *binary.ByteOrder) ([]byte, error) {
 		return nil, err
 	}
 	return readBytes(b, p, int(l))
+}
+
+// readSizedString reads a sixteen-bit length followed by that many bytes directly
+// into a Go string without an intermediate []byte allocation.
+func readSizedString(b []byte, p *int, e *binary.ByteOrder) (string, error) {
+	l, err := readInt16(b, p, e)
+	if err != nil {
+		return "", err
+	}
+	s := int(l)
+	if *p < 0 {
+		return "", fmt.Errorf("%d cannot be less than zero", *p)
+	}
+	if s < 0 {
+		return "", fmt.Errorf("%d cannot be less than zero", s)
+	}
+	if s > len(b)-*p {
+		return "", fmt.Errorf("need %d bytes at offset %d, input length is %d", s, *p, len(b))
+	}
+	str := string(b[*p : *p+s])
+	*p += s
+	return str, nil
 }
 
 func validRecordLength(b []byte, endian binary.ByteOrder, remaining int) bool {

@@ -314,7 +314,7 @@ func TestMarshalPreservesSignedTimestampBoundary(t *testing.T) {
 
 			entry := testEntry(300)
 			entry.Timestamp = time.Unix(-1<<31, 0)
-			principal, err := entry.Principal.marshal(1, tc.order)
+			principal, err := entry.Principal.appendMarshal(nil, 1, tc.order)
 			require.NoError(t, err)
 			src := New()
 			src.version, src.byteOrder = 1, tc.order

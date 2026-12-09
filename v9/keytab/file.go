@@ -109,7 +109,7 @@ func appendTarget(f *os.File) (uint8, binary.ByteOrder, bool, error) {
 	if _, serr := f.Seek(0, io.SeekStart); serr != nil {
 		return 0, nil, false, fmt.Errorf("seek to keytab header: %w", serr)
 	}
-	data, err := io.ReadAll(f)
+	data, err := fileio.ReadLimited(f, maxKeytabFileSize)
 	if err != nil {
 		return 0, nil, false, fmt.Errorf("read existing keytab for append: %w", err)
 	}

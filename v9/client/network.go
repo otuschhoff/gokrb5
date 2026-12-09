@@ -176,13 +176,15 @@ func exchangeUDP(conn net.Conn, b []byte) ([]byte, error) {
 	}
 	udpbuf := make([]byte, maxUDPDatagramSize)
 	n, err = conn.Read(udpbuf)
-	r = udpbuf[:n]
 	if err != nil {
-		return r, fmt.Errorf("sending over UDP failed to %s: %w", conn.RemoteAddr().String(), err)
+		return nil, fmt.Errorf("sending over UDP failed to %s: %w", conn.RemoteAddr().String(), err)
 	}
-	if len(r) < 1 {
-		return r, fmt.Errorf("no response data from %s", conn.RemoteAddr().String())
+	if n < 1 {
+		return nil, fmt.Errorf("no response data from %s", conn.RemoteAddr().String())
 	}
+	// Copy into a right-sized slice so the 64 KiB receive buffer is not pinned.
+	r = make([]byte, n)
+	copy(r, udpbuf[:n])
 	return r, nil
 }
 

@@ -285,9 +285,11 @@ func ListCCachesContext(ctx context.Context, name string) ([]string, error) {
 	}
 }
 
+const maxCCacheFileSize = 16 << 20
+
 func loadFileCCache(path string) (*CCache, error) {
 	c := new(CCache)
-	b, err := os.ReadFile(path) // #nosec G304 -- path is an explicit API/test/config input, not request-derived traversal.
+	b, err := fileio.ReadRegularFile(path, maxCCacheFileSize)
 	if err != nil {
 		return c, fmt.Errorf("read credential cache file: %w", err)
 	}

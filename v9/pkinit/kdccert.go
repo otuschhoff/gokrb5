@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -211,7 +212,18 @@ func checkOCSP(client *http.Client, certificate, issuer *x509.Certificate, now t
 	return false, fmt.Errorf("PKINIT OCSP status is unavailable for %q", certificate.Subject)
 }
 
+func isHTTPRevocationEndpoint(endpoint string) bool {
+	parsed, err := url.Parse(endpoint)
+	if err != nil || parsed == nil || parsed.Host == "" {
+		return false
+	}
+	return strings.EqualFold(parsed.Scheme, "http") || strings.EqualFold(parsed.Scheme, "https")
+}
+
 func fetchOCSPResponse(client *http.Client, endpoint string, requestDER []byte) ([]byte, bool) {
+	if !isHTTPRevocationEndpoint(endpoint) {
+		return nil, false
+	}
 	request, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(requestDER))
 	if err != nil {
 		return nil, false
@@ -233,6 +245,9 @@ func checkCRLs(client *http.Client, certificate, issuer *x509.Certificate, now t
 		return false, nil
 	}
 	for _, endpoint := range certificate.CRLDistributionPoints {
+		if !isHTTPRevocationEndpoint(endpoint) {
+			continue
+		}
 		response, err := client.Get(endpoint) //nolint:bodyclose // readRevocationBody owns and closes the body on every path.
 		if err != nil {
 			continue

@@ -75,9 +75,15 @@ func (r *byteCursor) ReadByte() (byte, error) {
 	return b, nil
 }
 
+const maxNDRStreamSize = 16 << 20
+
 // NewDecoder creates a new instance of a NDR Decoder.
 func NewDecoder(r io.Reader) *Decoder {
-	b, err := io.ReadAll(r)
+	b, err := io.ReadAll(io.LimitReader(r, maxNDRStreamSize+1))
+	if err == nil && int64(len(b)) > maxNDRStreamSize {
+		err = Errorf("NDR stream exceeds %d bytes", maxNDRStreamSize)
+		b = nil
+	}
 	dec := NewDecoderBytes(b)
 	dec.initErr = err
 	return dec
