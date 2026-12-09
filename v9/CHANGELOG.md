@@ -1,5 +1,34 @@
 # Changelog
 
+## [v9.1.1] - 2026-12-09
+
+### Security & Performance Improvements
+
+- **RFC 4121 `WrapEx` / `UnwrapEx` secret hygiene & allocation reductions**
+  (`v9/gssapi/security_context.go`):
+  - Zeroed `cipherPlaintext` in `WrapEx` and decrypted `plaintext` in `UnwrapEx`
+    via `defer clear(...)`, ensuring plaintext and confounders are wiped even on
+    MAC or header verification failure.
+  - Added defensive length checks on `ciphertext` and decrypted `plaintext`
+    before slicing.
+  - Made `rotateLeft` zero-alloc in-place using three `slices.Reverse` passes.
+  - Eliminated the duplicate full-payload buffer copy and rotation in `UnwrapEx`
+    by partitioning the detached trailer directly into
+    `encTail || receivedTag || encConfounder` and assembling `ciphertext` once.
+  - Removed per-call small heap allocations (`ecFiller`, zero IV, wire/encrypted
+    headers, key-usage slices, MAC digest buffer, and `expectedHeader`) using
+    package-level arrays, stack arrays, and direct buffer writes.
+  - Split `computeWrapExMAC` into `computeWrapExMACRFC3962` and
+    `computeWrapExMACRFC8009` and typed `writeIOVBuffersToMAC` with `io.Writer`.
+
+### Fixed
+
+- **DCE-style SPNEGO continuation validation** (`v9/spnego/spnego.go`):
+  - Explicitly rejected non-response `*SPNEGOToken` inputs in
+    `continueDCEInitiator` with `StatusDefectiveToken`.
+  - Added operation context (`"create DCE final AP_REP: %w"`) when wrapping
+    `messages.NewAPRep` errors in `dceFinalReply`.
+
 ## [v9.1.0] - 2026-12-09
 
 ### Added
