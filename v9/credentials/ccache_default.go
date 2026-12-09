@@ -201,18 +201,14 @@ func resolveCCacheNameWith(name string, source CCacheSource, resolver tokenResol
 }
 
 func stripCCacheScheme(name string, source CCacheSource) (string, error) {
-	if path, ok := strings.CutPrefix(name, ccacheSchemeFile+":"); ok {
-		return path, nil
+	scheme, residual, err := splitCCacheScheme(name, source)
+	if err != nil {
+		return "", err
 	}
-	index := strings.IndexByte(name, ':')
-	if index < 0 || isWindowsDriveName(name, index) {
-		return name, nil
+	if scheme != CCacheSchemeFile {
+		return "", &UnsupportedCCacheSchemeError{Scheme: scheme, Source: source}
 	}
-	if index == 0 {
-		return "", &InvalidCCachePathError{Reason: "empty cache scheme", Source: source}
-	}
-	scheme := strings.ToUpper(strings.TrimSpace(name[:index]))
-	return "", &UnsupportedCCacheSchemeError{Scheme: scheme, Source: source}
+	return residual, nil
 }
 
 func expandCCacheTokens(p string, source CCacheSource, resolver tokenResolver) (string, error) {

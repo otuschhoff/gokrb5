@@ -4,6 +4,7 @@ package config
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/asn1"
 	"encoding/json"
 	"errors"
@@ -46,6 +47,8 @@ const (
 	defaultClockskew          = 5 * time.Minute
 	defaultTicketLifetime     = 24 * time.Hour
 	defaultUDPPreferenceLimit = 1465
+	defaultKDCPort            = "88"
+	defaultKPasswdPort        = "464"
 	defaultPKINITDHMinBits    = 2048
 )
 
@@ -278,13 +281,14 @@ func (l *LibDefaults) parseLines(lines []string) error {
 		if line == "" {
 			continue
 		}
-		if !strings.Contains(line, "=") {
+		rawKey, rawVal, ok := strings.Cut(line, "=")
+		if !ok {
 			return InvalidErrorf("libdefaults section line (%s)", line)
 		}
+		rawVal, _, _ = strings.Cut(rawVal, "=")
 
-		p := strings.Split(line, "=")
-		key := strings.TrimSpace(strings.ToLower(p[0]))
-		if err := l.parseOption(key, p[1], line); err != nil {
+		key := strings.TrimSpace(strings.ToLower(rawKey))
+		if err := l.parseOption(key, rawVal, line); err != nil {
 			return err
 		}
 	}
@@ -392,9 +396,10 @@ func (s *realmLineState) closeBlock() (bool, error) {
 }
 
 func applyRealmDirective(r *Realm, line string, final *realmFinalValues) {
-	parts := strings.Split(line, "=")
-	key := strings.TrimSpace(strings.ToLower(parts[0]))
-	value := strings.TrimSpace(parts[1])
+	rawKey, rawVal, _ := strings.Cut(line, "=")
+	rawVal, _, _ = strings.Cut(rawVal, "=")
+	key := strings.TrimSpace(strings.ToLower(rawKey))
+	value := strings.TrimSpace(rawVal)
 	switch key {
 	case "admin_server":
 		appendUntilFinal(&r.AdminServer, value, &final.adminServer)
@@ -414,18 +419,19 @@ func realmKDCWithDefaultPort(value string) string {
 		return value
 	}
 	if host, isFinal := strings.CutSuffix(value, "*"); isFinal {
-		return strings.TrimSpace(host) + ":88*"
+		return strings.TrimSpace(host) + ":" + defaultKDCPort + "*"
 	}
-	return strings.TrimSpace(value) + ":88"
+	return strings.TrimSpace(value) + ":" + defaultKDCPort
 }
 
 func defaultRealmKPasswdServers(r *Realm) {
-	if len(r.KPasswdServer) != 0 {
+	if len(r.KPasswdServer) != 0 || len(r.AdminServer) == 0 {
 		return
 	}
+	r.KPasswdServer = make([]string, 0, len(r.AdminServer))
 	for _, server := range r.AdminServer {
 		host, _, _ := strings.Cut(server, ":")
-		r.KPasswdServer = append(r.KPasswdServer, host+":464")
+		r.KPasswdServer = append(r.KPasswdServer, host+":"+defaultKPasswdPort)
 	}
 }
 
@@ -573,10 +579,11 @@ func scanConfigChunks(scanner *bufio.Scanner) ([]configChunk, error) {
 	}
 
 	for scanner.Scan() {
-		line := scanner.Text()
-		if isConfigCommentLine(line) {
+		raw := bytes.TrimSpace(scanner.Bytes())
+		if len(raw) == 0 || raw[0] == '#' || raw[0] == ';' {
 			continue
 		}
+		line := string(raw)
 		if kind, arg, ok := parseConfigDirective(line); ok {
 			flush()
 			chunks = append(chunks, configChunk{
@@ -599,11 +606,6 @@ func scanConfigChunks(scanner *bufio.Scanner) ([]configChunk, error) {
 	}
 	flush()
 	return chunks, nil
-}
-
-func isConfigCommentLine(line string) bool {
-	trimmed := strings.TrimLeft(line, " \t\r\n\f\v")
-	return len(trimmed) > 0 && (trimmed[0] == '#' || trimmed[0] == ';')
 }
 
 func matchSectionHeader(line string) (string, bool) {

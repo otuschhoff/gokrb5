@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"hash"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v9/crypto/internal/aescts"
@@ -14,13 +15,29 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 )
 
-const bitsPerByte = 8
+const (
+	bitsPerByte             = 8
+	aes256KeyBytes          = 32
+	aes256SHA384HashKeyBits = 192
+	aes256SHA384EncKeyBits  = 256
+	encryptionKeyMarker     = 0xAA
+	kerberosKDFLabel        = "kerberos"
+	maxDigestSize           = 64
+)
 
 func encryptionKeySize(e etype.EType) int {
 	if e.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
-		return 32
+		return aes256KeyBytes
 	}
 	return e.GetKeyByteSize()
+}
+
+func truncatedSum(mac hash.Hash, outLen int) []byte {
+	var sumBuf [maxDigestSize]byte
+	sum := mac.Sum(sumBuf[:0])
+	out := make([]byte, outLen)
+	copy(out, sum[:outLen])
+	return out
 }
 
 // EncryptData encrypts the data provided using methods specific to the etype provided as defined in RFC 8009.
@@ -131,13 +148,7 @@ func GetIntegrityHash(iv, c, key []byte, usage uint32, e etype.EType) ([]byte, e
 	mac := hmac.New(e.GetHashFunc(), ki)
 	mac.Write(iv)
 	mac.Write(c)
-	const maxDigestSize = 64
-	var sumBuf [maxDigestSize]byte
-	sum := mac.Sum(sumBuf[:0])
-	hmacLen := e.GetHMACBitLength() / bitsPerByte
-	out := make([]byte, hmacLen)
-	copy(out, sum[:hmacLen])
-	return out, nil
+	return truncatedSum(mac, e.GetHMACBitLength()/bitsPerByte), nil
 }
 
 // VerifyIntegrity verifies the integrity of the ciphertext.

@@ -111,7 +111,7 @@ func kpasswdFromAdminServers(realm string, adminServers []string) (int, map[int]
 	for _, s := range adminServers {
 		host, _, err := net.SplitHostPort(s)
 		if err == nil {
-			hosts = append(hosts, host+":464")
+			hosts = append(hosts, host+":"+defaultKPasswdPort)
 		}
 	}
 	if len(hosts) == 0 {

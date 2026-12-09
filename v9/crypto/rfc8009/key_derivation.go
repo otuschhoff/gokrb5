@@ -31,9 +31,9 @@ func DeriveKey(protocolKey, label []byte, e etype.EType) []byte {
 	var context []byte
 	kl := e.GetKeySeedBitLength()
 	if e.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
-		kl = 192
-		if string(label) == "kerberos" || len(label) > 0 && label[len(label)-1] == 0xAA {
-			kl = 256
+		kl = aes256SHA384HashKeyBits
+		if string(label) == kerberosKDFLabel || len(label) > 0 && label[len(label)-1] == encryptionKeyMarker {
+			kl = aes256SHA384EncKeyBits
 		}
 	}
 	return e.RandomToKey(KDF_HMAC_SHA2(protocolKey, label, context, kl, e))
@@ -56,7 +56,7 @@ func StringToKey(secret, salt, s2kparams string, e etype.EType) ([]byte, error) 
 // StringToKeyIter returns a key derived from the string provided according to the definition in RFC 8009.
 func StringToKeyIter(secret, salt string, iterations int, e etype.EType) ([]byte, error) {
 	tkey := e.RandomToKey(StringToPBKDF2(secret, salt, iterations, e))
-	key, err := e.DeriveKey(tkey, []byte("kerberos"))
+	key, err := e.DeriveKey(tkey, []byte(kerberosKDFLabel))
 	if err != nil {
 		return key, fmt.Errorf("derive protocol key: %w", err)
 	}
@@ -93,14 +93,7 @@ func KDF_HMAC_SHA2(protocolKey, label, context []byte, kl int, e etype.EType) []
 		mac.Write(context)
 	}
 	mac.Write(kBuf[:])
-
-	const maxDigestSize = 64
-	var sumBuf [maxDigestSize]byte
-	sum := mac.Sum(sumBuf[:0])
-	outLen := kl / bitsPerByte
-	out := make([]byte, outLen)
-	copy(out, sum[:outLen])
-	return out
+	return truncatedSum(mac, kl/bitsPerByte)
 }
 
 // GetSaltP returns the salt value based on the etype name: https://tools.ietf.org/html/rfc8009#section-4

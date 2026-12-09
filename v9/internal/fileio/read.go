@@ -7,6 +7,9 @@ import (
 	"os"
 )
 
+// DefaultMaxFileSize is the default upper bound (16 MiB) for credential files.
+const DefaultMaxFileSize int64 = 16 << 20
+
 // ErrFileTooLarge is returned when a credential file exceeds its configured size cap.
 var ErrFileTooLarge = errors.New("file exceeds maximum allowed size")
 

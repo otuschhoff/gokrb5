@@ -12,7 +12,10 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
-const configRealm = "X-CACHECONF:"
+const (
+	configRealm    = "X-CACHECONF:"
+	tgtServiceName = "krbtgt"
+)
 
 // NewCCache creates an empty version 4 credential cache.
 func NewCCache(defaultPrincipal types.PrincipalName, realm string) *CCache {
@@ -34,7 +37,7 @@ func NewCCache(defaultPrincipal types.PrincipalName, realm string) *CCache {
 func (c *CCache) AddCredential(cred *Credential) {
 	if cred != nil {
 		components := cred.Server.PrincipalName.NameString
-		if len(components) == 2 && components[0] == "krbtgt" && !types.RealmEqual(cred.Client.Realm, components[1]) {
+		if len(components) == 2 && components[0] == tgtServiceName && !types.RealmEqual(cred.Client.Realm, components[1]) {
 			_ = c.SetConfig("start_realm", "", components[1])
 		}
 		c.Credentials = append(c.Credentials, cred)

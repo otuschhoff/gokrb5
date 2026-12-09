@@ -285,7 +285,7 @@ func ListCCachesContext(ctx context.Context, name string) ([]string, error) {
 	}
 }
 
-const maxCCacheFileSize = 16 << 20
+const maxCCacheFileSize = fileio.DefaultMaxFileSize
 
 func loadFileCCache(path string) (*CCache, error) {
 	c := new(CCache)

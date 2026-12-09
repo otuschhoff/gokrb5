@@ -31,7 +31,7 @@ const (
 	wireUint16Size         = 2
 	wireUint32Size         = 4
 	maxShortKVNO           = math.MaxUint8
-	maxKeytabFileSize      = 16 << 20
+	maxKeytabFileSize      = fileio.DefaultMaxFileSize
 )
 
 var (
