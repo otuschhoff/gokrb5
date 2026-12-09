@@ -583,10 +583,10 @@ func TestUnmarshalASRepDecodeAndDecrypt(t *testing.T) {
 	assert.Equal(t, int32(2), asRep.Ticket.SName.NameType, "Ticket service nametype not as expected")
 	assert.Equal(t, kdcTestTGTService, asRep.Ticket.SName.NameString[0], "Ticket service name string not as expected")
 	assert.Equal(t, testRealm, asRep.Ticket.SName.NameString[1], "Ticket service name string not as expected")
-	assert.Equal(t, etypeid.ETypesByName["aes256-cts-hmac-sha1-96"], asRep.Ticket.EncPart.EType,
+	assert.Equal(t, etypeid.EtypeSupported("aes256-cts-hmac-sha1-96"), asRep.Ticket.EncPart.EType,
 		"Etype of ticket encrypted part not as expected")
 	assert.Equal(t, 1, asRep.Ticket.EncPart.KVNO, "Ticket encrypted part KVNO not as expected")
-	assert.Equal(t, etypeid.ETypesByName["aes256-cts-hmac-sha1-96"], asRep.EncPart.EType,
+	assert.Equal(t, etypeid.EtypeSupported("aes256-cts-hmac-sha1-96"), asRep.EncPart.EType,
 		"Etype of encrypted part not as expected")
 	assert.Equal(t, 0, asRep.EncPart.KVNO, "Encrypted part KVNO not as expected")
 	// t.Log("Finished testing unecrypted parts of AS REP")

@@ -302,7 +302,7 @@ func (cl *Client) renewTGT(s *session) error {
 		NameType:   nametype.KRB_NT_SRV_INST,
 		NameString: []string{tgtServiceName, realm},
 	}
-	_, tgsRep, err := cl.TGSREQGenerateAndExchange(spn, cl.Credentials.Domain(), tgt, skey, true)
+	_, tgsRep, err := cl.TGSREQGenerateAndExchange(spn, cl.credentials.Domain(), tgt, skey, true)
 	if err != nil {
 		return krberror.Errorf(err, krberror.KRBMsgError, "error renewing TGT for %s", realm)
 	}
@@ -314,9 +314,9 @@ func (cl *Client) renewTGT(s *session) error {
 
 // Renew renews the TGT session for the client's realm.
 func (cl *Client) Renew() error {
-	s, ok := cl.sessions.get(cl.Credentials.Domain())
+	s, ok := cl.sessions.get(cl.credentials.Domain())
 	if !ok {
-		return fmt.Errorf("TGT session not found for realm %s", cl.Credentials.Domain())
+		return fmt.Errorf("TGT session not found for realm %s", cl.credentials.Domain())
 	}
 	return cl.renewTGT(s)
 }
@@ -390,5 +390,5 @@ func (cl *Client) sessionTimes(realm string) (time.Time, time.Time, time.Time, t
 
 // spnRealm resolves the realm name of a service principal name
 func (cl *Client) spnRealm(spn types.PrincipalName) string {
-	return cl.Config.ResolveRealm(spn.NameString[len(spn.NameString)-1])
+	return cl.config.ResolveRealm(spn.NameString[len(spn.NameString)-1])
 }

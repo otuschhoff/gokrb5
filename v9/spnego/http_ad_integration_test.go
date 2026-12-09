@@ -39,7 +39,7 @@ func TestSPNEGO_AD_EndToEnd(t *testing.T) {
 	srv := httptest.NewServer(SPNEGOKRB5Authenticate(inner, env.Keytab, service.Logger(l)))
 	defer srv.Close()
 
-	cl := client.NewWithPassword(
+	cl := mustSPNEGOClientWithPassword(t,
 		env.User,
 		env.UserRealm,
 		env.Password,

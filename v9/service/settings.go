@@ -3,12 +3,28 @@ package service
 import (
 	"log"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
+	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
+
+// TicketKeyProvider resolves a decryption key for user-to-user AP_REQ tickets
+// (RFC 4120 section 3.7, APOptionUseSessionKey).
+type TicketKeyProvider interface {
+	TicketKey(apReq *messages.APReq) (types.EncryptionKey, error)
+}
+
+// TicketKeyProviderFunc adapts a function to [TicketKeyProvider].
+type TicketKeyProviderFunc func(apReq *messages.APReq) (types.EncryptionKey, error)
+
+// TicketKey invokes f(apReq).
+func (f TicketKeyProviderFunc) TicketKey(apReq *messages.APReq) (types.EncryptionKey, error) {
+	return f(apReq)
+}
 
 // ExtendedProtectionPolicy controls channel-binding enforcement.
 type ExtendedProtectionPolicy int
@@ -36,6 +52,9 @@ type Settings struct {
 	extendedProtection ExtendedProtectionPolicy
 	channelBindings    *gssapi.ChannelBindings
 	servicePrincipals  []string
+	replayStore        ReplayStore
+	replayOnce         sync.Once
+	ticketKeyProvider  TicketKeyProvider
 }
 
 const defaultMaxClockSkew = 5 * time.Minute
@@ -48,6 +67,42 @@ func NewSettings(kt *keytab.Keytab, settings ...func(*Settings)) *Settings {
 		set(s)
 	}
 	return s
+}
+
+// ReplayCache configures the [ReplayStore] used by [VerifyAPREQ].
+// If not set, Settings lazily creates an owned in-memory [Cache].
+func ReplayCache(store ReplayStore) func(*Settings) {
+	return func(s *Settings) {
+		s.replayStore = store
+	}
+}
+
+// ReplayCache returns the configured [ReplayStore], lazily creating an owned
+// in-memory [Cache] when none was provided.
+//
+//nolint:ireturn // Returns the pluggable ReplayStore interface.
+func (s *Settings) ReplayCache() ReplayStore {
+	s.replayOnce.Do(func() {
+		if s.replayStore == nil {
+			s.replayStore = NewReplayCache(0)
+		}
+	})
+	return s.replayStore
+}
+
+// WithTicketKeyProvider configures a [TicketKeyProvider] for user-to-user
+// AP_REQ ticket decryption.
+func WithTicketKeyProvider(provider TicketKeyProvider) func(*Settings) {
+	return func(s *Settings) {
+		s.ticketKeyProvider = provider
+	}
+}
+
+// TicketKeyProvider returns the configured user-to-user ticket key provider, if any.
+//
+//nolint:ireturn // Returns the pluggable TicketKeyProvider interface.
+func (s *Settings) TicketKeyProvider() TicketKeyProvider {
+	return s.ticketKeyProvider
 }
 
 // ExtendedProtection configures channel-binding enforcement.

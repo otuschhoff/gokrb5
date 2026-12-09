@@ -438,12 +438,12 @@ func newTestScheme(id AuthScheme) *testSchemeMechanism {
 
 func TestPKU2USchemeDelegatesMechanism(t *testing.T) {
 	mechanism := &testPKU2UMechanism{
-		testSchemeMechanism: newTestScheme(PKU2UAuthScheme),
+		testSchemeMechanism: newTestScheme(PKU2UAuthScheme()),
 		metadata:            []byte("metadata"),
 		metadataErr:         nil,
 	}
 	scheme := NewPKU2UScheme(mechanism)
-	if scheme.AuthScheme() != PKU2UAuthScheme {
+	if scheme.AuthScheme() != PKU2UAuthScheme() {
 		t.Fatalf("auth scheme = %v", scheme.AuthScheme())
 	}
 	output, _, done, err := scheme.InitSecContext("host/server", nil)

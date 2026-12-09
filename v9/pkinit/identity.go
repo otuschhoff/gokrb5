@@ -334,7 +334,7 @@ func parsePrincipalOtherName(der []byte) (string, bool, error) {
 		}
 		return upn, true, nil
 	}
-	if typeID.Equal(OIDPKINITSAN) {
+	if typeID.Equal(OIDPKINITSAN()) {
 		var principal KRB5PrincipalName
 		if err := strictUnmarshal(value.Bytes, &principal); err != nil {
 			return "", false, fmt.Errorf("decode PKINIT principal SAN: %w", err)

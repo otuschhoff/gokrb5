@@ -31,7 +31,10 @@ func main() {
 	kt.Unmarshal(b)
 	c, _ := config.NewFromString(testdata.KRB5_CONF)
 	c.LibDefaults.NoAddresses = true
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl, err := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	if err != nil {
+		log.Fatalf("could not create client: %v", err)
+	}
 	httpRequest(s.URL, cl)
 
 	b, _ = hex.DecodeString(testdata.KEYTAB_TESTUSER2_TEST_GOKRB5)
@@ -39,7 +42,10 @@ func main() {
 	kt.Unmarshal(b)
 	c, _ = config.NewFromString(testdata.KRB5_CONF)
 	c.LibDefaults.NoAddresses = true
-	cl = client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, c)
+	cl, err = client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, c)
+	if err != nil {
+		log.Fatalf("could not create client: %v", err)
+	}
 	httpRequest(s.URL, cl)
 }
 

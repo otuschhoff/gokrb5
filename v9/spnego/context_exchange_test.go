@@ -40,7 +40,7 @@ func mustSPNEGOTestType[T any](t *testing.T, value any) T {
 func TestSPNEGOInitiatorSetupRetainsCredentialErrors(t *testing.T) {
 	t.Parallel()
 
-	cl := client.NewWithPassword("", "EXAMPLE.COM", "", config.New())
+	cl := mustSPNEGOClientWithPassword(t, "", "EXAMPLE.COM", "", config.New())
 	s := NewInitiator(cl, "HTTP/server.example.com")
 	err := s.AcquireCred()
 	require.ErrorContains(t, err, "acquire SPNEGO initiator credentials:")
@@ -523,7 +523,7 @@ func TestSPNEGOInvalidAcceptorTokens(t *testing.T) {
 }
 
 func TestSPNEGORejectsTypedNilContinuationTokens(t *testing.T) {
-	cl := client.NewWithPassword("alice", "EXAMPLE.ORG", "password", config.New())
+	cl := mustSPNEGOClientWithPassword(t, "alice", "EXAMPLE.ORG", "password", config.New())
 	initiator := NewInitiator(cl, "HTTP/server")
 	var missingResponse *SPNEGOToken
 	authenticated, ctx, status := initiator.ContinueSecContext(missingResponse)
@@ -546,7 +546,7 @@ func TestSPNEGORejectsTypedNilContinuationTokens(t *testing.T) {
 }
 
 func TestSPNEGOInvalidInitiatorTransitions(t *testing.T) {
-	cl := client.NewWithPassword("alice", "EXAMPLE.ORG", "password", config.New())
+	cl := mustSPNEGOClientWithPassword(t, "alice", "EXAMPLE.ORG", "password", config.New())
 	clientMechanism := NewInitiator(cl, "HTTP/server")
 	require.True(t, clientMechanism.OID().Equal(gssapi.OIDSPNEGO.OID()))
 	clientMechanism.offeredMechTypes = []asn1.ObjectIdentifier{gssapi.OIDKRB5.OID()}
@@ -602,7 +602,7 @@ func TestSPNEGORejectsUnsolicitedDCEFinalReply(t *testing.T) {
 
 func TestSPNEGOContinuationRequiresMIC(t *testing.T) {
 	var options KRB5TokenAPREQOptions
-	cl := client.NewWithPassword("alice", "EXAMPLE.ORG", "password", config.New())
+	cl := mustSPNEGOClientWithPassword(t, "alice", "EXAMPLE.ORG", "password", config.New())
 	mechanism := NewInitiatorWithOptions(cl, "HTTP/server", options)
 	mechanism.offeredMechTypes = []asn1.ObjectIdentifier{gssapi.OIDKRB5.OID()}
 	mechanism.requireMechMIC = true

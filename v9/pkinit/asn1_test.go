@@ -135,7 +135,7 @@ func TestAuthPackRoundTrip(t *testing.T) {
 		},
 		SupportedCMSTypes: nil,
 		ClientDHNonce:     []byte("client nonce"),
-		SupportedKDFs:     []KDFAlgorithmID{{ID: OIDKDFSHA512}, {ID: OIDKDFSHA384}, {ID: OIDKDFSHA256}},
+		SupportedKDFs:     []KDFAlgorithmID{{ID: OIDKDFSHA512()}, {ID: OIDKDFSHA384()}, {ID: OIDKDFSHA256()}},
 	}
 	encoded, err := want.Marshal()
 	if err != nil {
@@ -152,7 +152,7 @@ func TestAuthPackRoundTrip(t *testing.T) {
 	if !bytes.Equal(reencoded, encoded) {
 		t.Fatalf("AuthPack re-encoding differs:\n%x\n%x", encoded, reencoded)
 	}
-	if len(got.SupportedKDFs) != 3 || !got.SupportedKDFs[2].ID.Equal(OIDKDFSHA256) {
+	if len(got.SupportedKDFs) != 3 || !got.SupportedKDFs[2].ID.Equal(OIDKDFSHA256()) {
 		t.Fatalf("KDF extension was not preserved: %#v", got.SupportedKDFs)
 	}
 }

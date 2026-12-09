@@ -25,18 +25,18 @@ const (
 // ChangePasswd changes the password of the client to the value provided.
 // The stored password is updated only after the server confirms the change.
 func (cl *Client) ChangePasswd(newPasswd string) (bool, error) {
-	ASReq, err := messages.NewASReqForChgPasswd(cl.Credentials.Domain(), cl.Config, cl.Credentials.CName())
+	ASReq, err := messages.NewASReqForChgPasswd(cl.credentials.Domain(), cl.config, cl.credentials.CName())
 	if err != nil {
 		return false, fmt.Errorf("build AS-REQ for password change: %w", err)
 	}
-	ASRep, err := cl.ASExchange(cl.Credentials.Domain(), ASReq, 0)
+	ASRep, err := cl.ASExchange(cl.credentials.Domain(), ASReq, 0)
 	if err != nil {
 		return false, err
 	}
 
 	msg, key, err := kadmin.ChangePasswdMsg(
-		cl.Credentials.CName(),
-		cl.Credentials.Domain(),
+		cl.credentials.CName(),
+		cl.credentials.Domain(),
 		newPasswd,
 		ASRep.Ticket,
 		ASRep.DecryptedEncPart.Key,
@@ -57,14 +57,14 @@ func (cl *Client) ChangePasswd(newPasswd string) (bool, error) {
 	if r.ResultCode != KRB5_KPASSWD_SUCCESS {
 		return false, fmt.Errorf("error response from kadmin: code: %d; result: %s", r.ResultCode, r.Result)
 	}
-	cl.Credentials.WithPassword(newPasswd)
+	cl.credentials.WithPassword(newPasswd)
 	return true, nil
 }
 
 func (cl *Client) sendToKPasswd(msg kadmin.Request) (kadmin.Reply, error) {
 	var r kadmin.Reply
-	realm := cl.Credentials.Domain()
-	_, kps, err := cl.Config.GetKpasswdServers(realm, true)
+	realm := cl.credentials.Domain()
+	_, kps, err := cl.config.GetKpasswdServers(realm, true)
 	if err != nil {
 		return r, fmt.Errorf("discover kpasswd servers: %w", err)
 	}
@@ -72,7 +72,7 @@ func (cl *Client) sendToKPasswd(msg kadmin.Request) (kadmin.Reply, error) {
 	if err != nil {
 		return r, fmt.Errorf("marshal kpasswd request: %w", err)
 	}
-	tcp := len(b) > cl.Config.LibDefaults.UDPPreferenceLimit
+	tcp := len(b) > cl.config.LibDefaults.UDPPreferenceLimit
 	rb, err := cl.sendToServers(kps, realm, b, tcp)
 	if err != nil {
 		return r, err

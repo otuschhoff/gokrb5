@@ -170,20 +170,6 @@ func (a *APReq) Marshal() ([]byte, error) {
 func (a *APReq) Verify(
 	kt *keytab.Keytab, d time.Duration, cAddr types.HostAddress, snameOverride *types.PrincipalName,
 ) (bool, error) {
-	// Decrypt ticket's encrypted part with service key
-	// TODO decrypt with service's session key from its TGT is use-to-user. Need to figure out how to get TGT.
-	// if types.IsFlagSet(&a.APOptions, flags.APOptionUseSessionKey) {
-	//	err := a.Ticket.Decrypt(tgt.DecryptedEncPart.Key)
-	//	if err != nil {
-	//		return false, krberror.Errorf(err, krberror.DecryptingError,
-	//			"error decrypting encpart of ticket provided using session key")
-	//	}
-	// } else {
-	//	err := a.Ticket.DecryptEncPart(*kt, &a.Ticket.SName)
-	//	if err != nil {
-	//		return false, krberror.Errorf(err, krberror.DecryptingError, "error decrypting encpart of service ticket provided")
-	//	}
-	// }
 	sname := &a.Ticket.SName
 	if snameOverride != nil {
 		sname = snameOverride
@@ -192,7 +178,19 @@ func (a *APReq) Verify(
 	if err != nil {
 		return false, krberror.Errorf(err, krberror.DecryptingError, "error decrypting encpart of service ticket provided")
 	}
+	return a.verifyDecryptedTicket(d, cAddr)
+}
 
+// VerifyWithKey verifies an AP_REQ by decrypting its ticket with an explicit
+// key (for example, the acceptor's TGT session key in user-to-user exchanges).
+func (a *APReq) VerifyWithKey(key types.EncryptionKey, d time.Duration, cAddr types.HostAddress) (bool, error) {
+	if err := a.Ticket.Decrypt(key); err != nil {
+		return false, krberror.Errorf(err, krberror.DecryptingError, "error decrypting encpart of service ticket with key")
+	}
+	return a.verifyDecryptedTicket(d, cAddr)
+}
+
+func (a *APReq) verifyDecryptedTicket(d time.Duration, cAddr types.HostAddress) (bool, error) {
 	// Check time validity of ticket
 	ok, err := a.Ticket.Valid(d)
 	if err != nil || !ok {

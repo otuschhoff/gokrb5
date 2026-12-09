@@ -25,6 +25,16 @@ type EncryptionKey struct {
 	KeyValue []byte `asn1:"explicit,tag:1" json:"-"`
 }
 
+// Clear zeroes the raw key bytes in-place and releases the slice reference.
+func (a *EncryptionKey) Clear() {
+	if a == nil {
+		return
+	}
+	clear(a.KeyValue)
+	a.KeyValue = nil
+	a.KeyType = 0
+}
+
 // Checksum implements RFC 4120 type: https://tools.ietf.org/html/rfc4120#section-5.2.9
 type Checksum struct {
 	CksumType int32  `asn1:"explicit,tag:0"`

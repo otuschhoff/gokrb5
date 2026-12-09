@@ -16,7 +16,7 @@ func (cl *Client) CCache() (*credentials.CCache, error) {
 	if !cl.canExportCCache() {
 		return nil, errors.New("client is not initialized for credential cache export")
 	}
-	cache := credentials.NewCCache(cl.Credentials.CName(), cl.Credentials.Domain())
+	cache := credentials.NewCCache(cl.credentials.CName(), cl.credentials.Domain())
 	cache.SetKDCTimeOffset(cl.KDCTimeOffset())
 
 	if err := cl.exportSessionCredentials(cache); err != nil {
@@ -39,7 +39,7 @@ func (cl *Client) CCache() (*credentials.CCache, error) {
 }
 
 func (cl *Client) canExportCCache() bool {
-	return cl != nil && cl.Credentials != nil && cl.sessions != nil && cl.cache != nil && cl.settings != nil
+	return cl != nil && cl.credentials != nil && cl.sessions != nil && cl.cache != nil && cl.settings != nil
 }
 
 func (cl *Client) exportSessionCredentials(cache *credentials.CCache) error {
@@ -89,7 +89,7 @@ func sessionCredential(cl *Client, session *session) (*credentials.Credential, e
 	if session == nil {
 		return nil, errors.New("client session is nil")
 	}
-	if cl == nil || cl.Credentials == nil {
+	if cl == nil || cl.credentials == nil {
 		return nil, errors.New("client credentials are not initialized")
 	}
 	ticket, err := session.tgt.Marshal()
@@ -136,7 +136,7 @@ func cacheEntryCredential(cl *Client, entry CacheEntry) (*credentials.Credential
 }
 
 func ccacheClientPrincipal(cl *Client) credentials.Principal {
-	return credentials.Principal{Realm: cl.Credentials.Domain(), PrincipalName: clonePrincipalName(cl.Credentials.CName())}
+	return credentials.Principal{Realm: cl.credentials.Domain(), PrincipalName: clonePrincipalName(cl.credentials.CName())}
 }
 
 func clonePrincipalName(name types.PrincipalName) types.PrincipalName {

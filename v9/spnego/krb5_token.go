@@ -102,7 +102,7 @@ func NewKRB5TokenAPREQWithOptions(
 	if err != nil {
 		return m, err
 	}
-	auth, err := krb5TokenAuthenticatorWithChecksum(cl.Credentials, checksum)
+	auth, err := krb5TokenAuthenticatorWithChecksum(cl.Credentials(), checksum)
 	if err != nil {
 		return m, err
 	}

@@ -17,10 +17,10 @@ import (
 func TestSignedDataRoundTripWithPKINITContentType(t *testing.T) {
 	leaf, key := testSigningIdentity(t)
 	content := []byte("auth-pack")
-	der, err := SignSignedData(OIDPKINITAuthData, content, []*x509.Certificate{leaf}, key)
+	der, err := SignSignedData(OIDPKINITAuthData(), content, []*x509.Certificate{leaf}, key)
 	require.NoError(t, err)
 
-	verified, err := VerifySignedData(der, OIDPKINITAuthData)
+	verified, err := VerifySignedData(der, OIDPKINITAuthData())
 	require.NoError(t, err)
 	require.Equal(t, content, verified.Content)
 	require.Equal(t, leaf.Raw, verified.Signer.Raw)
@@ -29,11 +29,11 @@ func TestSignedDataRoundTripWithPKINITContentType(t *testing.T) {
 
 func TestSignedDataRejectsUnexpectedContentTypeAndTrailingData(t *testing.T) {
 	leaf, key := testSigningIdentity(t)
-	der, err := SignSignedData(OIDPKINITAuthData, []byte("auth-pack"), []*x509.Certificate{leaf}, key)
+	der, err := SignSignedData(OIDPKINITAuthData(), []byte("auth-pack"), []*x509.Certificate{leaf}, key)
 	require.NoError(t, err)
-	_, err = VerifySignedData(der, OIDPKINITDHKeyData)
+	_, err = VerifySignedData(der, OIDPKINITDHKeyData())
 	require.ErrorContains(t, err, "unexpected PKINIT CMS eContentType")
-	_, err = VerifySignedData(append(der, 0), OIDPKINITAuthData)
+	_, err = VerifySignedData(append(der, 0), OIDPKINITAuthData())
 	require.ErrorContains(t, err, "trailing bytes")
 }
 
@@ -56,18 +56,18 @@ func TestSignedDataRSARoundTripAndErrors(t *testing.T) {
 	require.NoError(t, err)
 
 	content := []byte("rsa-auth-pack")
-	der, err := SignSignedData(OIDPKINITAuthData, content, []*x509.Certificate{cert}, rsaKey)
+	der, err := SignSignedData(OIDPKINITAuthData(), content, []*x509.Certificate{cert}, rsaKey)
 	require.NoError(t, err)
 
-	verified, err := VerifySignedData(der, OIDPKINITAuthData)
+	verified, err := VerifySignedData(der, OIDPKINITAuthData())
 	require.NoError(t, err)
 	require.Equal(t, content, verified.Content)
 	require.Equal(t, cert.Raw, verified.Signer.Raw)
 
 	// Missing signer/chain rejected.
-	_, err = SignSignedData(OIDPKINITAuthData, content, nil, rsaKey)
+	_, err = SignSignedData(OIDPKINITAuthData(), content, nil, rsaKey)
 	require.Error(t, err)
-	_, err = SignSignedData(OIDPKINITAuthData, content, []*x509.Certificate{cert}, nil)
+	_, err = SignSignedData(OIDPKINITAuthData(), content, []*x509.Certificate{cert}, nil)
 	require.Error(t, err)
 
 	// SubjectKeyIdentifier matching helper works for v3 SignerInfo.
@@ -82,7 +82,7 @@ func TestSignedDataRSARoundTripAndErrors(t *testing.T) {
 	// Tampered signature byte fails verification.
 	tampered := append([]byte(nil), der...)
 	tampered[len(tampered)-1] ^= 0xff
-	_, err = VerifySignedData(tampered, OIDPKINITAuthData)
+	_, err = VerifySignedData(tampered, OIDPKINITAuthData())
 	require.Error(t, err)
 }
 

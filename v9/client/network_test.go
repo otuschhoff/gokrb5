@@ -19,7 +19,7 @@ func TestKDCDiscoveryErrorsRetainTransportContext(t *testing.T) {
 	cfg.LibDefaults.DNSLookupKDC = false
 	cfg.LibDefaults.UDPPreferenceLimit = 1024
 	const realm = "MISSING.TEST"
-	cl := NewWithPassword("user", realm, "unused", cfg)
+	cl := mustNewWithPassword(t, "user", realm, "unused", cfg)
 
 	reply, err := cl.sendToKDC([]byte{1}, realm)
 	require.ErrorContains(t, err, "discover UDP KDCs")
@@ -131,7 +131,7 @@ func TestSendToKDCTransportSelection(t *testing.T) {
 		cfg := config.New()
 		cfg.LibDefaults.UDPPreferenceLimit = 1
 		cfg.Realms = []config.Realm{kdcTestRealmConfig(clientTestOrgRealm, []string{address.String()})}
-		client := NewWithPassword("user", clientTestOrgRealm, "password", cfg)
+		client := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", cfg)
 		response, err := client.sendToKDC([]byte("request"), clientTestOrgRealm)
 		if err != nil || string(response) != testKDCReply {
 			t.Fatalf("forced TCP response = %q, %v", response, err)
@@ -161,7 +161,7 @@ func TestSendToKDCTransportSelection(t *testing.T) {
 		cfg := config.New()
 		cfg.LibDefaults.UDPPreferenceLimit = 4
 		cfg.Realms = []config.Realm{kdcTestRealmConfig(clientTestOrgRealm, []string{server.LocalAddr().String()})}
-		client := NewWithPassword("user", clientTestOrgRealm, "password", cfg)
+		client := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", cfg)
 		response, err := client.sendToKDC([]byte("request"), clientTestOrgRealm)
 		if err != nil || string(response) != testKDCReply {
 			t.Fatalf("TCP-to-UDP response = %q, %v", response, err)

@@ -629,8 +629,11 @@ const (
 //
 //nolint:revive // Preserve the published middleware name.
 func SPNEGOKRB5Authenticate(inner http.Handler, kt *keytab.Keytab, settings ...func(*service.Settings)) http.Handler {
+	handlerSettings := make([]func(*service.Settings), 0, len(settings)+1)
+	handlerSettings = append(handlerSettings, service.ReplayCache(service.NewReplayCache(0)))
+	handlerSettings = append(handlerSettings, settings...)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		spnego := kerberosServiceForRequest(r.RemoteAddr, kt, settings)
+		spnego := kerberosServiceForRequest(r.RemoteAddr, kt, handlerSettings)
 		id, err := getSessionCredentials(spnego, r)
 		if err == nil && id.Authenticated() {
 			// There is an established session so bypass auth and serve

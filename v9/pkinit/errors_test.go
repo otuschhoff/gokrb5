@@ -14,7 +14,7 @@ import (
 
 func TestDecodeKRBErrorWithDHParameters(t *testing.T) {
 	var emptyParameters asn1.RawValue
-	parameters := TDDHParameters{{Algorithm: OIDDHPublicNumber, Parameters: emptyParameters}}
+	parameters := TDDHParameters{{Algorithm: OIDDHPublicNumber(), Parameters: emptyParameters}}
 	parameterDER, err := asn1.Marshal(parameters)
 	require.NoError(t, err)
 	typedDER, err := asn1.Marshal(types.TypedDataSequence{{DataType: patype.TD_DH_PARAMETERS, DataValue: parameterDER}})

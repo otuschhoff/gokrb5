@@ -40,7 +40,7 @@ func TestMultiThreadedClientSession(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
-	cl := NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustNewWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 	err := cl.Login()
 	if err != nil {
 		t.Fatalf("failed to log in: %v", err)
@@ -95,7 +95,7 @@ func TestClient_AutoRenew_Goroutine(t *testing.T) {
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5_SHORTTICKETS}
 	// This KDC does not support the preferred preauth type, but renewal should still succeed.
 	c.LibDefaults.PreferredPreauthTypes = []int{int(etypeid.DES3_CBC_SHA1_KD)}
-	cl := NewWithKeytab("testuser2", "TEST.GOKRB5", kt, c)
+	cl := mustNewWithKeytab(t, "testuser2", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err != nil {
@@ -196,7 +196,7 @@ func TestSessions_JSON(t *testing.T) {
 }
 
 func TestRenewRequiresHomeRealmTGT(t *testing.T) {
-	cl := NewWithPassword("user", clientTestOrgRealm, "password", config.New())
+	cl := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", config.New())
 	assert.EqualError(t, cl.Renew(), "TGT session not found for realm "+clientTestOrgRealm)
 }
 
@@ -224,7 +224,7 @@ func TestRenewAndRefreshSessionRoundTrip(t *testing.T) {
 			t.Fatalf("renew request = realm %q, options %v", realm, request.ReqBody.KDCOptions)
 		}
 		return marshalS4UTGSReply(
-			t, request, oldKey, newKey, client.Credentials.CName(), client.Credentials.Realm(), request.ReqBody.SName,
+			t, request, oldKey, newKey, client.Credentials().CName(), client.Credentials().Realm(), request.ReqBody.SName,
 		), nil
 	}
 	if err := client.Renew(); err != nil {
@@ -241,7 +241,7 @@ func TestRenewAndRefreshSessionRoundTrip(t *testing.T) {
 }
 
 func TestAddSessionDefaultsStartTimeToAuthTime(t *testing.T) {
-	cl := NewWithPassword("user", clientTestOrgRealm, "password", config.New())
+	cl := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", config.New())
 	authTime := time.Now().UTC().Truncate(time.Second)
 	var ticket messages.Ticket
 	ticket.SName = types.NewPrincipalName(2, "krbtgt/"+clientTestOrgRealm)

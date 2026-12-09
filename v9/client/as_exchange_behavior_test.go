@@ -100,7 +100,7 @@ func TestPKINITExchangeHelpers(t *testing.T) {
 }
 
 func TestFirstAvailablePreAuthKeyFallback(t *testing.T) {
-	cl := NewWithPassword("user", exchangeFixtureRealm, "password", config.New())
+	cl := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", config.New())
 	et, key, _, err := firstAvailablePreAuthKey(cl, []int32{-1, etypeid.AES256_CTS_HMAC_SHA1_96})
 	if err != nil || et.GetETypeID() != etypeid.AES256_CTS_HMAC_SHA1_96 || len(key.KeyValue) == 0 {
 		t.Fatalf("selected key = %v/%d bytes, %v", et, len(key.KeyValue), err)
@@ -116,7 +116,7 @@ func TestFirstAvailablePreAuthKeyFallback(t *testing.T) {
 func TestASReqETypesRestrictedToKeytab(t *testing.T) {
 	cfg := config.New()
 	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{18, 17, 23}
-	cl := NewWithKeytab("user", exchangeFixtureRealm, phase5Keytab(t, 17, 18), cfg)
+	cl := mustNewWithKeytab(t, "user", exchangeFixtureRealm, phase5Keytab(t, 17, 18), cfg)
 	req, err := cl.newASReq()
 	if err != nil {
 		t.Fatal(err)
@@ -126,7 +126,7 @@ func TestASReqETypesRestrictedToKeytab(t *testing.T) {
 
 func TestASExchangeTopLevelFailures(t *testing.T) {
 	t.Run("configuration", func(t *testing.T) {
-		client := NewWithPassword("user", exchangeFixtureRealm, "password", config.New())
+		client := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", config.New())
 		request, err := client.newASReq()
 		require.NoError(t, err)
 		if _, err := client.ASExchange(exchangeFixtureRealm, request, 0); err == nil {
@@ -138,7 +138,7 @@ func TestASExchangeTopLevelFailures(t *testing.T) {
 		cfg := config.New()
 		cfg.LibDefaults.DNSLookupKDC = true
 		cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
-		client := NewWithPassword("user", exchangeFixtureRealm, "password", cfg, options...)
+		client := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", cfg, options...)
 		request, err := client.newASReq()
 		require.NoError(t, err)
 		return client, request
@@ -186,7 +186,7 @@ func TestASExchangeTopLevelFailures(t *testing.T) {
 func TestASReqETypesIntersectionError(t *testing.T) {
 	cfg := config.New()
 	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{18}
-	cl := NewWithKeytab("user", exchangeFixtureRealm, phase5Keytab(t, 17), cfg)
+	cl := mustNewWithKeytab(t, "user", exchangeFixtureRealm, phase5Keytab(t, 17), cfg)
 	_, err := cl.newASReq()
 	assert.EqualError(t, err, "no supported encryption types (config file error?)")
 }
@@ -195,7 +195,7 @@ func TestSetPADataETypeFromTktEnctypes(t *testing.T) {
 	cfg := config.New()
 	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{18, 17}
 	cfg.LibDefaults.PreferredPreauthTypes = []int{2}
-	cl := NewWithKeytab("user", exchangeFixtureRealm, phase5Keytab(t, 17), cfg, AssumePreAuthentication(true))
+	cl := mustNewWithKeytab(t, "user", exchangeFixtureRealm, phase5Keytab(t, 17), cfg, AssumePreAuthentication(true))
 	req, err := cl.newASReq()
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +220,7 @@ func TestSetPADataETypeFromTktEnctypes(t *testing.T) {
 }
 
 func TestSetPADataDoesNotRecordTimestampWithoutPreAuth(t *testing.T) {
-	cl := NewWithPassword("user", exchangeFixtureRealm, "password", config.New())
+	cl := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", config.New())
 	req, err := cl.newASReq()
 	if err != nil {
 		t.Fatal(err)
@@ -278,7 +278,7 @@ func TestPKINITPreAuthHelpers(t *testing.T) {
 }
 
 func TestFirstAvailablePreAuthKey(t *testing.T) {
-	client := NewWithKeytab("user", exchangeFixtureRealm, phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96), config.New())
+	client := mustNewWithKeytab(t, "user", exchangeFixtureRealm, phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96), config.New())
 	et, key, kvno, err := firstAvailablePreAuthKey(client, []int32{9999, etypeid.AES128_CTS_HMAC_SHA1_96})
 	if err != nil {
 		t.Fatal(err)
@@ -381,7 +381,7 @@ func TestASExchangePasswordReplyUsesPreAuthSalt(t *testing.T) {
 	cfg := config.New()
 	cfg.LibDefaults.DNSLookupKDC = true
 	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
-	cl := NewWithPassword("user", exchangeFixtureRealm, "password", cfg, DisablePAReqEncPARep(true))
+	cl := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", cfg, DisablePAReqEncPARep(true))
 	request, err := cl.newASReq()
 	require.NoError(t, err)
 	calls := 0
@@ -426,7 +426,7 @@ func TestLoginWithOptionsCachesServiceASReply(t *testing.T) {
 	cfg := config.New()
 	cfg.LibDefaults.DNSLookupKDC = true
 	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
-	cl := NewWithPassword("user", exchangeFixtureRealm, "password", cfg,
+	cl := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", cfg,
 		AssumePreAuthentication(true), DisablePAReqEncPARep(true))
 	service := types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "HTTP/server.example.org")
 	calls := 0
@@ -606,7 +606,7 @@ func TestClientCCacheExportAssociatesPATypeWithInitialService(t *testing.T) {
 	}
 	ticket.SName = types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "HTTP/host.example.org")
 	ticket.Realm = exchangeFixtureRealm
-	cl := NewWithPassword("user", exchangeFixtureRealm, "password", config.New())
+	cl := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", config.New())
 	cl.cache.addEntryWithDetails(ticket, credential.AuthTime, credential.StartTime, credential.EndTime,
 		credential.RenewTill, credential.Key, credential.TicketFlags, credential.Addresses,
 		credential.AuthData, credential.IsSKey, credential.SecondTicket)
@@ -650,7 +650,7 @@ func TestClockSkewRetry(t *testing.T) {
 		cfg.LibDefaults.DNSLookupKDC = true
 		cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
 		kt := phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96)
-		cl := NewWithKeytab(
+		cl := mustNewWithKeytab(t,
 			"user",
 			exchangeFixtureRealm,
 			kt,
@@ -720,7 +720,7 @@ func TestPreAuthRequiredLearnsKDCTimeOffset(t *testing.T) {
 		cfg := config.New()
 		cfg.LibDefaults.DNSLookupKDC = true
 		cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
-		cl := NewWithKeytab("user", exchangeFixtureRealm, phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96), cfg)
+		cl := mustNewWithKeytab(t, "user", exchangeFixtureRealm, phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96), cfg)
 		const skew = -time.Hour
 		serverTime := clientNow().UTC().Add(skew)
 		entries := types.ETypeInfo2{{Salt: "", S2KParams: nil, EType: etypeid.AES128_CTS_HMAC_SHA1_96}}
@@ -752,7 +752,7 @@ func TestClockSkewRetryDisabled(t *testing.T) {
 	cfg.LibDefaults.DNSLookupKDC = true
 	cfg.LibDefaults.KDCTimeSync = 0
 	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
-	cl := NewWithKeytab(
+	cl := mustNewWithKeytab(t,
 		"user",
 		exchangeFixtureRealm,
 		phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96),

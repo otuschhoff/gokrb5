@@ -29,8 +29,8 @@ import (
 
 // Client side configuration and state.
 type Client struct {
-	Credentials   *credentials.Credentials
-	Config        *config.Config
+	credentials   *credentials.Credentials
+	config        *config.Config
 	settings      *Settings
 	sessions      *sessions
 	cache         *Cache
@@ -47,6 +47,16 @@ type Client struct {
 	sendToKDCFunc func([]byte, string) ([]byte, error)
 }
 
+// Credentials returns the client's credentials.
+func (cl *Client) Credentials() *credentials.Credentials {
+	return cl.credentials
+}
+
+// Config returns the client's Kerberos configuration.
+func (cl *Client) Config() *config.Config {
+	return cl.config
+}
+
 func clonePKINITCredentialData(data pac.CredentialData) pac.CredentialData {
 	copyData := data
 	copyData.Credentials = append([]pac.SECPKGSupplementalCred(nil), data.Credentials...)
@@ -58,35 +68,49 @@ func clonePKINITCredentialData(data pac.CredentialData) pac.CredentialData {
 
 // NewWithPassword creates a new client from a password credential.
 // Set the realm to empty string to use the default realm from config.
-func NewWithPassword(username, realm, password string, krb5conf *config.Config, settings ...func(*Settings)) *Client {
-	if realm == "" && krb5conf != nil {
+func NewWithPassword(
+	username, realm, password string, krb5conf *config.Config, settings ...func(*Settings),
+) (*Client, error) {
+	if krb5conf == nil {
+		return nil, errors.New("kerberos configuration is nil")
+	}
+	if realm == "" {
 		realm = krb5conf.LibDefaults.DefaultRealm
 	}
 	creds := credentials.New(username, realm)
 	clientSettings := NewSettings(settings...)
-	return newClient(creds.WithPassword(password), krb5conf, clientSettings)
+	return newClient(creds.WithPassword(password), krb5conf, clientSettings), nil
 }
 
 // NewWithKeytab creates a new client from a keytab credential.
 func NewWithKeytab(
 	username, realm string, kt *keytab.Keytab, krb5conf *config.Config, settings ...func(*Settings),
-) *Client {
-	if realm == "" && krb5conf != nil {
+) (*Client, error) {
+	if krb5conf == nil {
+		return nil, errors.New("kerberos configuration is nil")
+	}
+	if kt == nil {
+		return nil, errors.New("keytab is nil")
+	}
+	if realm == "" {
 		realm = krb5conf.LibDefaults.DefaultRealm
 	}
 	creds := credentials.New(username, realm)
 	clientSettings := NewSettings(settings...)
-	return newClient(creds.WithKeytab(kt), krb5conf, clientSettings)
+	return newClient(creds.WithKeytab(kt), krb5conf, clientSettings), nil
 }
 
 // NewFromPrincipalString creates a client from an MIT-style principal string.
 // If the principal omits its realm, the configured default realm is used.
 func NewFromPrincipalString(princ string, krb5conf *config.Config, settings ...func(*Settings)) (*Client, error) {
+	if krb5conf == nil {
+		return nil, errors.New("kerberos configuration is nil")
+	}
 	parsed, err := keytab.ParsePrincipal(princ)
 	if err != nil {
 		return nil, fmt.Errorf("invalid client principal: %w", err)
 	}
-	if parsed.Realm == "" && krb5conf != nil {
+	if parsed.Realm == "" {
 		parsed.Realm = krb5conf.LibDefaults.DefaultRealm
 	}
 	if parsed.Realm == "" {
@@ -95,18 +119,21 @@ func NewFromPrincipalString(princ string, krb5conf *config.Config, settings ...f
 	return NewFromPrincipalName(types.PrincipalName{
 		NameType:   parsed.NameType,
 		NameString: append([]string(nil), parsed.Components...),
-	}, parsed.Realm, krb5conf, settings...), nil
+	}, parsed.Realm, krb5conf, settings...)
 }
 
 // NewFromPrincipalName creates a client from a typed principal name and realm.
 func NewFromPrincipalName(
 	princ types.PrincipalName, realm string, krb5conf *config.Config, settings ...func(*Settings),
-) *Client {
-	if realm == "" && krb5conf != nil {
+) (*Client, error) {
+	if krb5conf == nil {
+		return nil, errors.New("kerberos configuration is nil")
+	}
+	if realm == "" {
 		realm = krb5conf.LibDefaults.DefaultRealm
 	}
 	creds := credentials.NewFromPrincipalName(princ, realm)
-	return newClient(creds, krb5conf, NewSettings(settings...))
+	return newClient(creds, krb5conf, NewSettings(settings...)), nil
 }
 
 // NewFromCCache create a client from a populated client cache.
@@ -116,6 +143,9 @@ func NewFromPrincipalName(
 func NewFromCCache(c *credentials.CCache, krb5conf *config.Config, settings ...func(*Settings)) (*Client, error) {
 	if c == nil {
 		return nil, errors.New("credential cache is nil")
+	}
+	if krb5conf == nil {
+		return nil, errors.New("kerberos configuration is nil")
 	}
 	clientSettings := NewSettings(settings...)
 	cl := newClient(c.GetClientCredentials(), krb5conf, clientSettings)
@@ -138,8 +168,8 @@ func (cl *Client) PKINITCredentials() (pac.CredentialData, error) {
 
 func newClient(creds *credentials.Credentials, krb5conf *config.Config, settings *Settings) *Client {
 	return &Client{
-		Credentials:   creds,
-		Config:        krb5conf,
+		credentials:   creds,
+		config:        krb5conf,
 		settings:      settings,
 		sessions:      &sessions{Entries: make(map[string]*session), mux: sync.RWMutex{}},
 		cache:         NewCache(),
@@ -188,10 +218,10 @@ func (cl *Client) KDCTimeOffset() time.Duration {
 // If the KDC returns KDC_ERR_PREAUTH_REQUIRED, pass it to derive the pre-authentication
 // key from the client's password. Otherwise, pass nil.
 func (cl *Client) Key(etype etype.EType, kvno int, krberr *messages.KRBError) (types.EncryptionKey, int, error) {
-	if cl.Credentials.HasKeytab() && etype != nil {
-		key, keyVersion, err := cl.Credentials.Keytab().GetEncryptionKey(
-			cl.Credentials.CName(),
-			cl.Credentials.Domain(),
+	if cl.credentials.HasKeytab() && etype != nil {
+		key, keyVersion, err := cl.credentials.Keytab().GetEncryptionKey(
+			cl.credentials.CName(),
+			cl.credentials.Domain(),
 			kvno,
 			etype.GetETypeID(),
 		)
@@ -200,10 +230,10 @@ func (cl *Client) Key(etype etype.EType, kvno int, krberr *messages.KRBError) (t
 		}
 		return key, keyVersion, nil
 	}
-	if !cl.Credentials.HasPassword() {
+	if !cl.credentials.HasPassword() {
 		return types.EncryptionKey{}, 0, errors.New("credential has neither keytab or password to generate key")
 	}
-	cname, realm := cl.Credentials.CName(), cl.Credentials.Domain()
+	cname, realm := cl.credentials.CName(), cl.credentials.Domain()
 	var paData types.PADataSequence
 	if krberr != nil && (krberr.ErrorCode == errorcode.KDC_ERR_PREAUTH_REQUIRED ||
 		krberr.ErrorCode == errorcode.KDC_ERR_PREAUTH_FAILED) {
@@ -214,7 +244,7 @@ func (cl *Client) Key(etype etype.EType, kvno int, krberr *messages.KRBError) (t
 		}
 		cname, realm = krberr.CName, krberr.CRealm
 	}
-	key, _, err := crypto.GetKeyFromPassword(cl.Credentials.Password(), cname, realm, etype.GetETypeID(), paData)
+	key, _, err := crypto.GetKeyFromPassword(cl.credentials.Password(), cname, realm, etype.GetETypeID(), paData)
 	if err != nil {
 		return key, 0, fmt.Errorf("derive key from password: %w", err)
 	}
@@ -223,21 +253,21 @@ func (cl *Client) Key(etype etype.EType, kvno int, krberr *messages.KRBError) (t
 
 // IsConfigured indicates if the client has the values required set.
 func (cl *Client) IsConfigured() (bool, error) {
-	if cl.Config == nil {
+	if cl.config == nil {
 		return false, errors.New("client does not have a Kerberos configuration")
 	}
-	if cl.Credentials.UserName() == "" {
+	if cl.credentials.UserName() == "" {
 		return false, errors.New("client does not have a username")
 	}
-	if cl.Credentials.Domain() == "" {
-		if cl.Config.LibDefaults.DefaultRealm == "" {
+	if cl.credentials.Domain() == "" {
+		if cl.config.LibDefaults.DefaultRealm == "" {
 			return false, errors.New("client does not have a defined realm")
 		}
-		cl.Credentials.SetDomain(cl.Config.LibDefaults.DefaultRealm)
+		cl.credentials.SetDomain(cl.config.LibDefaults.DefaultRealm)
 	}
 	// Client needs to have either a password, keytab or a session already (later when loading from CCache)
 	if !cl.hasLoginCredentials() {
-		authTime, _, _, _, err := cl.sessionTimes(cl.Credentials.Domain())
+		authTime, _, _, _, err := cl.sessionTimes(cl.credentials.Domain())
 		if err != nil || authTime.IsZero() {
 			return false, errors.New("client has neither a keytab nor a password set and no session")
 		}
@@ -266,7 +296,7 @@ func (cl *Client) LoginWithOptions(options messages.ASReqOptions) error {
 	if err != nil {
 		return krberror.Errorf(err, krberror.KRBMsgError, "error generating new AS_REQ")
 	}
-	ASRep, err := cl.ASExchange(cl.Credentials.Domain(), ASReq, 0)
+	ASRep, err := cl.ASExchange(cl.credentials.Domain(), ASReq, 0)
 	if err != nil {
 		return err
 	}
@@ -298,7 +328,7 @@ func intersectETypes(preferred, available []int32) []int32 {
 
 // AffirmLogin will only perform an AS exchange with the KDC if the client does not already have a TGT.
 func (cl *Client) AffirmLogin() error {
-	_, endTime, _, _, err := cl.sessionTimes(cl.Credentials.Domain())
+	_, endTime, _, _, err := cl.sessionTimes(cl.credentials.Domain())
 	if err != nil || time.Now().UTC().After(endTime) {
 		if lerr := cl.Login(); lerr != nil {
 			return fmt.Errorf("could not get valid TGT for client's realm: %w", lerr)
@@ -336,7 +366,10 @@ func (cl *Client) Destroy() {
 	cl.pkinitCreds = nil
 	cl.pkinitCredErr = nil
 	cl.pkinitMux.Unlock()
-	cl.Credentials = creds
+	if cl.credentials != nil {
+		cl.credentials.Clear()
+	}
+	cl.credentials = creds
 	cl.Log("client destroyed")
 }
 
@@ -346,7 +379,7 @@ func (cl *Client) Diagnostics(w io.Writer) error {
 		return err
 	}
 	var errs []error
-	if cl.Credentials.HasKeytab() {
+	if cl.credentials.HasKeytab() {
 		errs = cl.keytabDiagnosticErrors()
 	}
 	for _, transport := range []string{"UDP", "TCP"} {
@@ -479,12 +512,12 @@ func (cl *Client) retrievePKINITCredentials(
 	tgt messages.Ticket, reply messages.EncKDCRepPart, replyKey types.EncryptionKey,
 ) error {
 	request, err := messages.NewUser2UserTGSReq(
-		cl.Credentials.CName(), cl.Credentials.Domain(), cl.Config, tgt, reply.Key, cl.Credentials.CName(), false, tgt,
+		cl.credentials.CName(), cl.credentials.Domain(), cl.config, tgt, reply.Key, cl.credentials.CName(), false, tgt,
 	)
 	if err != nil {
 		return fmt.Errorf("build PKINIT credential U2U request: %w", err)
 	}
-	_, response, err := cl.TGSExchange(request, cl.Credentials.Domain(), tgt, reply.Key, 0)
+	_, response, err := cl.TGSExchange(request, cl.credentials.Domain(), tgt, reply.Key, 0)
 	if err != nil {
 		return fmt.Errorf("request PKINIT credential U2U ticket: %w", err)
 	}
@@ -514,7 +547,7 @@ func (cl *Client) processPKINITCredentials(part messages.EncTicketPart, key, rep
 		return fmt.Errorf("process PKINIT credential PAC: %w", err)
 	}
 	var options pac.VerifyOptions
-	options.ExpectedClientName = cl.Credentials.CName().PrincipalNameString()
+	options.ExpectedClientName = cl.credentials.CName().PrincipalNameString()
 	options.ExpectedAuthTime = &part.AuthTime
 	if err := parsed.Verify(key, options); err != nil {
 		return fmt.Errorf("verify PKINIT credential PAC: %w", err)
@@ -536,19 +569,19 @@ func (cl *Client) newASReq() (messages.ASReq, error) {
 }
 
 func (cl *Client) newASReqWithOptions(options messages.ASReqOptions) (messages.ASReq, error) {
-	req, err := messages.NewASReqForTGTWithOptions(cl.Credentials.Domain(), cl.Config, cl.Credentials.CName(), options)
+	req, err := messages.NewASReqForTGTWithOptions(cl.credentials.Domain(), cl.config, cl.credentials.CName(), options)
 	if err != nil {
 		return req, fmt.Errorf("build initial AS request: %w", err)
 	}
-	if !cl.Credentials.HasKeytab() {
+	if !cl.credentials.HasKeytab() {
 		return req, nil
 	}
-	available := cl.Credentials.Keytab().ETypesForPrincipal(keytab.Principal{
-		Realm:      cl.Credentials.Domain(),
-		Components: cl.Credentials.CName().NameString,
-		NameType:   cl.Credentials.CName().NameType,
+	available := cl.credentials.Keytab().ETypesForPrincipal(keytab.Principal{
+		Realm:      cl.credentials.Domain(),
+		Components: cl.credentials.CName().NameString,
+		NameType:   cl.credentials.CName().NameType,
 	})
-	req.ReqBody.EType = intersectETypes(cl.Config.LibDefaults.DefaultTktEnctypeIDs, available)
+	req.ReqBody.EType = intersectETypes(cl.config.LibDefaults.DefaultTktEnctypeIDs, available)
 	if len(req.ReqBody.EType) == 0 {
 		return req, errors.New("no supported encryption types (config file error?)")
 	}
@@ -557,16 +590,16 @@ func (cl *Client) newASReqWithOptions(options messages.ASReqOptions) (messages.A
 
 // realmLogin obtains or renews a TGT and establishes a session for the realm specified.
 func (cl *Client) realmLogin(realm string) error {
-	if types.RealmEqual(realm, cl.Credentials.Domain()) {
+	if types.RealmEqual(realm, cl.credentials.Domain()) {
 		return cl.Login()
 	}
-	_, endTime, _, _, err := cl.sessionTimes(cl.Credentials.Domain())
+	_, endTime, _, _, err := cl.sessionTimes(cl.credentials.Domain())
 	if err != nil || time.Now().UTC().After(endTime) {
 		if lerr := cl.Login(); lerr != nil {
 			return fmt.Errorf("could not get valid TGT for client's realm: %w", lerr)
 		}
 	}
-	tgt, skey, err := cl.sessionTGT(cl.Credentials.Domain())
+	tgt, skey, err := cl.sessionTGT(cl.credentials.Domain())
 	if err != nil {
 		return err
 	}
@@ -576,7 +609,7 @@ func (cl *Client) realmLogin(realm string) error {
 		NameString: []string{tgtServiceName, realm},
 	}
 
-	_, tgsRep, err := cl.TGSREQGenerateAndExchange(spn, cl.Credentials.Domain(), tgt, skey, false)
+	_, tgsRep, err := cl.TGSREQGenerateAndExchange(spn, cl.credentials.Domain(), tgt, skey, false)
 	if err != nil {
 		return err
 	}
@@ -602,18 +635,18 @@ func (cl *Client) sendKDCRequest(request []byte, realm string) ([]byte, error) {
 }
 
 func (cl *Client) hasLoginCredentials() bool {
-	if cl.Credentials.HasPassword() || cl.Credentials.HasKeytab() {
+	if cl.credentials.HasPassword() || cl.credentials.HasKeytab() {
 		return true
 	}
 	return cl.settings.pkinitOptions != nil && cl.settings.pkinitOptions.Identity != nil
 }
 
 func (cl *Client) checkKDCConfiguration() (bool, error) {
-	if cl.Config.LibDefaults.DNSLookupKDC {
+	if cl.config.LibDefaults.DNSLookupKDC {
 		return true, nil
 	}
-	for _, realm := range cl.Config.Realms {
-		if !types.RealmEqual(realm.Realm, cl.Credentials.Domain()) {
+	for _, realm := range cl.config.Realms {
+		if !types.RealmEqual(realm.Realm, cl.credentials.Domain()) {
 			continue
 		}
 		if len(realm.KDC) == 0 {
@@ -625,7 +658,7 @@ func (cl *Client) checkKDCConfiguration() (bool, error) {
 }
 
 func (cl *Client) loginFromExistingSession() error {
-	_, endTime, _, _, err := cl.sessionTimes(cl.Credentials.Domain())
+	_, endTime, _, _, err := cl.sessionTimes(cl.credentials.Domain())
 	if err != nil {
 		return krberror.Errorf(err, krberror.KRBMsgError,
 			"no user credentials available and error getting any existing session")
@@ -640,7 +673,7 @@ func (cl *Client) loginFromExistingSession() error {
 
 func (cl *Client) addLoginSession(ticket messages.Ticket, part messages.EncKDCRepPart) {
 	cl.addSession(ticket, part)
-	replyKey, ok := cl.takePKINITReplyKey(cl.Credentials.Domain())
+	replyKey, ok := cl.takePKINITReplyKey(cl.credentials.Domain())
 	if !ok {
 		return
 	}
@@ -659,18 +692,18 @@ func (cl *Client) addLoginSession(ticket messages.Ticket, part messages.EncKDCRe
 func (cl *Client) keytabDiagnosticErrors() []error {
 	var errs []error
 	var loginRealmEncTypes []int32
-	for _, e := range cl.Credentials.Keytab().Entries {
-		if types.RealmEqual(e.Principal.Realm, cl.Credentials.Realm()) {
+	for _, e := range cl.credentials.Keytab().Entries {
+		if types.RealmEqual(e.Principal.Realm, cl.credentials.Realm()) {
 			loginRealmEncTypes = append(loginRealmEncTypes, e.Key.KeyType)
 		}
 	}
-	for _, et := range cl.Config.LibDefaults.DefaultTktEnctypeIDs {
+	for _, et := range cl.config.LibDefaults.DefaultTktEnctypeIDs {
 		if !slices.Contains(loginRealmEncTypes, et) {
 			errs = append(errs, fmt.Errorf(
 				"default_tkt_enctypes specifies %d but this enctype is not available in the client's keytab", et))
 		}
 	}
-	for _, et := range cl.Config.LibDefaults.PreferredPreauthTypes {
+	for _, et := range cl.config.LibDefaults.PreferredPreauthTypes {
 		if !slices.ContainsFunc(loginRealmEncTypes, func(val int32) bool { return int(val) == et }) {
 			errs = append(errs, fmt.Errorf(
 				"preferred_preauth_types specifies %d but this enctype is not available in the client's keytab", et))
@@ -681,7 +714,7 @@ func (cl *Client) keytabDiagnosticErrors() []error {
 
 func (cl *Client) writeKDCDiagnostics(w io.Writer, transport string, errs []error) ([]error, error) {
 	// Preserve the diagnostic's existing lookup mode for both report sections.
-	count, kdcs, err := cl.Config.GetKDCs(cl.Credentials.Realm(), false)
+	count, kdcs, err := cl.config.GetKDCs(cl.credentials.Realm(), false)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("error when resolving KDCs for %s communication: %w", transport, err))
 	}
@@ -721,12 +754,12 @@ func (cl *Client) print(w io.Writer) error {
 		title  string
 		encode func() (string, error)
 	}{
-		{title: "Credentials", encode: cl.Credentials.JSON},
+		{title: "Credentials", encode: cl.credentials.JSON},
 		{title: "TGT Sessions", encode: cl.sessions.JSON},
 		{title: "Service ticket cache", encode: cl.cache.JSON},
 		{title: "Settings", encode: cl.settings.JSON},
-		{title: "Krb5 config", encode: cl.Config.JSON},
-		{title: "Keytab", encode: cl.Credentials.Keytab().JSON},
+		{title: "Krb5 config", encode: cl.config.JSON},
+		{title: "Keytab", encode: cl.credentials.Keytab().JSON},
 	} {
 		text, err := section.encode()
 		if err != nil {

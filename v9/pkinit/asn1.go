@@ -12,21 +12,37 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
-// PKINIT and CMS object identifiers.
-//
-//nolint:gochecknoglobals // Keep the exported OID variables writable for API compatibility.
-var (
-	OIDPKINITAuthData   = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 1}
-	OIDPKINITDHKeyData  = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 2}
-	OIDPKINITRKeyData   = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 3}
-	OIDPKINITClientAuth = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 4}
-	OIDPKINITKDC        = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 5}
-	OIDPKINITSAN        = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 2}
-	OIDKDFSHA1          = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 6, 1}
-	OIDKDFSHA256        = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 6, 2}
-	OIDKDFSHA512        = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 6, 3}
-	OIDKDFSHA384        = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 6, 4}
-)
+// OIDPKINITAuthData returns the PKINIT id-pkauthdata OID (1.3.6.1.5.2.3.1).
+func OIDPKINITAuthData() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 1} }
+
+// OIDPKINITDHKeyData returns the PKINIT id-pkdhkeydata OID (1.3.6.1.5.2.3.2).
+func OIDPKINITDHKeyData() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 2} }
+
+// OIDPKINITRKeyData returns the PKINIT id-pkrkeydata OID (1.3.6.1.5.2.3.3).
+func OIDPKINITRKeyData() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 3} }
+
+// OIDPKINITClientAuth returns the PKINIT id-pkinit-KPClientAuth EKU OID (1.3.6.1.5.2.3.4).
+func OIDPKINITClientAuth() asn1.ObjectIdentifier {
+	return asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 4}
+}
+
+// OIDPKINITKDC returns the PKINIT id-pkinit-KPKdc EKU OID (1.3.6.1.5.2.3.5).
+func OIDPKINITKDC() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 5} }
+
+// OIDPKINITSAN returns the PKINIT id-pkinit-san OID (1.3.6.1.5.2.2).
+func OIDPKINITSAN() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 2} }
+
+// OIDKDFSHA1 returns the RFC 8636 id-pkinit-kdf-ah-sha1 OID (1.3.6.1.5.2.3.6.1).
+func OIDKDFSHA1() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 6, 1} }
+
+// OIDKDFSHA256 returns the RFC 8636 id-pkinit-kdf-ah-sha256 OID (1.3.6.1.5.2.3.6.2).
+func OIDKDFSHA256() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 6, 2} }
+
+// OIDKDFSHA512 returns the RFC 8636 id-pkinit-kdf-ah-sha512 OID (1.3.6.1.5.2.3.6.3).
+func OIDKDFSHA512() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 6, 3} }
+
+// OIDKDFSHA384 returns the RFC 8636 id-pkinit-kdf-ah-sha384 OID (1.3.6.1.5.2.3.6.4).
+func OIDKDFSHA384() asn1.ObjectIdentifier { return asn1.ObjectIdentifier{1, 3, 6, 1, 5, 2, 3, 6, 4} }
 
 const (
 	authPackAuthenticatorTag = iota

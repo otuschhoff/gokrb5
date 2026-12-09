@@ -36,7 +36,7 @@ func TestKKDCPTransport(t *testing.T) {
 	cfg.LibDefaults.DNSLookupKDC = false
 	cfg.LibDefaults.UDPPreferenceLimit = 1
 	cfg.Realms = []config.Realm{kdcTestRealmConfig(clientTestOrgRealm, []string{server.URL})}
-	cl := NewWithPassword("user", clientTestOrgRealm, "password", cfg, KKDCPClient(server.Client()))
+	cl := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", cfg, KKDCPClient(server.Client()))
 	got, err := cl.sendToKDC(request, clientTestOrgRealm)
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestKKDCPRejectsInvalidResponses(t *testing.T) {
 			}))
 			defer server.Close()
 			cfg := config.New()
-			cl := NewWithPassword("user", clientTestOrgRealm, "password", cfg, KKDCPClient(server.Client()))
+			cl := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", cfg, KKDCPClient(server.Client()))
 			if _, err := cl.sendKKDCP(server.URL, clientTestOrgRealm, []byte("request")); err == nil {
 				t.Fatal("invalid KKDCP response was accepted")
 			}
@@ -139,7 +139,7 @@ func TestKKDCPReportsErrorResponseReadFailure(t *testing.T) {
 		response.Header = make(http.Header)
 		return &response, nil
 	})
-	cl := NewWithPassword("user", clientTestOrgRealm, "password", config.New(), KKDCPClient(&httpClient))
+	cl := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", config.New(), KKDCPClient(&httpClient))
 	_, err := cl.sendKKDCP("https://proxy.example.org/KdcProxy", clientTestOrgRealm, []byte("request"))
 	if !errors.Is(err, readErr) {
 		t.Fatalf("error %v does not wrap response read failure", err)
@@ -156,7 +156,7 @@ func TestKKDCPDoesNotFollowRedirects(t *testing.T) {
 		http.Redirect(w, new(http.Request), destination.URL, http.StatusTemporaryRedirect)
 	}))
 	defer proxy.Close()
-	cl := NewWithPassword("user", clientTestOrgRealm, "password", config.New(), KKDCPClient(proxy.Client()))
+	cl := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", config.New(), KKDCPClient(proxy.Client()))
 	if _, err := cl.sendKKDCP(proxy.URL, clientTestOrgRealm, []byte("request")); err == nil {
 		t.Fatal("KKDCP redirect was accepted")
 	}
@@ -166,7 +166,7 @@ func TestKKDCPDoesNotFollowRedirects(t *testing.T) {
 }
 
 func TestKKDCPRejectsNonHTTPSURL(t *testing.T) {
-	cl := NewWithPassword("user", clientTestOrgRealm, "password", config.New())
+	cl := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", config.New())
 	if _, err := cl.sendKKDCP("http://proxy.example.org/KdcProxy", clientTestOrgRealm, []byte("request")); err == nil {
 		t.Fatal("non-HTTPS KKDCP URL was accepted")
 	}
@@ -199,7 +199,7 @@ func TestKKDCPPasswordTransport(t *testing.T) {
 	realm.Realm = clientTestOrgRealm
 	realm.KPasswdServer = []string{server.URL}
 	cfg.Realms = []config.Realm{realm}
-	cl := NewWithPassword("user", clientTestOrgRealm, "password", cfg, KKDCPClient(server.Client()))
+	cl := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", cfg, KKDCPClient(server.Client()))
 	var passwordRequest kadmin.Request
 	reply, err := cl.sendToKPasswd(passwordRequest)
 	if err != nil {

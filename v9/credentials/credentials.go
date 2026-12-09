@@ -485,6 +485,29 @@ func (c *Credentials) Unmarshal(b []byte) error {
 	return nil
 }
 
+// Clear wipes secret material (password, keytab keys, and delegated ticket
+// keys) held by c.
+func (c *Credentials) Clear() {
+	if c == nil {
+		return
+	}
+	c.password = ""
+	if c.keytab != nil {
+		c.keytab.Clear()
+		c.keytab = nil
+	}
+	for _, cred := range c.delegated {
+		if cred == nil {
+			continue
+		}
+		cred.Key.Clear()
+		clear(cred.Ticket)
+		clear(cred.SecondTicket)
+	}
+	c.delegated = nil
+	c.authenticated = false
+}
+
 // JSON encodes credential metadata without including passwords, keytab contents,
 // or attributes.
 func (c *Credentials) JSON() (string, error) {

@@ -71,7 +71,10 @@ func TestClientLoginKVNO300Keytab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cl := client.NewWithKeytab(username, "TEST.GOKRB5", kt, cfg)
+	cl, err := client.NewWithKeytab(username, "TEST.GOKRB5", kt, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer cl.Destroy()
 	if err := cl.Login(); err != nil {
 		t.Fatalf("Go client login with KVNO 300 keytab failed: %v", err)

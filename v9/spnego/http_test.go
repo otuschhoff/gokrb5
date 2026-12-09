@@ -53,6 +53,28 @@ func mustSPNEGOTestConfig(t testing.TB, content string) *config.Config {
 	return cfg
 }
 
+func mustSPNEGOClientWithPassword(
+	t testing.TB, username, realm, password string, cfg *config.Config, settings ...func(*client.Settings),
+) *client.Client {
+	t.Helper()
+	cl, err := client.NewWithPassword(username, realm, password, cfg, settings...)
+	if err != nil {
+		t.Fatalf("NewWithPassword failed: %v", err)
+	}
+	return cl
+}
+
+func mustSPNEGOClientWithKeytab(
+	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...func(*client.Settings),
+) *client.Client {
+	t.Helper()
+	cl, err := client.NewWithKeytab(username, realm, kt, cfg, settings...)
+	if err != nil {
+		t.Fatalf("NewWithKeytab failed: %v", err)
+	}
+	return cl
+}
+
 func TestClient_SetSPNEGOHeader(t *testing.T) {
 	test.Integration(t)
 	b, _ := hex.DecodeString(testdata.KEYTAB_TESTUSER1_TEST_GOKRB5)
@@ -68,7 +90,7 @@ func TestClient_SetSPNEGOHeader(t *testing.T) {
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
 	l := log.New(os.Stderr, "SPNEGO Client:", log.LstdFlags)
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c, client.Logger(l))
+	cl := mustSPNEGOClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c, client.Logger(l))
 
 	err := cl.Login()
 	require.NoError(t, err)
@@ -128,7 +150,7 @@ func TestSPNEGOHTTPClient(t *testing.T) {
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
 	l := log.New(os.Stderr, "SPNEGO Client:", log.LstdFlags)
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c, client.Logger(l))
+	cl := mustSPNEGOClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c, client.Logger(l))
 
 	err := cl.Login()
 	if err != nil {
@@ -506,7 +528,10 @@ func getClient() *client.Client {
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
 	c.Realms[0].KPasswdServer = []string{addr + ":464"}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl, err := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	if err != nil {
+		panic(err)
+	}
 	return cl
 }
 

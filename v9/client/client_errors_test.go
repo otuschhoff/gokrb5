@@ -40,7 +40,7 @@ func shortDiagnosticWriter(prefix string) diagnosticFailureWriter {
 
 func TestPrintLogsOutputFailure(t *testing.T) {
 	var logged bytes.Buffer
-	kerberos := NewWithPassword("user", clientTestComRealm, "password", config.New(), Logger(log.New(&logged, "", 0)))
+	kerberos := mustNewWithPassword(t, "user", clientTestComRealm, "password", config.New(), Logger(log.New(&logged, "", 0)))
 	cause := errors.New("injected diagnostic failure")
 	kerberos.Print(failingDiagnosticWriter(diagnosticCredentials, cause))
 	if !strings.Contains(logged.String(), cause.Error()) {
@@ -49,8 +49,8 @@ func TestPrintLogsOutputFailure(t *testing.T) {
 }
 
 func TestDiagnosticsRetainsEncodingFailure(t *testing.T) {
-	kerberos := NewWithPassword("user", clientTestComRealm, "password", config.New())
-	kerberos.Credentials.SetValidUntil(time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC))
+	kerberos := mustNewWithPassword(t, "user", clientTestComRealm, "password", config.New())
+	kerberos.Credentials().SetValidUntil(time.Date(10000, 1, 1, 0, 0, 0, 0, time.UTC))
 	err := kerberos.Diagnostics(io.Discard)
 	if _, ok := errors.AsType[*json.MarshalerError](err); !ok {
 		t.Fatalf("diagnostic encoding failure lost: %v", err)
@@ -67,7 +67,7 @@ func TestDiagnosticsRetainsValidationAndWriterFailures(t *testing.T) {
 	if err := keys.AddEntry("user", clientTestComRealm, "test password", time.Now(), 1, 18); err != nil {
 		t.Fatal(err)
 	}
-	kerberos := NewWithKeytab("user", clientTestComRealm, keys, cfg)
+	kerberos := mustNewWithKeytab(t, "user", clientTestComRealm, keys, cfg)
 	err := kerberos.Diagnostics(failingDiagnosticWriter("UDP KDCs:", cause))
 	if !errors.Is(err, cause) || !strings.Contains(err.Error(), "default_tkt_enctypes specifies 17") {
 		t.Fatalf("validation or output failure lost: %v", err)
@@ -90,7 +90,7 @@ func TestDiagnosticsRetainsWriterFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := config.New()
 			cfg.Realms = []config.Realm{kdcTestRealmConfig(clientTestComRealm, []string{clientTestKDCAddress})}
-			kerberos := NewWithPassword("user", clientTestComRealm, "password", cfg)
+			kerberos := mustNewWithPassword(t, "user", clientTestComRealm, "password", cfg)
 			if err := kerberos.Diagnostics(tt.writer); !errors.Is(err, tt.want) {
 				t.Fatalf("diagnostic error = %v, want %v", err, tt.want)
 			}

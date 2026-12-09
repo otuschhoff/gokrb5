@@ -28,7 +28,7 @@ func TestClient_Login_DNSKDCs(t *testing.T) {
 	if err := kt.Unmarshal(b); err != nil {
 		t.Fatal(err)
 	}
-	cl := NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustNewWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err != nil {

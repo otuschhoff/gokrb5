@@ -29,7 +29,7 @@ func TestS4U2SelfFallbackAndReferralPreservePAForUser(t *testing.T) {
 	var defaultOptions s4uOptions
 
 	cfg := s4uClientTestConfig()
-	cl := NewWithPassword("HTTP/service.example.com", "SERVICE.EXAMPLE", "unused", cfg)
+	cl := mustNewWithPassword(t, "HTTP/service.example.com", "SERVICE.EXAMPLE", "unused", cfg)
 	service := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.com")
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
 	initialKey := s4uTestKey(1)
@@ -51,8 +51,8 @@ func TestS4U2SelfFallbackAndReferralPreservePAForUser(t *testing.T) {
 				request,
 				initialKey,
 				referralKey,
-				cl.Credentials.CName(),
-				cl.Credentials.Realm(),
+				cl.Credentials().CName(),
+				cl.Credentials().Realm(),
 				types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "krbtgt/SERVICE.EXAMPLE"),
 			), nil
 		case 3:
@@ -88,8 +88,8 @@ func TestS4U2SelfDoesNotSilentlyDowngrade(t *testing.T) {
 	var defaultOptions s4uOptions
 
 	cfg := s4uClientTestConfig()
-	cl := NewWithPassword("HTTP/service.example.com", "EXAMPLE.COM", "unused", cfg)
-	service := cl.Credentials.CName()
+	cl := mustNewWithPassword(t, "HTTP/service.example.com", "EXAMPLE.COM", "unused", cfg)
+	service := cl.Credentials().CName()
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
 	key := s4uTestKey(1)
 	cl.sendToKDCFunc = func(requestBytes []byte, _ string) ([]byte, error) {
@@ -115,8 +115,8 @@ func TestS4U2SelfDoesNotSilentlyDowngrade(t *testing.T) {
 
 func TestS4U2SelfRetriesPAForUserForForwardableEvidence(t *testing.T) {
 	cfg := s4uClientTestConfig()
-	cl := NewWithPassword("HTTP/service.example.com", "EXAMPLE.COM", "unused", cfg)
-	service := cl.Credentials.CName()
+	cl := mustNewWithPassword(t, "HTTP/service.example.com", "EXAMPLE.COM", "unused", cfg)
+	service := cl.Credentials().CName()
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
 	key := s4uTestKey(1)
 	calls := 0
@@ -162,7 +162,7 @@ func TestS4U2SelfRetriesPAForUserForForwardableEvidence(t *testing.T) {
 
 func TestS4U2ProxyReferralPreservesOptionsAndUsesReferralEvidence(t *testing.T) {
 	cfg := s4uClientTestConfig()
-	cl := NewWithPassword("HTTP/service.example.com", "SERVICE.EXAMPLE", "unused", cfg)
+	cl := mustNewWithPassword(t, "HTTP/service.example.com", "SERVICE.EXAMPLE", "unused", cfg)
 	target := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/target.example.com")
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
 	initialKey := s4uTestKey(1)
@@ -186,8 +186,8 @@ func TestS4U2ProxyReferralPreservesOptionsAndUsesReferralEvidence(t *testing.T) 
 				request,
 				initialKey,
 				referralKey,
-				cl.Credentials.CName(),
-				cl.Credentials.Realm(),
+				cl.Credentials().CName(),
+				cl.Credentials().Realm(),
 				referralTicket.SName,
 			), nil
 		case 2:
@@ -311,7 +311,7 @@ func s4uUnsupportedPAError(realm string) messages.KRBError {
 }
 
 func TestS4UCacheIsSeparateByUserAndSPN(t *testing.T) {
-	cl := NewWithPassword("service", "EXAMPLE.COM", "unused", config.New())
+	cl := mustNewWithPassword(t, "service", "EXAMPLE.COM", "unused", config.New())
 	now := time.Now().UTC()
 	spn := "HTTP/target.example.com"
 	normalTicket := s4uTestTicket("EXAMPLE.COM", spn)

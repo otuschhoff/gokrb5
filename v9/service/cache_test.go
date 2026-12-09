@@ -120,6 +120,26 @@ func TestReplayCacheConcurrentCheckAndInsert(t *testing.T) {
 	}
 }
 
+func TestNewReplayCacheCloseStopsCleanup(t *testing.T) {
+	rc := NewReplayCache(5 * time.Millisecond)
+	name := types.NewPrincipalName(1, "user")
+	svc := types.NewPrincipalName(2, "HTTP/host")
+	auth := replayTestAuthenticator(name, time.Now().UTC())
+	if rc.IsReplay(svc, auth) {
+		t.Fatal("first presentation marked as replay")
+	}
+	if !rc.IsReplay(svc, auth) {
+		t.Fatal("second presentation not marked as replay")
+	}
+	if err := rc.Close(); err != nil {
+		t.Fatalf("first Close failed: %v", err)
+	}
+	// Closing twice must be idempotent and non-blocking.
+	if err := rc.Close(); err != nil {
+		t.Fatalf("second Close failed: %v", err)
+	}
+}
+
 func replayTestAuthenticator(name types.PrincipalName, timestamp time.Time) types.Authenticator {
 	var authenticator types.Authenticator
 	authenticator.CName = name

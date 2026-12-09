@@ -10,7 +10,7 @@ func TestPKU2USchemePreservesMechanismErrors(t *testing.T) {
 
 	cause := errors.New("injected PKU2U failure")
 	mechanism := &testPKU2UMechanism{
-		testSchemeMechanism: newTestScheme(PKU2UAuthScheme),
+		testSchemeMechanism: newTestScheme(PKU2UAuthScheme()),
 		metadata:            []byte("metadata"),
 		metadataErr:         cause,
 	}

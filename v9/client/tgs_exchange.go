@@ -27,7 +27,7 @@ func (cl *Client) TGSREQGenerateAndExchange(
 	var err error
 	options := cl.tgsReqOptions(kdcRealm)
 	tgsReq, err = messages.NewTGSReqWithOptions(
-		cl.Credentials.CName(), kdcRealm, cl.Config, tgt, sessionKey, spn, renewal, options,
+		cl.credentials.CName(), kdcRealm, cl.config, tgt, sessionKey, spn, renewal, options,
 	)
 	if err != nil {
 		return tgsReq, tgsRep, krberror.Errorf(
@@ -120,7 +120,7 @@ func (cl *Client) verifyTGSExchangeReply(
 	if err := rep.DecryptEncPart(sessionKey); err != nil {
 		return krberror.Errorf(err, krberror.EncodingError, "TGS Exchange Error: failed to process the TGS_REP")
 	}
-	if ok, err := rep.Verify(cl.Config, req); !ok {
+	if ok, err := rep.Verify(cl.config, req); !ok {
 		return krberror.Errorf(err, krberror.EncodingError, "TGS Exchange Error: TGS_REP is not valid")
 	}
 	return nil
@@ -176,9 +176,9 @@ func (cl *Client) newReferralRequest(req messages.TGSReq, rep messages.TGSRep, r
 	body := req.ReqBody
 	if types.IsFlagSet(&body.KDCOptions, flags.EncTktInSkey) && len(body.AdditionalTickets) > 0 {
 		next, err := messages.NewUser2UserTGSReqWithOptions(
-			cl.Credentials.CName(),
+			cl.credentials.CName(),
 			realm,
-			cl.Config,
+			cl.config,
 			rep.Ticket,
 			rep.DecryptedEncPart.Key,
 			body.SName,
@@ -192,9 +192,9 @@ func (cl *Client) newReferralRequest(req messages.TGSReq, rep messages.TGSRep, r
 		return next, nil
 	}
 	next, err := messages.NewTGSReqWithOptions(
-		cl.Credentials.CName(),
+		cl.credentials.CName(),
 		realm,
-		cl.Config,
+		cl.config,
 		rep.Ticket,
 		rep.DecryptedEncPart.Key,
 		body.SName,
@@ -246,7 +246,7 @@ func (cl *Client) GetServiceTicket(spn string) (messages.Ticket, types.Encryptio
 
 	// if we don't know the SPN's realm, ask the client realm's KDC
 	if realm == "" {
-		realm = cl.Credentials.Realm()
+		realm = cl.credentials.Realm()
 	}
 
 	tgt, skey, err := cl.sessionTGT(realm)
@@ -275,7 +275,7 @@ func (cl *Client) GetDelegatedCredential(
 			return nil, errors.New("service ticket is not trusted for delegation")
 		}
 	}
-	realm := cl.Credentials.Realm()
+	realm := cl.credentials.Realm()
 	tgt, tgtKey, err := cl.sessionTGT(realm)
 	if err != nil {
 		return nil, err
@@ -289,7 +289,7 @@ func (cl *Client) GetDelegatedCredential(
 	options.Addresses = &addressCopy
 	sname := types.PrincipalName{NameType: nametype.KRB_NT_SRV_INST, NameString: []string{tgtServiceName, realm}}
 	request, err := messages.NewTGSReqWithOptions(
-		cl.Credentials.CName(), realm, cl.Config, tgt, tgtKey, sname, false, options,
+		cl.credentials.CName(), realm, cl.config, tgt, tgtKey, sname, false, options,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("could not create forwarded-TGT request: %w", err)

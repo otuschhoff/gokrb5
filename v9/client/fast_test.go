@@ -35,7 +35,7 @@ func newFASTTestState(t *testing.T) (*Client, *fastState, messages.ASReq) {
 	cname := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "user")
 	armorKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
 	armorTicket := s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
-	cl := NewWithKeytab("user", exchangeFixtureRealm, phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96), cfg,
+	cl := mustNewWithKeytab(t, "user", exchangeFixtureRealm, phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96), cfg,
 		FASTArmorWithIdentity(armorTicket, armorKey, cname, exchangeFixtureRealm),
 		DisablePAReqEncPARep(true),
 	)
@@ -140,8 +140,8 @@ func TestFASTASPreAuthEchoesCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	hint := messages.NewKRBError(emptyPrincipal, exchangeFixtureRealm, errorcode.KDC_ERR_PREAUTH_REQUIRED, "")
-	hint.CName = cl.Credentials.CName()
-	hint.CRealm = cl.Credentials.Realm()
+	hint.CName = cl.Credentials().CName()
+	hint.CRealm = cl.Credentials().Realm()
 	hint.EData = encoded
 	if ierr := state.setASPreAuth(cl, &hint, &request); ierr != nil {
 		t.Fatal(ierr)
@@ -334,11 +334,11 @@ func TestFASTArmorKeytabAcquisitionFailures(t *testing.T) {
 	cfg.LibDefaults.DNSLookupKDC = true
 	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
 
-	empty := NewWithPassword("user", exchangeFixtureRealm, "password", cfg, FASTArmorFromKeytab(keytab.New()))
+	empty := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", cfg, FASTArmorFromKeytab(keytab.New()))
 	_, err := empty.newFASTState(exchangeFixtureRealm, true)
 	require.ErrorContains(t, err, "no principals")
 
-	client := NewWithPassword(
+	client := mustNewWithPassword(t,
 		"user",
 		exchangeFixtureRealm,
 		"password",
@@ -361,7 +361,7 @@ func TestFASTExplicitArmorValidation(t *testing.T) {
 	var emptyPrincipal types.PrincipalName
 
 	cfg := config.New()
-	client := NewWithPassword("user", exchangeFixtureRealm, "password", cfg)
+	client := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", cfg)
 	state := new(fastState)
 	client.settings.fastArmor = &fastArmorCredentials{
 		cname:  emptyPrincipal,
@@ -508,7 +508,7 @@ func TestFASTVerifyASReplyStrengthensKey(t *testing.T) {
 	require.ErrorContains(t, verifyErr, "CName in response does not match")
 	require.Zero(t, key)
 	require.Equal(t, offset, cl.KDCTimeOffset())
-	require.Equal(t, request.ReqBody.CName, cl.Credentials.CName())
+	require.Equal(t, request.ReqBody.CName, cl.Credentials().CName())
 
 	response.Finished.TicketChecksum.Checksum[0] ^= 0xff
 	reply.PAData = fastTestReplyPAData(t, state, response)
@@ -526,7 +526,7 @@ func TestFASTTGSRequestUsesImplicitArmor(t *testing.T) {
 	cl, _, _ := newFASTTestState(t)
 	tgt := s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
 	sessionKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("tgt-session-key!")}
-	request, err := messages.NewTGSReq(cl.Credentials.CName(), exchangeFixtureRealm, cl.Config, tgt, sessionKey,
+	request, err := messages.NewTGSReq(cl.Credentials().CName(), exchangeFixtureRealm, cl.Config(), tgt, sessionKey,
 		types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.org"), false)
 	require.NoError(t, err)
 	state := &fastState{
@@ -574,7 +574,7 @@ func TestFASTVerifyTGSReplyUsesStrengthenedSubkey(t *testing.T) {
 	cl, _, _ := newFASTTestState(t)
 	tgt := s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
 	sessionKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("tgt-session-key!")}
-	request, err := messages.NewTGSReq(cl.Credentials.CName(), exchangeFixtureRealm, cl.Config, tgt, sessionKey,
+	request, err := messages.NewTGSReq(cl.Credentials().CName(), exchangeFixtureRealm, cl.Config(), tgt, sessionKey,
 		types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.org"), false)
 	require.NoError(t, err)
 	state := new(fastState)
@@ -666,7 +666,7 @@ func TestFASTTGSExchangeRejectsUnarmoredReply(t *testing.T) {
 	cl.settings.requireFAST = true
 	tgt := s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
 	sessionKey := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("tgt-session-key!")}
-	request, err := messages.NewTGSReq(cl.Credentials.CName(), exchangeFixtureRealm, cl.Config, tgt, sessionKey,
+	request, err := messages.NewTGSReq(cl.Credentials().CName(), exchangeFixtureRealm, cl.Config(), tgt, sessionKey,
 		types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/service.example.org"), false)
 	if err != nil {
 		t.Fatal(err)

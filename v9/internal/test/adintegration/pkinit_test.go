@@ -61,7 +61,7 @@ func TestSambaPKINITRFC8636(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(cl.Destroy)
 
-	req, err := messages.NewASReqForTGT(realm, cfg, cl.Credentials.CName())
+	req, err := messages.NewASReqForTGT(realm, cfg, cl.Credentials().CName())
 	require.NoError(t, err)
 	reply, err := cl.ASExchange(realm, req, 0)
 	require.NoError(t, err)
@@ -83,9 +83,9 @@ func TestSambaPKINITRFC8636(t *testing.T) {
 	require.NotNil(t, pkReply.DHInfo.KDF, "legacy PKINIT does not exercise RFC 8636")
 	oid := pkReply.DHInfo.KDF.ID
 	require.Contains(t, []string{
-		pkinit.OIDKDFSHA256.String(),
-		pkinit.OIDKDFSHA384.String(),
-		pkinit.OIDKDFSHA512.String(),
+		pkinit.OIDKDFSHA256().String(),
+		pkinit.OIDKDFSHA384().String(),
+		pkinit.OIDKDFSHA512().String(),
 	}, oid.String(), "KDC selected an unoffered KDF")
 	t.Logf("Samba issued a verified PKINIT TGT with RFC 8636 KDF %s", oid)
 }

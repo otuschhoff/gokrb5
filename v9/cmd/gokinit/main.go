@@ -126,16 +126,19 @@ func acquireCredentials(
 	if opts.disablePAReqEncPARep {
 		clientSettings = append(clientSettings, client.DisablePAReqEncPARep(true))
 	}
-	cl := client.NewFromPrincipalName(types.PrincipalName{
+	cl, err := client.NewFromPrincipalName(types.PrincipalName{
 		NameType:   principal.NameType,
 		NameString: append([]string(nil), principal.Components...),
 	}, principal.Realm, cfg, clientSettings...)
+	if err != nil {
+		return fail(stderr, err, "creating kerberos client")
+	}
 	if opts.useKeytab {
 		kt, loadErr := loadKeytab(opts, cfg)
 		if loadErr != nil {
 			return fail(stderr, loadErr, "while resolving keytab")
 		}
-		cl.Credentials.WithKeytab(kt)
+		cl.Credentials().WithKeytab(kt)
 	} else if !usingPKINIT {
 		password, readErr := krbcli.ReadPassword(
 			"Password for "+principal.String()+": ", passwordInput, stderr, opts.passwordStdin,
@@ -143,7 +146,7 @@ func acquireCredentials(
 		if readErr != nil {
 			return fail(stderr, readErr, "while reading password")
 		}
-		cl.Credentials.WithPassword(password)
+		cl.Credentials().WithPassword(password)
 	}
 	requestOptions, err := asRequestOptions(opts, cfg)
 	if err != nil {
@@ -568,7 +571,7 @@ func writeCache(cl *client.Client, cacheName string, verbose bool, stdout, stder
 			return fail(stderr, err, "while reporting cached credentials")
 		}
 		if _, err := fmt.Fprintf(stdout, "Using principal: %s@%s\n",
-			cl.Credentials.CName().PrincipalNameString(), cl.Credentials.Domain()); err != nil {
+			cl.Credentials().CName().PrincipalNameString(), cl.Credentials().Domain()); err != nil {
 			return fail(stderr, err, "while reporting cached credentials")
 		}
 		if _, err := fmt.Fprintln(stdout, "Authenticated to Kerberos v5"); err != nil {

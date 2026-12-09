@@ -68,12 +68,12 @@ func TestSettingsOptions(t *testing.T) {
 		t.Fatal("client dependencies were not retained")
 	}
 
-	client := NewWithPassword("user", clientTestComRealm, "password", config.New(), Logger(logger))
+	client := mustNewWithPassword(t, "user", clientTestComRealm, "password", config.New(), Logger(logger))
 	client.Log("message %d", 7)
 	if got := logOutput.String(); !strings.Contains(got, "message 7") {
 		t.Fatalf("log output = %q", got)
 	}
-	NewWithPassword("user", clientTestComRealm, "password", config.New()).Log("discarded")
+	mustNewWithPassword(t, "user", clientTestComRealm, "password", config.New()).Log("discarded")
 }
 
 func assertPKINITCertificatePolicy(
@@ -155,7 +155,7 @@ func TestSettingsDefaultsAndJSON(t *testing.T) {
 }
 
 func TestPKINITReplyKeyLifecycle(t *testing.T) {
-	client := NewWithPassword("user", clientTestComRealm, "password", config.New())
+	client := mustNewWithPassword(t, "user", clientTestComRealm, "password", config.New())
 	input := types.EncryptionKey{KeyType: 18, KeyValue: []byte{1, 2, 3}}
 	client.setPKINITReplyKey("example.com", input)
 	input.KeyValue[0] = 9
@@ -170,7 +170,7 @@ func TestPKINITReplyKeyLifecycle(t *testing.T) {
 }
 
 func TestPKINITCredentialsLifecycle(t *testing.T) {
-	client := NewWithPassword("user", clientTestComRealm, "password", config.New())
+	client := mustNewWithPassword(t, "user", clientTestComRealm, "password", config.New())
 	if _, err := client.PKINITCredentials(); err == nil {
 		t.Fatal("missing PKINIT credentials did not return an error")
 	}

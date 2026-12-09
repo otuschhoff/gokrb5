@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/iana/patype"
 	"github.com/otuschhoff/gokrb5/v9/messages"
@@ -15,10 +16,10 @@ import (
 
 func TestCCacheRejectsUninitializedClient(t *testing.T) {
 	var zeroClient, noSessions, noCache, noSettings Client
-	noSessions.Credentials = credentials.New("user", clientTestOrgRealm)
-	noCache.Credentials = credentials.New("user", clientTestOrgRealm)
+	noSessions.credentials = credentials.New("user", clientTestOrgRealm)
+	noCache.credentials = credentials.New("user", clientTestOrgRealm)
 	noCache.sessions = new(sessions)
-	noSettings.Credentials = credentials.New("user", clientTestOrgRealm)
+	noSettings.credentials = credentials.New("user", clientTestOrgRealm)
 	noSettings.sessions = new(sessions)
 	noSettings.cache = NewCache()
 	tests := []struct {
@@ -42,7 +43,7 @@ func TestCCacheRejectsUninitializedClient(t *testing.T) {
 }
 
 func TestCCacheRejectsNilSessionEntry(t *testing.T) {
-	cl := NewWithPassword("user", clientTestOrgRealm, "password", nil)
+	cl := mustNewWithPassword(t, "user", clientTestOrgRealm, "password", config.New())
 	cl.sessions.Entries[clientTestOrgRealm] = nil
 	cache, err := cl.CCache()
 	if err == nil || cache != nil || !strings.Contains(err.Error(), "session") {
@@ -51,10 +52,10 @@ func TestCCacheRejectsNilSessionEntry(t *testing.T) {
 }
 
 func TestCCacheSessionTicketEncodingFailure(t *testing.T) {
-	cl := NewWithPassword("user", "EXPORT.TEST", "unused", nil)
-	ticket := unencodableExportTicket(cl.Credentials.Realm())
+	cl := mustNewWithPassword(t, "user", "EXPORT.TEST", "unused", config.New())
+	ticket := unencodableExportTicket(cl.Credentials().Realm())
 	sess := new(session)
-	sess.realm = cl.Credentials.Realm()
+	sess.realm = cl.Credentials().Realm()
 	sess.tgt = ticket
 	cl.sessions.update(sess)
 
@@ -71,8 +72,8 @@ func TestCCacheSessionTicketEncodingFailure(t *testing.T) {
 }
 
 func TestCCacheServiceTicketEncodingFailure(t *testing.T) {
-	cl := NewWithPassword("user", "EXPORT.TEST", "unused", nil)
-	ticket := unencodableExportTicket(cl.Credentials.Realm())
+	cl := mustNewWithPassword(t, "user", "EXPORT.TEST", "unused", config.New())
+	ticket := unencodableExportTicket(cl.Credentials().Realm())
 	var entry CacheEntry
 	entry.Ticket = ticket
 	cl.cache.Entries[ticket.SName.PrincipalNameString()] = entry
@@ -102,7 +103,7 @@ func TestCCacheRejectsConfigurationOnlyEntries(t *testing.T) {
 		{name: "with preauthentication", preAuthType: patype.PA_ENC_TIMESTAMP},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			cl := NewWithPassword("user", "EXPORT.TEST", "unused", nil)
+			cl := mustNewWithPassword(t, "user", "EXPORT.TEST", "unused", config.New())
 			cl.settings.preAuthType = tt.preAuthType
 			var entry CacheEntry
 			entry.Ticket = s4uTestTicket("X-CACHECONF:", "HTTP/export.test")
@@ -116,7 +117,7 @@ func TestCCacheRejectsConfigurationOnlyEntries(t *testing.T) {
 }
 
 func TestSessionCredentialRejectsNil(t *testing.T) {
-	cl := NewWithPassword("user", "EXAMPLE.ORG", "password", nil)
+	cl := mustNewWithPassword(t, "user", "EXAMPLE.ORG", "password", config.New())
 	credential, err := sessionCredential(cl, nil)
 	if err == nil || credential != nil {
 		t.Fatalf("sessionCredential(nil) = %v, %v; want nil credential and error", credential, err)

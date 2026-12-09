@@ -9,12 +9,20 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
-// Replay cache is required as specified in RFC 4120 section 3.2.3
+// ReplayStore tracks presented authenticators to detect Kerberos replay attacks
+// (RFC 4120 section 3.2.3).
+type ReplayStore interface {
+	IsReplay(sname types.PrincipalName, a types.Authenticator) bool
+}
 
-// Cache for tickets received from clients keyed by fully qualified client name. Used to track replay of tickets.
+// Cache is an in-memory [ReplayStore] tracking authenticators keyed by client
+// principal, realm, service principal, and authenticator timestamp.
 type Cache struct {
-	entries map[replayCacheClient]clientEntries
-	mux     sync.RWMutex
+	entries   map[replayCacheClient]clientEntries
+	mux       sync.RWMutex
+	stopCh    chan struct{}
+	doneCh    chan struct{}
+	closeOnce sync.Once
 }
 
 type replayCacheClient struct {
@@ -49,26 +57,45 @@ func replayCacheKeys(sname types.PrincipalName, a types.Authenticator) (replayCa
 	return client, key
 }
 
-//nolint:gochecknoglobals // GetReplayCache shares replay detection across all service settings in the process.
-var (
-	replayCache Cache
-	once        sync.Once
-)
+// NewReplayCache creates a [Cache] and starts a periodic cleanup goroutine
+// with interval d when d > 0. Call [Cache.Close] to stop the cleanup goroutine.
+func NewReplayCache(d time.Duration) *Cache {
+	c := &Cache{
+		entries: make(map[replayCacheClient]clientEntries),
+	}
+	if d > 0 {
+		c.stopCh = make(chan struct{})
+		c.doneCh = make(chan struct{})
+		go c.cleanupLoop(d)
+	}
+	return c
+}
 
-// GetReplayCache returns a pointer to the Cache singleton.
-func GetReplayCache(d time.Duration) *Cache {
-	// Create a singleton of the ReplayCache and start a background thread to regularly clean out old entries
-	once.Do(func() {
-		replayCache.entries = make(map[replayCacheClient]clientEntries)
-		go func() {
-			for {
-				// TODO consider using a context here.
-				time.Sleep(d)
-				replayCache.ClearOldEntries(d)
-			}
-		}()
+func (c *Cache) cleanupLoop(d time.Duration) {
+	defer close(c.doneCh)
+	ticker := time.NewTicker(d)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-c.stopCh:
+			return
+		case <-ticker.C:
+			c.ClearOldEntries(d)
+		}
+	}
+}
+
+// Close stops any background cleanup goroutine started by [NewReplayCache]
+// and waits for it to exit. Calling Close multiple times is safe.
+func (c *Cache) Close() error {
+	if c == nil || c.stopCh == nil {
+		return nil
+	}
+	c.closeOnce.Do(func() {
+		close(c.stopCh)
 	})
-	return &replayCache
+	<-c.doneCh
+	return nil
 }
 
 // AddEntry adds an entry to the Cache.

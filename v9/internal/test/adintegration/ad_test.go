@@ -9,9 +9,11 @@ import (
 	"testing"
 
 	"github.com/otuschhoff/gokrb5/v9/client"
+	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/iana/ntstatus"
 	"github.com/otuschhoff/gokrb5/v9/internal/test/ad"
+	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/krberror"
 	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/types"
@@ -21,22 +23,55 @@ func clientSettings() []func(*client.Settings) {
 	return []func(*client.Settings){client.DisablePAReqEncPARep(true)}
 }
 
+func mustADClientWithPassword(
+	t testing.TB, username, realm, password string, cfg *config.Config, settings ...func(*client.Settings),
+) *client.Client {
+	t.Helper()
+	cl, err := client.NewWithPassword(username, realm, password, cfg, settings...)
+	if err != nil {
+		t.Fatalf("NewWithPassword failed: %v", err)
+	}
+	return cl
+}
+
+func mustADClientWithKeytab(
+	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...func(*client.Settings),
+) *client.Client {
+	t.Helper()
+	cl, err := client.NewWithKeytab(username, realm, kt, cfg, settings...)
+	if err != nil {
+		t.Fatalf("NewWithKeytab failed: %v", err)
+	}
+	return cl
+}
+
+func mustADClientFromPrincipalName(
+	t testing.TB, princ types.PrincipalName, realm string, cfg *config.Config, settings ...func(*client.Settings),
+) *client.Client {
+	t.Helper()
+	cl, err := client.NewFromPrincipalName(princ, realm, cfg, settings...)
+	if err != nil {
+		t.Fatalf("NewFromPrincipalName failed: %v", err)
+	}
+	return cl
+}
+
 func TestPasswordAndMachineLogon(t *testing.T) {
 	env := ad.Environment(t)
-	passwordClient := client.NewWithPassword(env.User, env.UserRealm, env.Password, env.Config, clientSettings()...)
+	passwordClient := mustADClientWithPassword(t, env.User, env.UserRealm, env.Password, env.Config, clientSettings()...)
 	if err := passwordClient.Login(); err != nil {
 		t.Fatalf("%s password login failed: %v", env.Kind(), err)
 	}
 	defer passwordClient.Destroy()
-	if !types.RealmEqual(passwordClient.Credentials.Realm(), env.UserRealm) {
-		t.Fatalf("login realm %q does not match %q", passwordClient.Credentials.Realm(), env.UserRealm)
+	if !types.RealmEqual(passwordClient.Credentials().Realm(), env.UserRealm) {
+		t.Fatalf("login realm %q does not match %q", passwordClient.Credentials().Realm(), env.UserRealm)
 	}
 
 	machine, ok := env.MachineAccountPrincipal()
 	if !ok {
 		t.Skipf("keytab %s has no machine-account principal", env.KeytabPath)
 	}
-	machineClient := client.NewWithKeytab(machine.Components[0], machine.Realm, env.Keytab, env.Config, clientSettings()...)
+	machineClient := mustADClientWithKeytab(t, machine.Components[0], machine.Realm, env.Keytab, env.Config, clientSettings()...)
 	if err := machineClient.Login(); err != nil {
 		t.Fatalf("%s machine login failed: %v", env.Kind(), err)
 	}
@@ -50,8 +85,8 @@ func TestEnterprisePrincipalLogon(t *testing.T) {
 		NameType:   nametype.KRB_NT_ENTERPRISE,
 		NameString: []string{env.User + "@" + env.UserRealm},
 	}
-	cl := client.NewFromPrincipalName(enterprise, env.Realm, env.Config, clientSettings()...)
-	cl.Credentials.WithPassword(env.Password)
+	cl := mustADClientFromPrincipalName(t, enterprise, env.Realm, env.Config, clientSettings()...)
+	cl.Credentials().WithPassword(env.Password)
 	if err := cl.Login(); err != nil {
 		t.Fatalf("enterprise principal login failed: %v", err)
 	}
@@ -78,7 +113,7 @@ func TestDisabledAccountNTStatus(t *testing.T) {
 	if !ok {
 		t.Skip("disabled-account credentials are not configured")
 	}
-	cl := client.NewWithPassword(user, env.Realm, password, env.Config, clientSettings()...)
+	cl := mustADClientWithPassword(t, user, env.Realm, password, env.Config, clientSettings()...)
 	err := cl.Login()
 	cl.Destroy()
 	if err == nil {
@@ -108,7 +143,7 @@ func TestServiceTicketPAC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cl := client.NewWithPassword(env.User, env.UserRealm, env.Password, env.Config, clientSettings()...)
+	cl := mustADClientWithPassword(t, env.User, env.UserRealm, env.Password, env.Config, clientSettings()...)
 	if err := cl.Login(); err != nil {
 		t.Fatalf("login failed: %v", err)
 	}
@@ -145,7 +180,7 @@ func TestS4U2Self(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cl := client.NewWithKeytab(machine.Components[0], machine.Realm, env.Keytab, env.Config, clientSettings()...)
+	cl := mustADClientWithKeytab(t, machine.Components[0], machine.Realm, env.Keytab, env.Config, clientSettings()...)
 	if err := cl.Login(); err != nil {
 		t.Fatalf("service login failed: %v", err)
 	}
@@ -228,7 +263,7 @@ func TestFASTArmoredLogon(t *testing.T) {
 	if env.Kind() == ad.KindSamba {
 		t.Skip("the pinned Samba CI image does not provide interoperable required FAST")
 	}
-	cl := client.NewWithPassword(env.User, env.UserRealm, env.Password, env.Config,
+	cl := mustADClientWithPassword(t, env.User, env.UserRealm, env.Password, env.Config,
 		client.FASTArmorFromKeytab(env.Keytab), client.RequireFAST(true))
 	if err := cl.Login(); err != nil {
 		t.Fatalf("required FAST login failed: %v", err)
@@ -254,7 +289,7 @@ func s4uClientAndEvidence(t *testing.T, env *ad.Env) (*client.Client, messages.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	cl := client.NewWithKeytab(machine.Components[0], machine.Realm, env.Keytab, env.Config, clientSettings()...)
+	cl := mustADClientWithKeytab(t, machine.Components[0], machine.Realm, env.Keytab, env.Config, clientSettings()...)
 	if err := cl.Login(); err != nil {
 		cl.Destroy()
 		t.Fatalf("service login failed: %v", err)

@@ -43,18 +43,18 @@ func TestChangePasswdProtectedReply(t *testing.T) {
 			cl := passwordChangeClient(t, sessionKey, func(wire []byte) []byte {
 				return protectedPasswordReply(t, sessionKey, wire, tt.result)
 			})
-			before := cl.Credentials.Password()
+			before := cl.Credentials().Password()
 			const replacement = "replacement-password-for-test"
 			ok, err := cl.ChangePasswd(replacement)
 			if tt.want == "" {
 				require.NoError(t, err)
 				require.True(t, ok)
-				require.Equal(t, replacement, cl.Credentials.Password())
+				require.Equal(t, replacement, cl.Credentials().Password())
 				return
 			}
 			require.ErrorContains(t, err, tt.want)
 			require.False(t, ok)
-			require.Equal(t, before, cl.Credentials.Password())
+			require.Equal(t, before, cl.Credentials().Password())
 			require.NotContains(t, err.Error(), replacement)
 			_, hasKDCError := errors.AsType[messages.KRBError](err)
 			require.False(t, hasKDCError, "a protected result does not carry a KRB-ERROR")
@@ -71,7 +71,7 @@ func TestChangePasswdKDCErrorRemainsConcrete(t *testing.T) {
 	cl := passwordChangeClient(t, s4uTestKey(6), func([]byte) []byte {
 		return framePasswordReply(t, nil, encoded)
 	})
-	before := cl.Credentials.Password()
+	before := cl.Credentials().Password()
 
 	ok, err := cl.ChangePasswd("unused-replacement")
 	require.False(t, ok)
@@ -80,7 +80,7 @@ func TestChangePasswdKDCErrorRemainsConcrete(t *testing.T) {
 	require.True(t, found)
 	require.Equal(t, cause.ErrorCode, got.ErrorCode)
 	require.Equal(t, cause.EData, got.EData)
-	require.Equal(t, before, cl.Credentials.Password())
+	require.Equal(t, before, cl.Credentials().Password())
 }
 
 func TestChangePasswdRequestBuildError(t *testing.T) {
@@ -90,21 +90,21 @@ func TestChangePasswdRequestBuildError(t *testing.T) {
 		t.Fatal("invalid request reached password transport")
 		return nil
 	})
-	before := cl.Credentials.Password()
+	before := cl.Credentials().Password()
 	ok, err := cl.ChangePasswd("unused-replacement")
 	require.False(t, ok)
 	require.ErrorContains(t, err, "build kpasswd request")
 	var classified krberror.Krberror
 	require.ErrorAs(t, err, &classified)
 	require.Equal(t, krberror.KRBMsgError, classified.RootCause)
-	require.Equal(t, before, cl.Credentials.Password())
+	require.Equal(t, before, cl.Credentials().Password())
 }
 
 func TestSendToKPasswdRetainsStageErrors(t *testing.T) {
 	t.Run("discovery", func(t *testing.T) {
 		cfg := config.New()
 		cfg.LibDefaults.DNSLookupKDC = false
-		cl := NewWithPassword("user", passwdTestRealm, "unused", cfg)
+		cl := mustNewWithPassword(t, "user", passwdTestRealm, "unused", cfg)
 		var request kadmin.Request
 		reply, err := cl.sendToKPasswd(request)
 		require.ErrorContains(t, err, "discover kpasswd servers")
@@ -163,7 +163,7 @@ func passwordChangeClient(t *testing.T, sessionKey types.EncryptionKey, respond 
 		require.NoError(t, err)
 		return recorder.Result(), nil
 	})
-	cl := NewWithPassword("user", passwdTestRealm, "old-password-for-test", cfg,
+	cl := mustNewWithPassword(t, "user", passwdTestRealm, "old-password-for-test", cfg,
 		DisablePAReqEncPARep(true), KKDCPClient(&httpClient))
 	et, err := crypto.GetEtype(etypeid.AES128_CTS_HMAC_SHA1_96)
 	require.NoError(t, err)

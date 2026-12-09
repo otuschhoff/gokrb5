@@ -12,6 +12,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/iana/adtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/chksumtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
+	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/msflags"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/messages"
@@ -53,8 +54,7 @@ func VerifyAPREQWithResult(apReq *messages.APReq, s *Settings) (APREQResult, err
 	result.HasChecksum = hasChecksum
 
 	// Check for replay
-	rc := GetReplayCache(s.MaxClockSkew())
-	if rc.IsReplay(apReq.Ticket.SName, apReq.Authenticator) {
+	if s.ReplayCache().IsReplay(apReq.Ticket.SName, apReq.Authenticator) {
 		return result, serviceTicketError(&apReq.Ticket, errorcode.KRB_AP_ERR_REPEAT, "replay detected")
 	}
 
@@ -87,7 +87,7 @@ func verifyServiceAPREQ(apReq *messages.APReq, s *Settings) error {
 	if !servicePrincipalAllowed(ticket.SName, ticket.Realm, s) {
 		return serviceTicketError(ticket, errorcode.KRB_AP_ERR_NOT_US, "ticket service principal is not accepted")
 	}
-	ok, err := apReq.Verify(s.Keytab, s.MaxClockSkew(), s.ClientAddress(), s.KeytabPrincipal())
+	ok, err := verifyTicketAndAuthenticator(apReq, s)
 	if err != nil {
 		return serviceVerificationError(err)
 	}
@@ -98,6 +98,25 @@ func verifyServiceAPREQ(apReq *messages.APReq, s *Settings) error {
 		return serviceTicketError(ticket, errorcode.KRB_AP_ERR_BADADDR, "ticket does not contain HostAddress values required")
 	}
 	return nil
+}
+
+func verifyTicketAndAuthenticator(apReq *messages.APReq, s *Settings) (bool, error) {
+	if types.IsFlagSet(&apReq.APOptions, flags.APOptionUseSessionKey) && s.TicketKeyProvider() != nil {
+		key, err := s.TicketKeyProvider().TicketKey(apReq)
+		if err != nil {
+			return false, fmt.Errorf("resolve user-to-user ticket key: %w", err)
+		}
+		ok, err := apReq.VerifyWithKey(key, s.MaxClockSkew(), s.ClientAddress())
+		if err != nil {
+			return false, fmt.Errorf("verify user-to-user AP-REQ: %w", err)
+		}
+		return ok, nil
+	}
+	ok, err := apReq.Verify(s.Keytab, s.MaxClockSkew(), s.ClientAddress(), s.KeytabPrincipal())
+	if err != nil {
+		return false, fmt.Errorf("verify AP-REQ: %w", err)
+	}
+	return ok, nil
 }
 
 func serviceTicketError(ticket *messages.Ticket, code int32, detail string) messages.KRBError {

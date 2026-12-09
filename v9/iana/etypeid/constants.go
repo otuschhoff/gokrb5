@@ -43,10 +43,10 @@ const (
 
 //revive:enable:var-naming
 
-// ETypesByName is a map of EncType names to their assigned EncType number.
+// eTypesByName is a read-only map of EncType names to their assigned EncType number.
 //
-//nolint:gochecknoglobals // Preserve the exported map and caller overrides used by EtypeSupported.
-var ETypesByName = map[string]int32{
+//nolint:gochecknoglobals // Static read-only lookup table; unexported so callers cannot mutate it.
+var eTypesByName = map[string]int32{
 	"des-cbc-crc":                  DES_CBC_CRC,
 	"des-cbc-md4":                  DES_CBC_MD4,
 	"des-cbc-md5":                  DES_CBC_MD5,
@@ -87,10 +87,10 @@ var ETypesByName = map[string]int32{
 	"subkey-keymaterial":           SUBKEY_KEYMATERIAL,
 }
 
-// ETypesByID maps encryption type IDs to the canonical names used by MIT Kerberos tools.
+// eTypesByID maps encryption type IDs to the canonical names used by MIT Kerberos tools.
 //
-//nolint:gochecknoglobals // Preserve the exported map and caller overrides used by ETypeToString.
-var ETypesByID = map[int32]string{
+//nolint:gochecknoglobals // Static read-only lookup table; unexported so callers cannot mutate it.
+var eTypesByID = map[int32]string{
 	DES_CBC_CRC:                  "des-cbc-crc",
 	DES_CBC_MD4:                  "des-cbc-md4",
 	DES_CBC_MD5:                  "des-cbc-md5",
@@ -118,9 +118,21 @@ var ETypesByID = map[int32]string{
 	SUBKEY_KEYMATERIAL:           "subkey-keymaterial",
 }
 
+// LookupByName resolves an encryption type name or alias to its IANA ID.
+func LookupByName(name string) (int32, bool) {
+	id, ok := eTypesByName[name]
+	return id, ok
+}
+
+// LookupByID resolves an IANA encryption type ID to its canonical MIT name.
+func LookupByID(id int32) (string, bool) {
+	name, ok := eTypesByID[id]
+	return name, ok
+}
+
 // ETypeToString returns the canonical MIT Kerberos name for an encryption type.
 func ETypeToString(id int32) string {
-	if name, ok := ETypesByID[id]; ok {
+	if name, ok := eTypesByID[id]; ok {
 		return name
 	}
 	return fmt.Sprintf("etype %d", id)
@@ -138,7 +150,7 @@ func EtypeSupported(etype string) int32 {
 		DES3_CBC_SHA1_KD,
 		RC4_HMAC,
 	}
-	id := ETypesByName[etype]
+	id := eTypesByName[etype]
 	if slices.Contains(s, id) {
 		return id
 	}

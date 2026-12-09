@@ -26,10 +26,10 @@ func newCoverageTGSRequest(t *testing.T) (*Client, messages.TGSReq, messages.Tic
 	cfg := config.New()
 	cfg.LibDefaults.DNSLookupKDC = true
 	cfg.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
-	client := NewWithPassword("alice", exchangeFixtureRealm, "password", cfg)
+	client := mustNewWithPassword(t, "alice", exchangeFixtureRealm, "password", cfg)
 	tgt := s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
 	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
-	request, err := messages.NewTGSReq(client.Credentials.CName(), exchangeFixtureRealm, cfg, tgt, key,
+	request, err := messages.NewTGSReq(client.Credentials().CName(), exchangeFixtureRealm, cfg, tgt, key,
 		types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "HTTP/server.example.org"), false)
 	if err != nil {
 		t.Fatal(err)
@@ -126,8 +126,8 @@ func TestTGSGenerateExchangeSuccess(t *testing.T) {
 			request,
 			key,
 			replyKey,
-			client.Credentials.CName(),
-			client.Credentials.Realm(),
+			client.Credentials().CName(),
+			client.Credentials().Realm(),
 			service,
 		), nil
 	}
@@ -150,7 +150,7 @@ func TestTGSExchangeReferralLimitHasNoCause(t *testing.T) {
 		calls++
 		var decoded messages.TGSReq
 		require.NoError(t, decoded.Unmarshal(requestBytes))
-		cname, realm := client.Credentials.CName(), client.Credentials.Realm()
+		cname, realm := client.Credentials().CName(), client.Credentials().Realm()
 		return marshalS4UTGSReply(t, decoded, key, s4uTestKey(9), cname, realm, referral), nil
 	}
 	gotReq, gotRep, err := client.TGSExchange(request, exchangeFixtureRealm, tgt, key, 6)
@@ -192,7 +192,7 @@ func TestTGSExchangePreservesUserToUserReferral(t *testing.T) {
 	homeRealm := request.ReqBody.Realm
 	verifier := s4uTestTicket("OTHER.ORG", "krbtgt/OTHER.ORG")
 	initial, err := messages.NewUser2UserTGSReqWithOptions(
-		request.ReqBody.CName, homeRealm, client.Config, tgt, key, target, false, verifier,
+		request.ReqBody.CName, homeRealm, client.Config(), tgt, key, target, false, verifier,
 		client.tgsReqOptions(homeRealm),
 	)
 	require.NoError(t, err)
@@ -306,8 +306,8 @@ func TestGetDelegatedCredentialRoundTrip(t *testing.T) {
 			request,
 			tgtKey,
 			forwardedKey,
-			client.Credentials.CName(),
-			client.Credentials.Realm(),
+			client.Credentials().CName(),
+			client.Credentials().Realm(),
 			request.ReqBody.SName,
 		), nil
 	}
@@ -358,8 +358,8 @@ func TestRealmLoginObtainsCrossRealmTGT(t *testing.T) {
 			request,
 			homeKey,
 			foreignKey,
-			client.Credentials.CName(),
-			client.Credentials.Realm(),
+			client.Credentials().CName(),
+			client.Credentials().Realm(),
 			request.ReqBody.SName,
 		), nil
 	}

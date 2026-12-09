@@ -20,11 +20,11 @@ func adSettings() []func(*Settings) { return []func(*Settings){DisablePAReqEncPA
 func TestClient_SuccessfulLogin_AD(t *testing.T) {
 	env := ad.Environment(t)
 
-	cl := NewWithPassword(env.User, env.UserRealm, env.Password, env.Config, adSettings()...)
+	cl := mustNewWithPassword(t, env.User, env.UserRealm, env.Password, env.Config, adSettings()...)
 	if err := cl.Login(); err != nil {
 		t.Fatalf("Error on login to %s: %v", env.Realm, err)
 	}
-	assert.True(t, strings.EqualFold(env.UserRealm, cl.Credentials.Realm()), "client realm should match the user realm")
+	assert.True(t, strings.EqualFold(env.UserRealm, cl.Credentials().Realm()), "client realm should match the user realm")
 }
 
 func TestClient_SuccessfulLogin_AD_Keytab(t *testing.T) {
@@ -34,7 +34,7 @@ func TestClient_SuccessfulLogin_AD_Keytab(t *testing.T) {
 		t.Skipf("keytab %s has no computer account principal", env.KeytabPath)
 	}
 
-	cl := NewWithKeytab(machine.Components[0], machine.Realm, env.Keytab, env.Config, adSettings()...)
+	cl := mustNewWithKeytab(t, machine.Components[0], machine.Realm, env.Keytab, env.Config, adSettings()...)
 	if err := cl.Login(); err != nil {
 		t.Fatalf("Error on keytab login as %s: %v", machine, err)
 	}
@@ -47,7 +47,7 @@ func TestClient_GetServiceTicket_AD(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cl := NewWithPassword(env.User, env.UserRealm, env.Password, env.Config, adSettings()...)
+	cl := mustNewWithPassword(t, env.User, env.UserRealm, env.Password, env.Config, adSettings()...)
 	if ierr := cl.Login(); ierr != nil {
 		t.Fatalf("Error on login: %v", ierr)
 	}
@@ -93,7 +93,7 @@ func TestClient_GetServiceTicket_AD_CachedTicketReused(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cl := NewWithPassword(env.User, env.UserRealm, env.Password, env.Config, adSettings()...)
+	cl := mustNewWithPassword(t, env.User, env.UserRealm, env.Password, env.Config, adSettings()...)
 	if ierr := cl.Login(); ierr != nil {
 		t.Fatalf("Error on login: %v", ierr)
 	}

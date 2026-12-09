@@ -48,7 +48,7 @@ func (cl *Client) GetServiceTicketForUser(
 	optionFns ...S4UOption,
 ) (messages.Ticket, types.EncryptionKey, error) {
 	if userRealm == "" {
-		userRealm = cl.Credentials.Realm()
+		userRealm = cl.credentials.Realm()
 	}
 	if ticket, key, ok := cl.GetCachedServiceTicketForUser(user, userRealm, spn); ok {
 		return ticket, key, nil
@@ -85,7 +85,7 @@ func (cl *Client) GetServiceTicketOnBehalfOf(
 	target := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, spn)
 	targetRealm := cl.spnRealm(target)
 	if targetRealm == "" {
-		targetRealm = cl.Credentials.Realm()
+		targetRealm = cl.credentials.Realm()
 	}
 	tgt, tgtKey, err := cl.s4uProxyTGT(targetRealm)
 	if err != nil {
@@ -121,7 +121,7 @@ func applyS4UOptions(optionFns []S4UOption) s4uOptions {
 }
 
 func (cl *Client) s4uRealmTGT(realm string) (messages.Ticket, types.EncryptionKey, error) {
-	homeRealm := cl.Credentials.Realm()
+	homeRealm := cl.credentials.Realm()
 	homeTGT, homeKey, err := cl.sessionTGT(homeRealm)
 	if err != nil {
 		return messages.Ticket{}, types.EncryptionKey{}, err
@@ -159,7 +159,7 @@ func (cl *Client) s4u2SelfExchange(
 			PAForUserOnly:      paForUserOnly,
 		}
 		request, err := messages.NewS4U2SelfTGSReq(
-			cl.Credentials.CName(), kdcRealm, cl.Config, tgt, sessionKey, service, user, userRealm, requestOptions,
+			cl.credentials.CName(), kdcRealm, cl.config, tgt, sessionKey, service, user, userRealm, requestOptions,
 		)
 		if err != nil {
 			return messages.TGSRep{}, fmt.Errorf("build S4U2self request: %w", err)
@@ -268,7 +268,7 @@ func (cl *Client) s4u2ProxyExchange(
 			requestOptions.PACOptions = append(requestOptions.PACOptions, flags.PACOptionResourceBasedConstrainedDelegation)
 		}
 		request, err := messages.NewS4U2ProxyTGSReq(
-			cl.Credentials.CName(), kdcRealm, cl.Config, tgt, sessionKey, target, evidence, requestOptions,
+			cl.credentials.CName(), kdcRealm, cl.config, tgt, sessionKey, target, evidence, requestOptions,
 		)
 		if err != nil {
 			return messages.TGSRep{}, fmt.Errorf("build S4U2proxy request: %w", err)
@@ -309,7 +309,7 @@ func (cl *Client) exchangeS4URequest(
 	if err := reply.DecryptEncPart(sessionKey); err != nil {
 		return reply, krberror.Errorf(err, krberror.DecryptingError, "decrypt S4U TGS-REP")
 	}
-	ok, verifyErr := reply.VerifyS4U(cl.Config, request)
+	ok, verifyErr := reply.VerifyS4U(cl.config, request)
 	if verifyErr != nil {
 		return reply, krberror.Errorf(verifyErr, krberror.KRBMsgError, "verify S4U TGS-REP")
 	}

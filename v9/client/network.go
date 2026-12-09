@@ -23,7 +23,7 @@ const (
 
 // SendToKDC performs network actions to send data to the KDC.
 func (cl *Client) sendToKDC(b []byte, realm string) ([]byte, error) {
-	switch limit := cl.Config.LibDefaults.UDPPreferenceLimit; {
+	switch limit := cl.config.LibDefaults.UDPPreferenceLimit; {
 	case limit == 1:
 		// 1 means we should always use TCP
 		return cl.sendToKDCOnlyTCP(realm, b)
@@ -84,7 +84,7 @@ func (cl *Client) sendToKDCTCPFirst(realm string, b []byte) ([]byte, error) {
 // sendKDCUDP sends bytes to the KDC via UDP.
 func (cl *Client) sendKDCUDP(realm string, b []byte) ([]byte, error) {
 	var r []byte
-	_, kdcs, err := cl.Config.GetKDCs(realm, false)
+	_, kdcs, err := cl.config.GetKDCs(realm, false)
 	if err != nil {
 		return r, fmt.Errorf("discover UDP KDCs: %w", err)
 	}
@@ -151,7 +151,7 @@ func exchangeUDP(conn net.Conn, b []byte) ([]byte, error) {
 // sendKDCTCP sends bytes to the KDC via TCP.
 func (cl *Client) sendKDCTCP(realm string, b []byte) ([]byte, error) {
 	var r []byte
-	_, kdcs, err := cl.Config.GetKDCs(realm, true)
+	_, kdcs, err := cl.config.GetKDCs(realm, true)
 	if err != nil {
 		return r, fmt.Errorf("discover TCP KDCs: %w", err)
 	}

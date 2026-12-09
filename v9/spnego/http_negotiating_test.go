@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/otuschhoff/gokrb5/v9/client"
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
@@ -58,7 +57,7 @@ func TestLegacyHTTPHelperResponses(t *testing.T) {
 		_, err := SetSPNEGOHeaderWithOptions(nil, request, "HTTP/server.example.org", options)
 		require.Error(t, err)
 	}
-	localClient := client.NewWithPassword("alice", "EXAMPLE.ORG", "password", config.New())
+	localClient := mustSPNEGOClientWithPassword(t, "alice", "EXAMPLE.ORG", "password", config.New())
 	{
 		err := SetSPNEGOHeader(localClient, request, "HTTP/server.example.org")
 		require.Error(t, err)
@@ -781,7 +780,7 @@ func TestLegacyHTTPClientChallengeAndRedirectGuards(t *testing.T) {
 		return testHTTPResponse(http.StatusUnauthorized, header, io.NopCloser(strings.NewReader("challenge"))), nil
 	}))
 	legacy := NewClient(
-		client.NewWithPassword("alice", "EXAMPLE.ORG", "password", config.New()),
+		mustSPNEGOClientWithPassword(t, "alice", "EXAMPLE.ORG", "password", config.New()),
 		httpClient,
 		"HTTP/server.example.org",
 	)
@@ -821,7 +820,7 @@ func TestLegacyHTTPClientClearsContextBeforeNegotiation(t *testing.T) {
 		return testHTTPResponse(http.StatusUnauthorized, header, http.NoBody), nil
 	}))
 	legacy := NewClient(
-		client.NewWithPassword("alice", "EXAMPLE.ORG", "password", config.New()),
+		mustSPNEGOClientWithPassword(t, "alice", "EXAMPLE.ORG", "password", config.New()),
 		httpClient,
 		"HTTP/server.example.org",
 	)

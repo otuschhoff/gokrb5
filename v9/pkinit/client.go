@@ -182,7 +182,7 @@ func (exchange *Exchange) prepareAuthPack(authPack *AuthPack) error {
 	}
 	authPack.SupportedCMSTypes = []AlgorithmIdentifier{cmsType}
 	if options.SupportedKDFs == nil {
-		authPack.SupportedKDFs = []KDFAlgorithmID{{ID: OIDKDFSHA512}, {ID: OIDKDFSHA384}, {ID: OIDKDFSHA256}}
+		authPack.SupportedKDFs = []KDFAlgorithmID{{ID: OIDKDFSHA512()}, {ID: OIDKDFSHA384()}, {ID: OIDKDFSHA256()}}
 	} else {
 		authPack.SupportedKDFs = append([]KDFAlgorithmID(nil), options.SupportedKDFs...)
 	}
@@ -224,7 +224,7 @@ func (exchange *Exchange) addRequestPAData(req *messages.ASReq, authPack *AuthPa
 		return fmt.Errorf("marshal PKINIT AuthPack: %w", err)
 	}
 	signedAuthPack, err := SignSignedData(
-		OIDPKINITAuthData,
+		OIDPKINITAuthData(),
 		authPackDER,
 		options.Identity.CertificateChain(),
 		options.Identity.Signer,
@@ -316,7 +316,7 @@ func verifyPKINITAuthPack(
 	if err := request.Unmarshal(paValue); err != nil {
 		return authPack, nil, fmt.Errorf("decode PA-PK-AS-REQ: %w", err)
 	}
-	signed, err := VerifySignedData(request.SignedAuthPack, OIDPKINITAuthData)
+	signed, err := VerifySignedData(request.SignedAuthPack, OIDPKINITAuthData())
 	if err != nil {
 		return authPack, nil, err
 	}
@@ -415,7 +415,7 @@ func marshalPKINITDHReply(serverKey *DHKey, nonce int64, kdf *KDFAlgorithmID, id
 	if err != nil {
 		return nil, err
 	}
-	signedKeyInfo, err := SignSignedData(OIDPKINITDHKeyData, keyInfoDER, identity.CertificateChain(), identity.Signer)
+	signedKeyInfo, err := SignSignedData(OIDPKINITDHKeyData(), keyInfoDER, identity.CertificateChain(), identity.Signer)
 	if err != nil {
 		return nil, err
 	}
@@ -439,7 +439,7 @@ func selectPKINITReplyEType(offered []int32) (int32, error) {
 }
 
 func selectPKINITKDF(offered []KDFAlgorithmID) (KDFAlgorithmID, error) {
-	for _, preferred := range []asn1.ObjectIdentifier{OIDKDFSHA512, OIDKDFSHA384, OIDKDFSHA256, OIDKDFSHA1} {
+	for _, preferred := range []asn1.ObjectIdentifier{OIDKDFSHA512(), OIDKDFSHA384(), OIDKDFSHA256(), OIDKDFSHA1()} {
 		for _, candidate := range offered {
 			if candidate.ID.Equal(preferred) {
 				return KDFAlgorithmID{ID: append(asn1.ObjectIdentifier(nil), preferred...)}, nil
@@ -453,7 +453,7 @@ func (exchange *Exchange) processDHReply(reply *DHRepInfo, paValue []byte, reply
 	if exchange.dhKey == nil {
 		return nil, errors.New("KDC returned a DH reply to an RSA PKINIT request")
 	}
-	signed, err := VerifySignedData(reply.DHSignedData, OIDPKINITDHKeyData)
+	signed, err := VerifySignedData(reply.DHSignedData, OIDPKINITDHKeyData())
 	if err != nil {
 		return nil, err
 	}
@@ -535,7 +535,7 @@ func (exchange *Exchange) processRSAReply(encrypted []byte) (*ExchangeResult, er
 	if err != nil {
 		return nil, err
 	}
-	signed, err := VerifySignedData(plaintext, OIDPKINITRKeyData)
+	signed, err := VerifySignedData(plaintext, OIDPKINITRKeyData())
 	if err != nil {
 		return nil, err
 	}

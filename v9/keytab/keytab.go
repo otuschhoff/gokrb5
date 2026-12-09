@@ -56,7 +56,20 @@ type Entry struct {
 	kvno32Present bool
 }
 
+// String formats the keytab entry metadata with key material redacted.
+// Use [Entry.FormatWithKeys] when raw hex key output is explicitly required.
 func (e Entry) String() string {
+	return fmt.Sprintf("% 4d %s %-56s %2d [REDACTED]",
+		e.KVNO,
+		e.Timestamp.Format("02/01/06 15:04:05"),
+		e.Principal.String(),
+		e.Key.KeyType,
+	)
+}
+
+// FormatWithKeys formats the keytab entry including raw hex key material.
+// The output contains secret key bytes and must not be logged or disclosed.
+func (e Entry) FormatWithKeys() string {
 	return fmt.Sprintf("% 4d %s %-56s %2d %-64x",
 		e.KVNO,
 		e.Timestamp.Format("02/01/06 15:04:05"),
@@ -649,14 +662,25 @@ func (kt *Keytab) Unmarshal(b []byte) error {
 	return kt.unmarshalRecords(b)
 }
 
-// JSON returns information about the keys held in the keytab in a JSON format.
-// The output contains raw key material and must not be logged or disclosed.
+// JSON returns metadata about the entries held in the keytab in JSON format
+// with raw key material omitted.
 func (kt *Keytab) JSON() (string, error) {
 	b, err := json.MarshalIndent(kt, "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("encode keytab JSON: %w", err)
 	}
 	return string(b), nil
+}
+
+// Clear zeroes all key material held by the keytab in-place and removes its entries.
+func (kt *Keytab) Clear() {
+	if kt == nil {
+		return
+	}
+	for i := range kt.Entries {
+		kt.Entries[i].Key.Clear()
+	}
+	kt.Entries = nil
 }
 
 func (kt *Keytab) removeEntries(remove func(Entry) bool) int {

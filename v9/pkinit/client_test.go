@@ -55,7 +55,7 @@ func TestBeginExchangeBuildsBoundAuthPack(t *testing.T) {
 
 	var request PAPKAsReq
 	require.NoError(t, request.Unmarshal(req.PAData[len(req.PAData)-1].PADataValue))
-	verified, err := VerifySignedData(request.SignedAuthPack, OIDPKINITAuthData)
+	verified, err := VerifySignedData(request.SignedAuthPack, OIDPKINITAuthData())
 	require.NoError(t, err)
 	var authPack AuthPack
 	require.NoError(t, authPack.Unmarshal(verified.Content))
@@ -84,7 +84,7 @@ func TestProcessDHReply(t *testing.T) {
 	identity, err := NewIdentity(identityCertificate, nil, identityKey, true)
 	require.NoError(t, err)
 	root, kdcCertificate, kdcKey := testKDCChain(
-		t, OIDPKINITKDC, "example.com", time.Now().Add(time.Hour),
+		t, OIDPKINITKDC(), "example.com", time.Now().Add(time.Hour),
 	)
 	anchors := x509.NewCertPool()
 	anchors.AddCert(root)
@@ -104,7 +104,7 @@ func TestProcessDHReply(t *testing.T) {
 		DHKeyExpiration:  expires,
 	}).Marshal()
 	require.NoError(t, err)
-	signedKeyInfo, err := SignSignedData(OIDPKINITDHKeyData, keyInfoDER, []*x509.Certificate{kdcCertificate}, kdcKey)
+	signedKeyInfo, err := SignSignedData(OIDPKINITDHKeyData(), keyInfoDER, []*x509.Certificate{kdcCertificate}, kdcKey)
 	require.NoError(t, err)
 	serverNonce := []byte("0123456789abcdef0123456789abcdef")
 	replyDER, err := (PAPKAsRep{
@@ -130,7 +130,7 @@ func TestAcceptExchangeAgreesOnDHReplyKey(t *testing.T) {
 	clientIdentity, err := NewIdentity(clientCertificate, nil, clientKey, true)
 	require.NoError(t, err)
 	root, serverCertificate, serverKey := testKDCChain(
-		t, OIDPKINITKDC, "example.com", time.Now().Add(time.Hour),
+		t, OIDPKINITKDC(), "example.com", time.Now().Add(time.Hour),
 	)
 	serverIdentity, err := NewIdentity(serverCertificate, nil, serverKey, false)
 	require.NoError(t, err)
@@ -160,7 +160,7 @@ func TestAcceptExchangeRejectsInvalidRequests(t *testing.T) {
 	clientIdentity, err := NewIdentity(clientCertificate, nil, clientKey, true)
 	require.NoError(t, err)
 	_, serverCertificate, serverKey := testKDCChain(
-		t, OIDPKINITKDC, "example.com", time.Now().Add(time.Hour),
+		t, OIDPKINITKDC(), "example.com", time.Now().Add(time.Hour),
 	)
 	serverIdentity, err := NewIdentity(serverCertificate, nil, serverKey, false)
 	require.NoError(t, err)
@@ -218,7 +218,7 @@ func TestProcessRSAReply(t *testing.T) {
 	identity, err := NewIdentity(certificate, nil, privateKey, true)
 	require.NoError(t, err)
 	root, kdcCertificate, kdcKey := testKDCChain(
-		t, OIDPKINITKDC, "example.com", time.Now().Add(time.Hour),
+		t, OIDPKINITKDC(), "example.com", time.Now().Add(time.Hour),
 	)
 	anchors := x509.NewCertPool()
 	anchors.AddCert(root)
@@ -240,7 +240,7 @@ func TestProcessRSAReply(t *testing.T) {
 		ASChecksum: types.Checksum{CksumType: et.GetHashID(), Checksum: checksum},
 	}).Marshal()
 	require.NoError(t, err)
-	signedPack, err := SignSignedData(OIDPKINITRKeyData, packDER, []*x509.Certificate{kdcCertificate}, kdcKey)
+	signedPack, err := SignSignedData(OIDPKINITRKeyData(), packDER, []*x509.Certificate{kdcCertificate}, kdcKey)
 	require.NoError(t, err)
 	encrypted, err := EncryptEnvelopedData(signedPack, certificate, AES256CBC)
 	require.NoError(t, err)

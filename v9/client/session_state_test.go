@@ -101,7 +101,7 @@ func TestClientSessionAccessAndSessionOnlyLogin(t *testing.T) {
 	cfg := config.New()
 	cfg.LibDefaults.DNSLookupKDC = true
 	principal := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
-	client := NewFromPrincipalName(principal, clientTestOrgRealm, cfg)
+	client := mustNewFromPrincipalName(t, principal, clientTestOrgRealm, cfg)
 	now := time.Now().UTC()
 	var current session
 	current.realm = clientTestOrgRealm
@@ -153,17 +153,17 @@ func TestClientConfigurationFailures(t *testing.T) {
 	assertConfigurationFailure(t, &zeroClient, "nil configuration", "configuration")
 	cfg := config.New()
 	cfg.LibDefaults.DefaultRealm = clientTestOrgRealm
-	assertConfigurationFailure(t, NewWithPassword("", clientTestOrgRealm, "password", cfg), "empty username", "username")
+	assertConfigurationFailure(t, mustNewWithPassword(t, "", clientTestOrgRealm, "password", cfg), "empty username", "username")
 	cfg.LibDefaults.DefaultRealm = ""
-	assertConfigurationFailure(t, NewWithPassword("alice", "", "password", cfg), "empty realm", "defined realm")
+	assertConfigurationFailure(t, mustNewWithPassword(t, "alice", "", "password", cfg), "empty realm", "defined realm")
 	cfg.LibDefaults.DefaultRealm = clientTestOrgRealm
 	cfg.Realms = []config.Realm{kdcTestRealmConfig(clientTestOrgRealm, nil)}
-	noKDC := NewWithPassword("alice", clientTestOrgRealm, "password", cfg)
+	noKDC := mustNewWithPassword(t, "alice", clientTestOrgRealm, "password", cfg)
 	assertConfigurationFailure(t, noKDC, "realm without KDC", "defined KDCs")
 
 	cfg.LibDefaults.DNSLookupKDC = true
 	principal := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
-	withoutCredentials := NewFromPrincipalName(principal, clientTestOrgRealm, cfg)
+	withoutCredentials := mustNewFromPrincipalName(t, principal, clientTestOrgRealm, cfg)
 	assertConfigurationFailure(t, withoutCredentials, "missing credentials", "neither a keytab nor a password")
 	if err := withoutCredentials.AffirmLogin(); err == nil || !strings.Contains(err.Error(), "could not get valid TGT") {
 		t.Fatalf("AffirmLogin error = %v", err)
@@ -179,7 +179,7 @@ func assertConfigurationFailure(t *testing.T, client *Client, name, want string)
 
 func TestClientDiagnosticsPrintAndDestroy(t *testing.T) {
 	cfg := config.New()
-	client := NewWithPassword("alice", clientTestOrgRealm, "password", cfg)
+	client := mustNewWithPassword(t, "alice", clientTestOrgRealm, "password", cfg)
 	var output bytes.Buffer
 	if err := client.Diagnostics(&output); err == nil || !strings.Contains(err.Error(), "no KDCs") {
 		t.Fatalf("Diagnostics error = %v", err)
@@ -211,9 +211,9 @@ func assertClientDestroyClearsState(t *testing.T, client *Client, cfg *config.Co
 		CredentialCount: 1,
 		Credentials:     []pac.SECPKGSupplementalCred{supplemental},
 	}
-	client.fastArmorCl = NewWithPassword("armor", clientTestOrgRealm, "password", cfg)
+	client.fastArmorCl = mustNewWithPassword(t, "armor", clientTestOrgRealm, "password", cfg)
 	client.Destroy()
-	hasLoginState := client.Credentials.UserName() != "" || len(client.sessions.Entries) != 0
+	hasLoginState := client.Credentials().UserName() != "" || len(client.sessions.Entries) != 0
 	hasArmorOrCredentials := client.fastArmorCl != nil || client.pkinitCreds != nil
 	if hasLoginState || hasArmorOrCredentials {
 		t.Fatal("Destroy did not clear client state")
@@ -227,8 +227,8 @@ func TestClientPrintWithEmptyState(t *testing.T) {
 	var client Client
 	var store sessions
 	store.Entries = make(map[string]*session)
-	client.Credentials = credentials.New("alice", clientTestOrgRealm)
-	client.Config = config.New()
+	client.credentials = credentials.New("alice", clientTestOrgRealm)
+	client.config = config.New()
 	client.settings = NewSettings()
 	client.sessions = &store
 	client.cache = NewCache()
@@ -256,7 +256,7 @@ func TestClientDiagnosticsConfiguredKeytab(t *testing.T) {
 	if err := kt.AddKey(principal, 1, key, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	client := NewWithKeytab("alice", clientTestOrgRealm, kt, cfg)
+	client := mustNewWithKeytab(t, "alice", clientTestOrgRealm, kt, cfg)
 	var output bytes.Buffer
 	if err := client.Diagnostics(&output); err != nil {
 		t.Fatalf("configured diagnostics: %v", err)

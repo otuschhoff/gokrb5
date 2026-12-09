@@ -10,10 +10,10 @@ import (
 	"strings"
 )
 
-// OIDDHPublicNumber is the ASN.1 object identifier for DH public numbers (1.2.840.10046.2.1).
-//
-//nolint:gochecknoglobals // Keep the exported OID variable writable for API compatibility.
-var OIDDHPublicNumber = asn1.ObjectIdentifier{1, 2, 840, 10046, 2, 1}
+// OIDDHPublicNumber returns the ASN.1 object identifier for DH public numbers (1.2.840.10046.2.1).
+func OIDDHPublicNumber() asn1.ObjectIdentifier {
+	return asn1.ObjectIdentifier{1, 2, 840, 10046, 2, 1}
+}
 
 // MODP group identifiers for PKINIT Diffie-Hellman key exchange.
 const (
@@ -58,7 +58,7 @@ type DHKey struct {
 // SelectDHGroup returns the first exact, locally supported KDC parameter set.
 func SelectDHGroup(parameters TDDHParameters, minimumBits int) (int, error) {
 	for _, algorithm := range parameters {
-		if !algorithm.Algorithm.Equal(OIDDHPublicNumber) {
+		if !algorithm.Algorithm.Equal(OIDDHPublicNumber()) {
 			continue
 		}
 		var offered dhDomainParameters
@@ -105,7 +105,7 @@ func GenerateDHKey(group, minimumBits int, random io.Reader) (*DHKey, error) {
 // GenerateDHKeyForPeer creates a local key using the supported domain
 // parameters carried in a peer's SubjectPublicKeyInfo.
 func GenerateDHKeyForPeer(peer SubjectPublicKeyInfo, minimumBits int, random io.Reader) (*DHKey, error) {
-	if !peer.Algorithm.Algorithm.Equal(OIDDHPublicNumber) {
+	if !peer.Algorithm.Algorithm.Equal(OIDDHPublicNumber()) {
 		return nil, fmt.Errorf("unsupported PKINIT DH algorithm OID %v", peer.Algorithm.Algorithm)
 	}
 	var offered dhDomainParameters
@@ -133,7 +133,7 @@ func (key *DHKey) PublicKey() (SubjectPublicKeyInfo, error) {
 	}
 	return SubjectPublicKeyInfo{
 		Algorithm: AlgorithmIdentifier{
-			Algorithm:  OIDDHPublicNumber,
+			Algorithm:  OIDDHPublicNumber(),
 			Parameters: asn1.RawValue{Class: 0, Tag: 0, IsCompound: false, Bytes: nil, FullBytes: parameters},
 		},
 		SubjectPublicKey: asn1.BitString{Bytes: public, BitLength: len(public) * bitsPerByte},
@@ -142,7 +142,7 @@ func (key *DHKey) PublicKey() (SubjectPublicKeyInfo, error) {
 
 // SharedSecret validates a peer SPKI and returns the fixed-width PKINIT secret.
 func (key *DHKey) SharedSecret(peer SubjectPublicKeyInfo) ([]byte, error) {
-	if !peer.Algorithm.Algorithm.Equal(OIDDHPublicNumber) {
+	if !peer.Algorithm.Algorithm.Equal(OIDDHPublicNumber()) {
 		return nil, fmt.Errorf("unsupported PKINIT DH algorithm OID %v", peer.Algorithm.Algorithm)
 	}
 	var params dhDomainParameters

@@ -386,7 +386,7 @@ func (x *asExchange) pkinitReply(reply messages.ASRep) (messages.ASRep, error) {
 	if err != nil {
 		return messages.ASRep{}, krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: invalid PA-PK-AS-REP")
 	}
-	if ok, err := reply.VerifyWithReplyKey(x.cl.Config, x.cl.Credentials, x.request, replyKey); !ok {
+	if ok, err := reply.VerifyWithReplyKey(x.cl.config, x.cl.credentials, x.request, replyKey); !ok {
 		return messages.ASRep{}, krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: PKINIT AS_REP is not valid")
 	}
 	x.cl.setPKINITReplyKey(x.realm, replyKey)
@@ -394,7 +394,7 @@ func (x *asExchange) pkinitReply(reply messages.ASRep) (messages.ASRep, error) {
 }
 
 func (x *asExchange) passwordReply(reply messages.ASRep, requestBytes []byte) (messages.ASRep, error) {
-	if x.preAuthError != nil && x.cl.Credentials.HasPassword() {
+	if x.preAuthError != nil && x.cl.credentials.HasPassword() {
 		et, err := crypto.GetEtype(reply.EncPart.EType)
 		if err != nil {
 			return messages.ASRep{}, krberror.Errorf(
@@ -408,7 +408,7 @@ func (x *asExchange) passwordReply(reply messages.ASRep, requestBytes []byte) (m
 			)
 		}
 		if ok, err := reply.VerifyWithReplyKeyAndRequestBytes(
-			x.cl.Config, x.cl.Credentials, x.request, replyKey, requestBytes,
+			x.cl.config, x.cl.credentials, x.request, replyKey, requestBytes,
 		); !ok {
 			return messages.ASRep{}, krberror.Errorf(
 				err, krberror.KRBMsgError, "AS Exchange Error: AS_REP is not valid or client password incorrect",
@@ -416,7 +416,7 @@ func (x *asExchange) passwordReply(reply messages.ASRep, requestBytes []byte) (m
 		}
 		return reply, nil
 	}
-	if ok, err := reply.Verify(x.cl.Config, x.cl.Credentials, x.request); !ok {
+	if ok, err := reply.Verify(x.cl.config, x.cl.credentials, x.request); !ok {
 		return messages.ASRep{}, krberror.Errorf(
 			err, krberror.KRBMsgError, "AS Exchange Error: AS_REP is not valid or client password/keytab incorrect",
 		)
@@ -425,14 +425,14 @@ func (x *asExchange) passwordReply(reply messages.ASRep, requestBytes []byte) (m
 }
 
 func (cl *Client) shouldRetryClockSkew(err messages.KRBError) bool {
-	if cl.Config.LibDefaults.KDCTimeSync <= 0 || err.STime.IsZero() || err.Susec < 0 || err.Susec >= 1000000 {
+	if cl.config.LibDefaults.KDCTimeSync <= 0 || err.STime.IsZero() || err.Susec < 0 || err.Susec >= 1000000 {
 		return false
 	}
 	return err.ErrorCode == errorcode.KRB_AP_ERR_SKEW || err.ErrorCode == errorcode.KDC_ERR_PREAUTH_FAILED
 }
 
 func (cl *Client) syncKDCTime(err messages.KRBError) bool {
-	if cl.Config.LibDefaults.KDCTimeSync <= 0 || err.STime.IsZero() || err.Susec < 0 || err.Susec >= 1000000 {
+	if cl.config.LibDefaults.KDCTimeSync <= 0 || err.STime.IsZero() || err.Susec < 0 || err.Susec >= 1000000 {
 		return false
 	}
 	cl.setKDCTimeOffset(kdcErrorTime(err).Sub(clientNow().UTC()).Truncate(time.Microsecond))

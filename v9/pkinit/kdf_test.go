@@ -20,7 +20,7 @@ func TestDeriveReplyKeyRFC8636SHA256(t *testing.T) {
 	client := principal("SU.SE", nametype.KRB_NT_PRINCIPAL, "lha")
 	server := principal("SU.SE", nametype.KRB_NT_PRINCIPAL, "krbtgt", "SU.SE")
 	key, err := DeriveReplyKey(
-		KDFAlgorithmID{ID: OIDKDFSHA256},
+		KDFAlgorithmID{ID: OIDKDFSHA256()},
 		make([]byte, 256),
 		client,
 		server,

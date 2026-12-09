@@ -65,7 +65,10 @@ func main() {
 	}
 
 	// Create the client with the keytab
-	cl := client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, conf, client.Logger(l), client.DisablePAReqEncPARep(true))
+	cl, err := client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, conf, client.Logger(l), client.DisablePAReqEncPARep(true))
+	if err != nil {
+		l.Fatalf("could not create client: %v", err)
+	}
 
 	// Log in the client
 	err = cl.Login()

@@ -205,10 +205,15 @@ func TestStringJSONAndWrite(t *testing.T) {
 	text := kt.String()
 	require.Contains(t, text, "KVNO Timestamp")
 	require.Contains(t, text, "HTTP/server.example.org@EXAMPLE.ORG")
+	require.Contains(t, text, "[REDACTED]")
+	keyHex := hex.EncodeToString(kt.Entries[0].Key.KeyValue)
+	require.NotContains(t, text, keyHex)
+	require.Contains(t, kt.Entries[0].FormatWithKeys(), keyHex)
 	jsonText, err := kt.JSON()
 	require.NoError(t, err)
 	require.Contains(t, jsonText, exampleRealm)
 	require.Contains(t, jsonText, "HTTP")
+	require.NotContains(t, jsonText, keyHex)
 	var output strings.Builder
 	n, err := kt.Write(&output)
 	require.NoError(t, err)
@@ -217,6 +222,13 @@ func TestStringJSONAndWrite(t *testing.T) {
 	var decoded Keytab
 	require.NoError(t, decoded.Unmarshal([]byte(output.String())))
 	require.Len(t, decoded.Entries, 1)
+
+	keyCopy := kt.Entries[0].Key.KeyValue
+	kt.Clear()
+	require.Empty(t, kt.Entries)
+	for _, b := range keyCopy {
+		require.Equal(t, byte(0), b, "Clear must zero key bytes in-place")
+	}
 }
 
 func TestUnmarshal(t *testing.T) {

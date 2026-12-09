@@ -6,13 +6,20 @@ import (
 )
 
 func TestETypeMappings(t *testing.T) {
-	for id, name := range ETypesByID {
+	for id, name := range eTypesByID {
 		if got := ETypeToString(id); got != name {
 			t.Fatalf("ETypeToString(%d) = %q, want %q", id, got, name)
+		}
+		gotName, ok := LookupByID(id)
+		if !ok || gotName != name {
+			t.Fatalf("LookupByID(%d) = (%q, %v), want (%q, true)", id, gotName, ok, name)
 		}
 	}
 	if got := ETypeToString(-1); got != "etype -1" {
 		t.Fatalf("unknown etype string = %q", got)
+	}
+	if _, ok := LookupByID(-1); ok {
+		t.Fatal("LookupByID(-1) succeeded")
 	}
 	supported := []string{
 		"aes128-cts-hmac-sha1-96",
@@ -26,33 +33,18 @@ func TestETypeMappings(t *testing.T) {
 		if id := EtypeSupported(name); id == 0 {
 			t.Fatalf("supported etype %q returned zero", name)
 		}
+		if id, ok := LookupByName(name); !ok || id == 0 {
+			t.Fatalf("LookupByName(%q) = (%d, %v)", name, id, ok)
+		}
 	}
 	for _, name := range []string{"", "unknown", "des-cbc-md5", "camellia128-cts-cmac"} {
 		if id := EtypeSupported(name); id != 0 {
 			t.Fatalf("unsupported etype %q returned %d", name, id)
 		}
 	}
-	for name := range ETypesByName {
+	for name := range eTypesByName {
 		if strings.TrimSpace(name) == "" {
 			t.Fatal("empty etype alias")
 		}
-	}
-}
-
-func TestETypeLookupUsesExportedMaps(t *testing.T) {
-	const name = "custom-enctype"
-	const customID = -1
-	ETypesByName[name] = AES256_CTS_HMAC_SHA1_96
-	ETypesByID[customID] = name
-	t.Cleanup(func() {
-		delete(ETypesByName, name)
-		delete(ETypesByID, customID)
-	})
-
-	if got := EtypeSupported(name); got != AES256_CTS_HMAC_SHA1_96 {
-		t.Errorf("EtypeSupported(%q) = %d, want %d", name, got, AES256_CTS_HMAC_SHA1_96)
-	}
-	if got := ETypeToString(customID); got != name {
-		t.Errorf("ETypeToString(%d) = %q, want %q", customID, got, name)
 	}
 }

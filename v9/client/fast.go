@@ -78,10 +78,10 @@ func (state *fastState) activate(cl *Client, realm string) error {
 		return err
 	}
 	if len(armor.cname.NameString) == 0 {
-		armor.cname = cl.Credentials.CName()
+		armor.cname = cl.credentials.CName()
 	}
 	if armor.realm == "" {
-		armor.realm = cl.Credentials.Realm()
+		armor.realm = cl.credentials.Realm()
 	}
 	if !isFASTArmorTGT(armor.ticket, realm) {
 		return fmt.Errorf("FAST armor ticket is not a TGT for realm %s", realm)
@@ -153,8 +153,12 @@ func (cl *Client) fastArmorForRealm(realm string) (fastArmorCredentials, error) 
 		cname.NameType = nametype.KRB_NT_PRINCIPAL
 	}
 	if cl.fastArmorCl == nil {
-		cl.fastArmorCl = NewFromPrincipalName(cname, principal.Realm, cl.Config)
-		cl.fastArmorCl.Credentials.WithKeytab(kt)
+		armorCl, err := NewFromPrincipalName(cname, principal.Realm, cl.config)
+		if err != nil {
+			return fastArmorCredentials{}, fmt.Errorf("create FAST armor client: %w", err)
+		}
+		cl.fastArmorCl = armorCl
+		cl.fastArmorCl.credentials.WithKeytab(kt)
 		cl.fastArmorCl.sendToKDCFunc = cl.sendToKDCFunc
 		if err := cl.fastArmorCl.Login(); err != nil {
 			cl.fastArmorCl.Destroy()
@@ -511,8 +515,8 @@ func (state *fastState) verifyASReplyWithKey(
 	}
 	reply.PAData = append(types.PADataSequence(nil), response.PAData...)
 	ok, verifyErr := reply.VerifyWithReplyKeyAndRequestBytes(
-		cl.Config,
-		cl.Credentials,
+		cl.config,
+		cl.credentials,
 		request,
 		replyKey,
 		requestBytes,
@@ -602,7 +606,7 @@ func (state *fastState) verifyTGSReply(cl *Client, reply *messages.TGSRep, reque
 		return krberror.Errorf(err, krberror.DecryptingError, "decrypt FAST TGS-REP encrypted part")
 	}
 	reply.PAData = append(types.PADataSequence(nil), response.PAData...)
-	ok, verifyErr := reply.Verify(cl.Config, request)
+	ok, verifyErr := reply.Verify(cl.config, request)
 	if err := checkFASTReplyVerification("TGS-REP", ok, verifyErr); err != nil {
 		return err
 	}

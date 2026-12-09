@@ -47,6 +47,30 @@ func mustIntegrationConfig(t testing.TB, content string) *config.Config {
 	return cfg
 }
 
+//nolint:unparam // Test helper mirrors client.NewWithPassword signature.
+func mustClientWithPassword(
+	t testing.TB, username, realm, password string, cfg *config.Config, settings ...func(*client.Settings),
+) *client.Client {
+	t.Helper()
+	cl, err := client.NewWithPassword(username, realm, password, cfg, settings...)
+	if err != nil {
+		t.Fatalf("NewWithPassword failed: %v", err)
+	}
+	return cl
+}
+
+//nolint:unparam // Test helper mirrors client.NewWithKeytab signature.
+func mustClientWithKeytab(
+	t testing.TB, username, realm string, kt *keytab.Keytab, cfg *config.Config, settings ...func(*client.Settings),
+) *client.Client {
+	t.Helper()
+	cl, err := client.NewWithKeytab(username, realm, kt, cfg, settings...)
+	if err != nil {
+		t.Fatalf("NewWithKeytab failed: %v", err)
+	}
+	return cl
+}
+
 func TestClient_SuccessfulLogin_Keytab(t *testing.T) {
 	test.Integration(t)
 
@@ -68,7 +92,7 @@ func TestClient_SuccessfulLogin_Keytab(t *testing.T) {
 	}
 	for _, tst := range tests {
 		c.Realms[0].KDC = []string{addr + ":" + tst}
-		cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c, mitKDCSettings(tst)...)
+		cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c, mitKDCSettings(tst)...)
 
 		err := cl.Login()
 		if err != nil {
@@ -113,7 +137,7 @@ func TestClient_Login_Keytab_KDCPrefersEtypeNotInKeytab(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			cfg.Realms[0].KDC = []string{addr + ":" + port}
-			cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", aes128Only, cfg, mitKDCSettings(port)...)
+			cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", aes128Only, cfg, mitKDCSettings(port)...)
 			if err := cl.Login(); err != nil {
 				t.Fatalf("error logging in with aes128-only keytab: %v", err)
 			}
@@ -132,7 +156,7 @@ func TestClient_Login_RenewLifetime(t *testing.T) {
 	cfg.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
 	cfg.LibDefaults.RenewLifetime = 7 * 24 * time.Hour
 
-	cl := client.NewWithPassword("testuser1", "TEST.GOKRB5", "passwordvalue", cfg)
+	cl := mustClientWithPassword(t, "testuser1", "TEST.GOKRB5", "passwordvalue", cfg)
 	if err := cl.Login(); err != nil {
 		t.Fatalf("error logging in with renewable lifetime: %v", err)
 	}
@@ -161,7 +185,7 @@ func TestClient_SuccessfulLogin_Password(t *testing.T) {
 	}
 	for _, tst := range tests {
 		c.Realms[0].KDC = []string{addr + ":" + tst}
-		cl := client.NewWithPassword("testuser1", "TEST.GOKRB5", "passwordvalue", c, mitKDCSettings(tst)...)
+		cl := mustClientWithPassword(t, "testuser1", "TEST.GOKRB5", "passwordvalue", c, mitKDCSettings(tst)...)
 
 		err := cl.Login()
 		if err != nil {
@@ -186,7 +210,7 @@ func TestClient_SuccessfulLogin_TCPOnly(t *testing.T) {
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
 	c.LibDefaults.UDPPreferenceLimit = 1
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err != nil {
@@ -219,10 +243,10 @@ func TestClient_ASExchange_TGSExchange_EncTypes_Keytab(t *testing.T) {
 	}
 	for _, tst := range tests {
 		c.LibDefaults.DefaultTktEnctypes = []string{tst}
-		c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.ETypesByName[tst]}
+		c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.EtypeSupported(tst)}
 		c.LibDefaults.DefaultTGSEnctypes = []string{tst}
-		c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.ETypesByName[tst]}
-		cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+		c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.EtypeSupported(tst)}
+		cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 		err := cl.Login()
 		if err != nil {
@@ -233,7 +257,7 @@ func TestClient_ASExchange_TGSExchange_EncTypes_Keytab(t *testing.T) {
 			t.Errorf("error in TGS exchange using enctype %s: %v", tst, err)
 		}
 		assert.Equal(t, "TEST.GOKRB5", tkt.Realm, "Realm in ticket not as expected for %s test", tst)
-		assert.Equal(t, etypeid.ETypesByName[tst], key.KeyType, "Key is not for enctype %s", tst)
+		assert.Equal(t, etypeid.EtypeSupported(tst), key.KeyType, "Key is not for enctype %s", tst)
 	}
 }
 
@@ -256,10 +280,10 @@ func TestClient_ASExchange_TGSExchange_EncTypes_Password(t *testing.T) {
 	}
 	for _, tst := range tests {
 		c.LibDefaults.DefaultTktEnctypes = []string{tst}
-		c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.ETypesByName[tst]}
+		c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.EtypeSupported(tst)}
 		c.LibDefaults.DefaultTGSEnctypes = []string{tst}
-		c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.ETypesByName[tst]}
-		cl := client.NewWithPassword("testuser1", "TEST.GOKRB5", "passwordvalue", c)
+		c.LibDefaults.DefaultTGSEnctypeIDs = []int32{etypeid.EtypeSupported(tst)}
+		cl := mustClientWithPassword(t, "testuser1", "TEST.GOKRB5", "passwordvalue", c)
 
 		err := cl.Login()
 		if err != nil {
@@ -270,7 +294,7 @@ func TestClient_ASExchange_TGSExchange_EncTypes_Password(t *testing.T) {
 			t.Errorf("error in TGS exchange using enctype %s: %v", tst, err)
 		}
 		assert.Equal(t, "TEST.GOKRB5", tkt.Realm, "Realm in ticket not as expected for %s test", tst)
-		assert.Equal(t, etypeid.ETypesByName[tst], key.KeyType, "Key is not for enctype %s", tst)
+		assert.Equal(t, etypeid.EtypeSupported(tst), key.KeyType, "Key is not for enctype %s", tst)
 	}
 }
 
@@ -289,7 +313,7 @@ func TestClient_FailedLogin(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err == nil {
@@ -312,7 +336,7 @@ func TestClient_SuccessfulLogin_UserRequiringPreAuth(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
-	cl := client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser2", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err != nil {
@@ -336,7 +360,7 @@ func TestClient_SuccessfulLogin_UserRequiringPreAuth_TCPOnly(t *testing.T) {
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
 	c.LibDefaults.UDPPreferenceLimit = 1
-	cl := client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser2", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err != nil {
@@ -355,7 +379,7 @@ func TestClient_NetworkTimeout(t *testing.T) {
 
 	c := mustIntegrationConfig(t, testdata.KRB5_CONF)
 	c.Realms[0].KDC = []string{testdata.KDC_IP_TEST_GOKRB5_BADADDR + ":88"}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err == nil {
@@ -384,7 +408,7 @@ func TestClient_NetworkTryNextKDC(t *testing.T) {
 		testdata.KDC_IP_TEST_GOKRB5_BADADDR + ":88",
 		addr + ":" + testdata.KDC_PORT_TEST_GOKRB5,
 	}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err != nil {
@@ -411,7 +435,7 @@ func TestClient_GetServiceTicket(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err != nil {
@@ -449,7 +473,7 @@ func TestClient_GetServiceTicket_CanonicalizeTrue(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err != nil {
@@ -486,7 +510,7 @@ func TestClient_GetServiceTicket_InvalidSPN(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err != nil {
@@ -513,7 +537,7 @@ func TestClient_GetServiceTicket_OlderKDC(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5_OLD}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c, client.DisablePAReqEncPARep(true))
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c, client.DisablePAReqEncPARep(true))
 
 	err := cl.Login()
 	if err != nil {
@@ -542,7 +566,7 @@ func TestMultiThreadedClientUse(t *testing.T) {
 		addr = testdata.KDC_IP_TEST_GOKRB5
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	var wg sync.WaitGroup
 	wg.Add(5)
@@ -668,7 +692,7 @@ func TestClient_GetServiceTicket_Trusted_Resource_Domain(t *testing.T) {
 	}
 
 	c.LibDefaults.DefaultRealm = "TEST.GOKRB5"
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 	c.LibDefaults.DefaultTktEnctypes = []string{testAES256SHA1}
 	c.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES256_CTS_HMAC_SHA1_96}
 	c.LibDefaults.DefaultTGSEnctypes = []string{testAES256SHA1}
@@ -882,7 +906,7 @@ func TestClient_ChangePasswd(t *testing.T) {
 	}
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5}
 	c.Realms[0].KPasswdServer = []string{addr + ":464"}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	ok, err := cl.ChangePasswd("newpassword")
 	if err != nil {
@@ -890,14 +914,14 @@ func TestClient_ChangePasswd(t *testing.T) {
 	}
 	assert.True(t, ok, "password was not changed")
 
-	cl = client.NewWithPassword("testuser1", "TEST.GOKRB5", "newpassword", c)
+	cl = mustClientWithPassword(t, "testuser1", "TEST.GOKRB5", "newpassword", c)
 	ok, err = cl.ChangePasswd(testdata.TESTUSER_PASSWORD)
 	if err != nil {
 		t.Fatalf("error changing password: %v", err)
 	}
 	assert.True(t, ok, "password was not changed back")
 
-	cl = client.NewWithPassword("testuser1", "TEST.GOKRB5", testdata.TESTUSER_PASSWORD, c)
+	cl = mustClientWithPassword(t, "testuser1", "TEST.GOKRB5", testdata.TESTUSER_PASSWORD, c)
 	err = cl.Login()
 	if err != nil {
 		t.Fatalf("Could not log back in after reverting password: %v", err)
@@ -919,7 +943,7 @@ func TestClient_Destroy(t *testing.T) {
 
 	c := mustIntegrationConfig(t, testdata.KRB5_CONF)
 	c.Realms[0].KDC = []string{addr + ":" + testdata.KDC_PORT_TEST_GOKRB5_SHORTTICKETS}
-	cl := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
+	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
 	err := cl.Login()
 	if err != nil {

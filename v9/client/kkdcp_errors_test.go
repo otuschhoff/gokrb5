@@ -42,7 +42,7 @@ func TestKKDCPCloseAndPrimaryErrorIdentity(t *testing.T) {
 				response.Body = body
 				return &response, nil
 			})
-			cl := NewWithPassword("user", clientTestComRealm, "password", config.New(), KKDCPClient(&transport))
+			cl := mustNewWithPassword(t, "user", clientTestComRealm, "password", config.New(), KKDCPClient(&transport))
 			_, err := cl.sendKKDCP("https://proxy.example", clientTestComRealm, []byte("request"))
 			if !errors.Is(err, tt.want) || !errors.Is(err, cleanup) || body.closes != 1 {
 				t.Fatalf("proxy result = %v, closes = %d", err, body.closes)
@@ -77,7 +77,7 @@ func TestKDCFailoverRetainsAllCauses(t *testing.T) {
 		}
 		return nil, os.ErrDeadlineExceeded
 	})
-	cl := NewWithPassword("user", clientTestComRealm, "password", cfg, KKDCPClient(&transport))
+	cl := mustNewWithPassword(t, "user", clientTestComRealm, "password", cfg, KKDCPClient(&transport))
 	_, err := cl.sendToKDC([]byte("request"), clientTestComRealm)
 	if !errors.Is(err, context.Canceled) || !errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatalf("failover lost an error cause: %v", err)

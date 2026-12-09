@@ -25,7 +25,7 @@ func TestAssumePreauthentication(t *testing.T) {
 
 	var kt keytab.Keytab
 	var cfg config.Config
-	cl := NewWithKeytab("username", "REALM", &kt, &cfg, AssumePreAuthentication(true))
+	cl := mustNewWithKeytab(t, "username", "REALM", &kt, &cfg, AssumePreAuthentication(true))
 	if !cl.settings.assumePreAuthentication {
 		t.Fatal("assumePreAuthentication should be true")
 	}
@@ -38,7 +38,7 @@ func TestKDCTimeOffsetOption(t *testing.T) {
 	t.Parallel()
 
 	offset := 7*time.Minute + 23*time.Second
-	client := NewWithPassword("username", "REALM", "password", config.New(), KDCTimeOffset(offset))
+	client := mustNewWithPassword(t, "username", "REALM", "password", config.New(), KDCTimeOffset(offset))
 	if client.kdcTimeOffset != offset {
 		t.Fatalf("KDC time offset = %s, want %s", client.kdcTimeOffset, offset)
 	}
@@ -52,10 +52,10 @@ func TestPrincipalDefaulting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cl.Credentials.Domain() != testDefaultRealm {
-		t.Fatalf("default realm = %q, want %q", cl.Credentials.Domain(), testDefaultRealm)
+	if cl.Credentials().Domain() != testDefaultRealm {
+		t.Fatalf("default realm = %q, want %q", cl.Credentials().Domain(), testDefaultRealm)
 	}
-	if got := cl.Credentials.CName().NameString; len(got) != 2 || got[0] != "service" || got[1] != "host" {
+	if got := cl.Credentials().CName().NameString; len(got) != 2 || got[0] != "service" || got[1] != "host" {
 		t.Fatalf("principal components = %#v", got)
 	}
 
@@ -63,8 +63,8 @@ func TestPrincipalDefaulting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cl.Credentials.Domain() != "EXPLICIT.ORG" || cl.Credentials.CName().NameType != nametype.KRB_NT_ENTERPRISE {
-		t.Fatalf("enterprise principal parsed incorrectly: %#v@%s", cl.Credentials.CName(), cl.Credentials.Domain())
+	if cl.Credentials().Domain() != "EXPLICIT.ORG" || cl.Credentials().CName().NameType != nametype.KRB_NT_ENTERPRISE {
+		t.Fatalf("enterprise principal parsed incorrectly: %#v@%s", cl.Credentials().CName(), cl.Credentials().Domain())
 	}
 
 	empty := config.New()
@@ -77,11 +77,31 @@ func TestPrincipalDefaulting(t *testing.T) {
 func TestConstructorsResolveDefaultRealm(t *testing.T) {
 	cfg := config.New()
 	cfg.LibDefaults.DefaultRealm = testDefaultRealm
-	if got := NewWithPassword("user", "", "password", cfg).Credentials.Domain(); got != testDefaultRealm {
+	if got := mustNewWithPassword(t, "user", "", "password", cfg).Credentials().Domain(); got != testDefaultRealm {
 		t.Fatalf("password client realm = %q", got)
 	}
-	if got := NewWithKeytab("user", "", keytab.New(), cfg).Credentials.Domain(); got != testDefaultRealm {
+	if got := mustNewWithKeytab(t, "user", "", keytab.New(), cfg).Credentials().Domain(); got != testDefaultRealm {
 		t.Fatalf("keytab client realm = %q", got)
+	}
+}
+
+func TestConstructorsValidateInputs(t *testing.T) {
+	t.Parallel()
+	if cl, err := NewWithPassword("user", "EXAMPLE.COM", "pw", nil); err == nil || cl != nil {
+		t.Fatalf("NewWithPassword(nil cfg) = %v, %v; want error", cl, err)
+	}
+	if cl, err := NewWithKeytab("user", "EXAMPLE.COM", keytab.New(), nil); err == nil || cl != nil {
+		t.Fatalf("NewWithKeytab(nil cfg) = %v, %v; want error", cl, err)
+	}
+	if cl, err := NewWithKeytab("user", "EXAMPLE.COM", nil, config.New()); err == nil || cl != nil {
+		t.Fatalf("NewWithKeytab(nil kt) = %v, %v; want error", cl, err)
+	}
+	princ := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "user")
+	if cl, err := NewFromPrincipalName(princ, "EXAMPLE.COM", nil); err == nil || cl != nil {
+		t.Fatalf("NewFromPrincipalName(nil cfg) = %v, %v; want error", cl, err)
+	}
+	if cl, err := NewFromPrincipalString("user@EXAMPLE.COM", nil); err == nil || cl != nil {
+		t.Fatalf("NewFromPrincipalString(nil cfg) = %v, %v; want error", cl, err)
 	}
 }
 
@@ -96,7 +116,7 @@ func TestKeyPreservesPasswordDerivationCause(t *testing.T) {
 	t.Parallel()
 
 	const password = "test-password"
-	cl := NewWithPassword("user", "EXAMPLE.ORG", password, config.New())
+	cl := mustNewWithPassword(t, "user", "EXAMPLE.ORG", password, config.New())
 	et, err := crypto.GetEtype(etypeid.AES128_CTS_HMAC_SHA1_96)
 	require.NoError(t, err)
 	paData, err := asn1.Marshal(types.PADataSequence{
@@ -104,9 +124,9 @@ func TestKeyPreservesPasswordDerivationCause(t *testing.T) {
 	})
 	require.NoError(t, err)
 	server := types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "krbtgt/EXAMPLE.ORG")
-	hint := messages.NewKRBError(server, cl.Credentials.Domain(), errorcode.KDC_ERR_PREAUTH_REQUIRED, "")
-	hint.CName = cl.Credentials.CName()
-	hint.CRealm = cl.Credentials.Domain()
+	hint := messages.NewKRBError(server, cl.Credentials().Domain(), errorcode.KDC_ERR_PREAUTH_REQUIRED, "")
+	hint.CName = cl.Credentials().CName()
+	hint.CRealm = cl.Credentials().Domain()
 	hint.EData = paData
 
 	key, kvno, err := cl.Key(et, 0, &hint)

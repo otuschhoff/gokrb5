@@ -41,7 +41,7 @@ func asPKINITClient(t *testing.T, assume, freshness bool) (*Client, messages.ASR
 	cfg := config.New()
 	cfg.LibDefaults.DNSLookupKDC = true
 	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{17}
-	cl := NewWithPassword("user", exchangeFixtureRealm, "password", cfg,
+	cl := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", cfg,
 		PKINITIdentity(&pkinit.Identity{
 			Chain:       nil,
 			SID:         "",
@@ -82,7 +82,7 @@ func asPKINITAuthPack(t *testing.T, request messages.ASReq) pkinit.AuthPack {
 		}
 		var encoded pkinit.PAPKAsReq
 		require.NoError(t, encoded.Unmarshal(pa.PADataValue))
-		signed, err := pkinit.VerifySignedData(encoded.SignedAuthPack, pkinit.OIDPKINITAuthData)
+		signed, err := pkinit.VerifySignedData(encoded.SignedAuthPack, pkinit.OIDPKINITAuthData())
 		require.NoError(t, err)
 		var pack pkinit.AuthPack
 		require.NoError(t, pack.Unmarshal(signed.Content))

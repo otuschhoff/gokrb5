@@ -104,7 +104,7 @@ func ValidateKDCCertificate(signed *VerifiedSignedData, policy KDCCertificatePol
 	}
 	switch ekuMode {
 	case KDCEKUKDCAuthentication:
-		if !certificateHasEKU(signed.Signer, OIDPKINITKDC) {
+		if !certificateHasEKU(signed.Signer, OIDPKINITKDC()) {
 			return nil, errors.New("PKINIT KDC certificate lacks KDC Authentication EKU")
 		}
 	case KDCEKUServerAuth:

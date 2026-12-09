@@ -20,7 +20,7 @@ func TestClientS4U2SelfAD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cl := NewWithKeytab(machine.Components[0], machine.Realm, env.Keytab, env.Config, adSettings()...)
+	cl := mustNewWithKeytab(t, machine.Components[0], machine.Realm, env.Keytab, env.Config, adSettings()...)
 	if ierr := cl.Login(); ierr != nil {
 		t.Fatalf("service login failed: %v", ierr)
 	}

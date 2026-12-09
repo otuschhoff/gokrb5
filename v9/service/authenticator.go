@@ -51,7 +51,11 @@ func (a KRB5BasicAuthenticator) Authenticate() (credentials.Identity, bool, erro
 		err = fmt.Errorf("could not parse basic authentication header: %w", err)
 		return i, ok, err
 	}
-	cl := client.NewWithPassword(a.username, a.realm, a.password, a.clientConfig)
+	cl, err := client.NewWithPassword(a.username, a.realm, a.password, a.clientConfig)
+	if err != nil {
+		err = fmt.Errorf("could not create client: %w", err)
+		return i, ok, err
+	}
 	err = cl.Login()
 	if err != nil {
 		// Username and/or password could be wrong
@@ -68,12 +72,12 @@ func (a KRB5BasicAuthenticator) Authenticate() (credentials.Identity, bool, erro
 		err = fmt.Errorf("could not decrypt service ticket: %w", err)
 		return i, ok, err
 	}
-	cl.Credentials.SetAuthTime(time.Now().UTC())
-	if err = attachPACCredentials(cl.Credentials, &tkt, a.serviceSettings); err != nil {
+	cl.Credentials().SetAuthTime(time.Now().UTC())
+	if err = attachPACCredentials(cl.Credentials(), &tkt, a.serviceSettings); err != nil {
 		return i, ok, err
 	}
-	cl.Credentials.SetAuthenticated(true)
-	return cl.Credentials, true, nil
+	cl.Credentials().SetAuthenticated(true)
+	return cl.Credentials(), true, nil
 }
 
 // Mechanism returns the authentication mechanism.

@@ -523,7 +523,10 @@ func TestRenewAndPasswordChangeFailures(t *testing.T) {
 		t.Fatalf("offline renewal = %d, %q", code, stderr.String())
 	}
 
-	cl := client.NewWithPassword("user", "EXAMPLE.ORG", "old", config.New())
+	cl, err := client.NewWithPassword("user", "EXAMPLE.ORG", "old", config.New())
+	if err != nil {
+		t.Fatal(err)
+	}
 	stderr.Reset()
 	err = changeExpiredPassword(cl, exampleUser, strings.NewReader("first\nsecond\n"), &stderr, true)
 	assert.EqualError(t, err, "Password mismatch")

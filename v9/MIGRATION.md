@@ -88,3 +88,66 @@ import "github.com/otuschhoff/gokrb5/v9/pac/mstypes"
 - **Buffer-reuse marshaling (`AppendMarshal`):**
   - Added `(*messages.APReq).AppendMarshal(dst []byte) ([]byte, error)` and
     `(*credentials.CCache).AppendMarshal(dst []byte) ([]byte, error)`.
+
+## Phase V9-3 Changes (Security, Secret Hygiene, and Lifecycle Hardening)
+
+### 1. Keytab secret redaction & explicit `Clear()` zeroing helpers (S-01)
+
+- `keytab.Entry.String()` now redacts raw key material as `[REDACTED]` instead
+  of hex-encoding the secret key bytes. Use `Entry.FormatWithKeys()` when
+  explicit hex output is required for diagnostics.
+- `(*keytab.Keytab).JSON()` omits raw key bytes (`types.EncryptionKey.KeyValue`
+  is tagged `json:"-"`).
+- Added explicit in-place zeroing helpers: `(*types.EncryptionKey).Clear()`,
+  `(*keytab.Keytab).Clear()`, and `(*credentials.Credentials).Clear()`.
+  `(*client.Client).Destroy()` now invokes `Clear()` on the client's credentials.
+
+### 2. Read-only accessors replace mutable exported globals (S-02)
+
+- `iana/etypeid`: unexported `ETypesByName` and `ETypesByID`; use
+  `etypeid.LookupByName(name)` / `etypeid.LookupByID(id)` (or
+  `etypeid.EtypeSupported(name)`).
+- `negoex`: replaced mutable `var PKU2UAuthScheme` with `func PKU2UAuthScheme() AuthScheme`.
+- `pkinit`: replaced all 11 mutable exported `var OID*` slices (`OIDPKINITAuthData`,
+  `OIDPKINITDHKeyData`, `OIDPKINITRKeyData`, `OIDPKINITClientAuth`, `OIDPKINITKDC`,
+  `OIDPKINITSAN`, `OIDKDFSHA1`, `OIDKDFSHA256`, `OIDKDFSHA384`, `OIDKDFSHA512`,
+  `OIDDHPublicNumber`) with functions returning fresh `asn1.ObjectIdentifier` values.
+
+### 3. Lifecycle-managed `service.ReplayStore` replaces global singleton (S-03)
+
+- Removed the process-wide `service.GetReplayCache` singleton and its unbounded
+  background goroutine.
+- Added the `service.ReplayStore` interface, `service.NewReplayCache(d time.Duration) *service.Cache`,
+  `(*service.Cache).Close() error`, and the `service.ReplayCache(store)` option
+  on `service.Settings` (defaulting to an owned in-memory `*service.Cache`;
+  `spnego.SPNEGOKRB5Authenticate` creates one shared middleware-scoped cache).
+
+### 4. Encapsulated `client.Client` fields & validated constructors (S-04)
+
+- Unexported `Client.Credentials` and `Client.Config`; use `cl.Credentials()`
+  and `cl.Config()`.
+- `client.NewWithPassword`, `client.NewWithKeytab`, and
+  `client.NewFromPrincipalName` now validate inputs (non-nil `*config.Config`,
+  and non-nil `*keytab.Keytab` for `NewWithKeytab`) and return `(*Client, error)`:
+
+```go
+// Before (v8)
+cl := client.NewWithKeytab("user", "EXAMPLE.COM", kt, cfg)
+realm := cl.Credentials.Realm()
+
+// After (v9)
+cl, err := client.NewWithKeytab("user", "EXAMPLE.COM", kt, cfg)
+if err != nil {
+    return err
+}
+realm := cl.Credentials().Realm()
+```
+
+### 5. User-to-user acceptor decryption via `service.TicketKeyProvider` (S-05)
+
+- Added `service.TicketKeyProvider`, `service.TicketKeyProviderFunc`,
+  `service.WithTicketKeyProvider(provider)`, and `(*messages.APReq).VerifyWithKey`.
+- When `APOptionUseSessionKey` is set on an incoming `AP_REQ` and a
+  `TicketKeyProvider` is configured on `service.Settings`, `service.VerifyAPREQ`
+  decrypts the ticket with the provided session key; without a provider it
+  continues to fail closed.

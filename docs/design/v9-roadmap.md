@@ -165,6 +165,10 @@ A `v9` major release unlocks five categories of improvement:
 
 ### Phase V9-3 — Security, secret hygiene, and lifecycle hardening
 
+- **Status:** **complete** (2026-12-09; S-01–S-05 implemented; 0 canonical lint
+  issues on both v8 and v9 including NilAway; `go test -race -count=20 ./service/...`,
+  full `v9` race tests, `adintegration` build tags, cross-OS builds, and all 5
+  examples pass)
 - **Scope:** S-01, S-02, S-03, S-04, S-05.
 - **Steps:**
   1. Redact key material in `keytab.Entry.String()` / `Keytab.JSON()` by

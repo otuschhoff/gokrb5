@@ -10,7 +10,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/otuschhoff/gokrb5/v9/client"
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
@@ -218,7 +217,7 @@ func TestRawAPReqPreservesProtocolError(t *testing.T) {
 func TestKRB5TokenAPREQRetainsDelegationError(t *testing.T) {
 	t.Parallel()
 
-	cl := client.NewWithPassword("user", "EXAMPLE.COM", "", config.New())
+	cl := mustSPNEGOClientWithPassword(t, "user", "EXAMPLE.COM", "", config.New())
 	var options KRB5TokenAPREQOptions
 	options.Delegate = true
 	var ticket messages.Ticket
@@ -309,16 +308,11 @@ func TestKRB5Token_newAuthenticator(t *testing.T) {
 
 func TestNewAPREQKRB5Token_and_Marshal(t *testing.T) {
 	t.Parallel()
-	creds := credentials.New("hftsai", testdata.TEST_REALM)
-	creds.SetCName(types.PrincipalName{
+	cl := mustSPNEGOClientWithPassword(t, "hftsai", testdata.TEST_REALM, "", config.New())
+	cl.Credentials().SetCName(types.PrincipalName{
 		NameType:   nametype.KRB_NT_PRINCIPAL,
 		NameString: testdata.TEST_PRINCIPALNAME_NAMESTRING,
 	})
-	cl := client.Client{
-		Config: nil,
-
-		Credentials: creds,
-	}
 
 	var tkt messages.Ticket
 	b, err := hex.DecodeString(testdata.MarshaledKRB5ticket)
@@ -335,7 +329,7 @@ func TestNewAPREQKRB5Token_and_Marshal(t *testing.T) {
 		KeyValue: make([]byte, 32),
 	}
 
-	mt, err := NewKRB5TokenAPREQ(&cl, tkt, key, []int{gssapi.ContextFlagInteg, gssapi.ContextFlagConf}, []int{})
+	mt, err := NewKRB5TokenAPREQ(cl, tkt, key, []int{gssapi.ContextFlagInteg, gssapi.ContextFlagConf}, []int{})
 	if err != nil {
 		t.Fatalf("Error creating KRB5Token: %v", err)
 	}
@@ -358,15 +352,11 @@ func TestNewAPREQKRB5Token_and_Marshal(t *testing.T) {
 
 func TestNewAPREQKRB5TokenWithOptions(t *testing.T) {
 	t.Parallel()
-	creds := credentials.New("hftsai", testdata.TEST_REALM)
-	creds.SetCName(types.PrincipalName{
+	cl := mustSPNEGOClientWithPassword(t, "hftsai", testdata.TEST_REALM, "", config.New())
+	cl.Credentials().SetCName(types.PrincipalName{
 		NameType:   nametype.KRB_NT_PRINCIPAL,
 		NameString: testdata.TEST_PRINCIPALNAME_NAMESTRING,
 	})
-	cl := client.Client{
-		Config:      nil,
-		Credentials: creds,
-	}
 	var tkt messages.Ticket
 	ticketBytes, err := hex.DecodeString(testdata.MarshaledKRB5ticket)
 	require.NoError(t, err)
@@ -379,7 +369,7 @@ func TestNewAPREQKRB5TokenWithOptions(t *testing.T) {
 	}
 	delegated := []byte{0x76, 0x00}
 
-	mt, err := NewKRB5TokenAPREQWithOptions(&cl, tkt, key, KRB5TokenAPREQOptions{
+	mt, err := NewKRB5TokenAPREQWithOptions(cl, tkt, key, KRB5TokenAPREQOptions{
 		APOptions:           nil,
 		MechTypes:           nil,
 		Delegate:            false,
@@ -402,22 +392,18 @@ func TestNewAPREQKRB5TokenWithOptions(t *testing.T) {
 
 func TestNewAPREQKRB5TokenMutualAndCBTOptions(t *testing.T) {
 	t.Parallel()
-	creds := credentials.New("hftsai", testdata.TEST_REALM)
-	creds.SetCName(types.PrincipalName{
+	cl := mustSPNEGOClientWithPassword(t, "hftsai", testdata.TEST_REALM, "", config.New())
+	cl.Credentials().SetCName(types.PrincipalName{
 		NameType:   nametype.KRB_NT_PRINCIPAL,
 		NameString: testdata.TEST_PRINCIPALNAME_NAMESTRING,
 	})
-	cl := client.Client{
-		Config:      nil,
-		Credentials: creds,
-	}
 	var tkt messages.Ticket
 	ticketBytes, err := hex.DecodeString(testdata.MarshaledKRB5ticket)
 	require.NoError(t, err)
 	require.NoError(t, tkt.Unmarshal(ticketBytes))
 	key := types.EncryptionKey{KeyType: 18, KeyValue: make([]byte, 32)}
 
-	mt, err := NewKRB5TokenAPREQWithOptions(&cl, tkt, key, KRB5TokenAPREQOptions{
+	mt, err := NewKRB5TokenAPREQWithOptions(cl, tkt, key, KRB5TokenAPREQOptions{
 		APOptions:           nil,
 		MechTypes:           nil,
 		DelegatedCredential: nil,
@@ -453,19 +439,15 @@ func TestNewAPREQKRB5TokenMutualAndCBTOptions(t *testing.T) {
 
 func TestNewAPREQKRB5TokenRejectsDelegationWithoutFlag(t *testing.T) {
 	t.Parallel()
-	creds := credentials.New("hftsai", testdata.TEST_REALM)
-	creds.SetCName(types.PrincipalName{
+	cl := mustSPNEGOClientWithPassword(t, "hftsai", testdata.TEST_REALM, "", config.New())
+	cl.Credentials().SetCName(types.PrincipalName{
 		NameType:   nametype.KRB_NT_PRINCIPAL,
 		NameString: testdata.TEST_PRINCIPALNAME_NAMESTRING,
 	})
-	cl := client.Client{
-		Config:      nil,
-		Credentials: creds,
-	}
 
 	var ticket messages.Ticket
 	var key types.EncryptionKey
-	_, err := NewKRB5TokenAPREQWithOptions(&cl, ticket, key, KRB5TokenAPREQOptions{
+	_, err := NewKRB5TokenAPREQWithOptions(cl, ticket, key, KRB5TokenAPREQOptions{
 		GSSAPIFlags:         nil,
 		APOptions:           nil,
 		MechTypes:           nil,

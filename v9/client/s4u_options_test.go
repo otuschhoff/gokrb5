@@ -46,7 +46,7 @@ func TestS4UIdentityForTicket(t *testing.T) {
 		emptyFlags         asn1.BitString
 	)
 
-	client := NewWithPassword("service", s4uOptionsTestRealm, "unused", config.New())
+	client := mustNewWithPassword(t, "service", s4uOptionsTestRealm, "unused", config.New())
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
 	ticket := s4uTestTicket(s4uOptionsTestRealm, "HTTP/service.example.com")
 	now := time.Now().UTC()
@@ -131,7 +131,7 @@ func TestS4UForwardableCacheBoundary(t *testing.T) {
 		emptyKey           types.EncryptionKey
 	)
 
-	client := NewWithPassword("service", s4uOptionsTestRealm, "unused", config.New())
+	client := mustNewWithPassword(t, "service", s4uOptionsTestRealm, "unused", config.New())
 	user := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "alice")
 	spn := "HTTP/service.example.com"
 	now := time.Now().UTC()

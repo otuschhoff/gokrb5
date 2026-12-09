@@ -135,13 +135,13 @@ func DeriveLegacyReplyKey(sharedSecret, clientNonce, serverNonce []byte, etypeID
 
 func kdfHash(oid []int) (func() hash.Hash, error) {
 	switch {
-	case OIDKDFSHA1.Equal(oid):
+	case OIDKDFSHA1().Equal(oid):
 		return sha1.New, nil
-	case OIDKDFSHA256.Equal(oid):
+	case OIDKDFSHA256().Equal(oid):
 		return sha256.New, nil
-	case OIDKDFSHA384.Equal(oid):
+	case OIDKDFSHA384().Equal(oid):
 		return sha512.New384, nil
-	case OIDKDFSHA512.Equal(oid):
+	case OIDKDFSHA512().Equal(oid):
 		return sha512.New, nil
 	default:
 		return nil, fmt.Errorf("unsupported PKINIT KDF OID %v", oid)
