@@ -502,12 +502,113 @@ func TestDCEContextExchangeRejectsWrongFinalSequence(t *testing.T) {
 		CTime:          time.Now().UTC(),
 		Cusec:          microseconds(time.Now().UTC()),
 		SequenceNumber: acceptor.sequenceNumber + 1,
-	}, acceptor.contextKey)
+	}, acceptor.replyKey)
 	require.NoError(t, err)
 	wrongToken := NewKRB5TokenAPREP(wrongFinal, true)
 	authenticated, _, status = acceptor.ContinueSecContext(&wrongToken)
 	require.False(t, authenticated)
 	require.Equal(t, gssapi.StatusDefectiveToken, status.Code)
+}
+
+func TestDCEContextExchangeTicketKeyFallbackAndLeg3RoundTrip(t *testing.T) {
+	initiator, _, _ := newContextExchange(
+		t,
+		[]int{gssapi.ContextFlagDCEStyle, gssapi.ContextFlagInteg, gssapi.ContextFlagConf},
+	)
+	_, hasKeyBefore := initiator.SessionKey()
+	require.False(t, hasKeyBefore)
+
+	acceptorSubkey := types.EncryptionKey{
+		KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
+		KeyValue: []byte("0123456789abcdef0123456789abcdef"),
+	}
+	const acceptorSequence = 12345
+	serverTime := time.Now().UTC().Truncate(time.Second)
+	const serverUsec = 54321
+
+	// Windows / MIT krb5 encrypts Leg-2 AP-REP with the ticket session key (not the initiator subkey).
+	leg2Reply, err := messages.NewAPRep(messages.EncAPRepPart{
+		CTime:          serverTime,
+		Cusec:          serverUsec,
+		Subkey:         acceptorSubkey,
+		SequenceNumber: acceptorSequence,
+	}, initiator.ticketKey)
+	require.NoError(t, err)
+	leg2Token := NewKRB5TokenAPREP(leg2Reply, true)
+
+	authenticated, _, status := initiator.ContinueSecContext(&leg2Token)
+	require.True(t, authenticated, status.Error())
+	require.Equal(t, gssapi.StatusComplete, status.Code)
+	require.Equal(t, acceptorSubkey, initiator.contextKey)
+
+	gotKey, ok := initiator.SessionKey()
+	require.True(t, ok)
+	require.Equal(t, acceptorSubkey, gotKey)
+
+	// Leg-3 AP-REP must be encrypted with the ticket session key and echo acceptorSequence & timestamp.
+	leg3Token := mustSPNEGOTestType[*KRB5Token](t, initiator.ResponseToken())
+	require.True(t, leg3Token.raw)
+	require.True(t, leg3Token.IsAPRep())
+	require.NoError(t, leg3Token.APRep.VerifyDCE(initiator.ticketKey, acceptorSequence, true, 5*time.Minute))
+	require.True(t, leg3Token.APRep.DecryptedEncPart.CTime.Equal(serverTime))
+	require.Equal(t, serverUsec, leg3Token.APRep.DecryptedEncPart.Cusec)
+
+	// Verify per-message WrapEx / UnwrapEx interop using the negotiated acceptor subkey and sequence numbers.
+	initiatorSeq, err := sequenceNumberUint64(initiator.authenticator.SeqNumber)
+	require.NoError(t, err)
+	acceptorCtx, err := gssapi.NewSecurityContext(acceptorSubkey, false, acceptorSequence, initiatorSeq, true)
+	require.NoError(t, err)
+	initiatorExt := mustSPNEGOTestType[gssapi.ExtendedMessageProtector](t, initiator.SecurityContext())
+
+	aad := []byte("DCE-RPC-HDR")
+	stubPlain := []byte("DCE-RPC-STUB-PAYLOAD")
+	stub := append([]byte(nil), stubPlain...)
+	wrapTrailer, err := initiatorExt.WrapEx([]gssapi.IOVBuffer{
+		{Type: gssapi.IOVBufferSignOnly, Data: aad},
+		{Type: gssapi.IOVBufferData, Data: stub},
+	})
+	require.NoError(t, err)
+	require.NoError(t, acceptorCtx.UnwrapEx([]gssapi.IOVBuffer{
+		{Type: gssapi.IOVBufferSignOnly, Data: aad},
+		{Type: gssapi.IOVBufferData, Data: stub},
+	}, wrapTrailer))
+	require.Equal(t, stubPlain, stub)
+}
+
+func TestSPNEGOFramedDCEContextExchange(t *testing.T) {
+	initiator, acceptor, initial := newContextExchangeWithOptions(t, KRB5TokenAPREQOptions{
+		GSSAPIFlags:     []int{gssapi.ContextFlagDCEStyle, gssapi.ContextFlagInteg, gssapi.ContextFlagConf},
+		SPNEGOFramedDCE: true,
+	})
+	initialSPNEGO := mustSPNEGOTestType[*SPNEGOToken](t, initial)
+	require.True(t, initialSPNEGO.Init)
+
+	authenticated, _, status := acceptor.AcceptSecContext(initialSPNEGO)
+	require.False(t, authenticated)
+	require.Equal(t, gssapi.StatusContinueNeeded, status.Code)
+	leg2 := mustSPNEGOTestType[*SPNEGOToken](t, acceptor.ResponseToken())
+	require.True(t, leg2.Resp)
+	require.Equal(t, NegStateAcceptIncomplete, leg2.NegTokenResp.State())
+	require.NotEmpty(t, leg2.NegTokenResp.ResponseToken)
+
+	authenticated, _, status = initiator.ContinueSecContext(leg2)
+	require.True(t, authenticated, status.Error())
+	require.Equal(t, gssapi.StatusComplete, status.Code)
+	leg3 := mustSPNEGOTestType[*SPNEGOToken](t, initiator.ResponseToken())
+	require.True(t, leg3.Resp)
+	require.Equal(t, NegStateAcceptIncomplete, leg3.NegTokenResp.State())
+	require.NotEmpty(t, leg3.NegTokenResp.ResponseToken)
+
+	authenticated, _, status = acceptor.ContinueSecContext(leg3)
+	require.True(t, authenticated, status.Error())
+	require.Equal(t, gssapi.StatusComplete, status.Code)
+
+	initKey, ok := initiator.SessionKey()
+	require.True(t, ok)
+	accKey, ok := acceptor.SessionKey()
+	require.True(t, ok)
+	require.Equal(t, initKey, accKey)
+	requireSecurityContextsExchange(t, initiator, acceptor)
 }
 
 func TestSPNEGOInvalidAcceptorTokens(t *testing.T) {

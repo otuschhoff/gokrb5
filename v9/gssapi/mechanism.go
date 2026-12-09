@@ -21,6 +21,42 @@ type MessageProtector interface {
 	VerifyMIC(message, token []byte) error
 }
 
+// IOVBufferType identifies the role of an ordered buffer in an RFC 4121
+// AEAD / IOV wrap or unwrap operation.
+type IOVBufferType uint8
+
+const (
+	// IOVBufferSignOnly marks associated data that is integrity-protected
+	// (authenticated) without modifying its bytes.
+	IOVBufferSignOnly IOVBufferType = iota + 1
+	// IOVBufferData marks payload data that is both integrity-protected
+	// and encrypted or decrypted in-place.
+	IOVBufferData
+)
+
+// IOVBuffer describes a single ordered buffer passed to WrapEx or UnwrapEx.
+type IOVBuffer struct {
+	Type IOVBufferType
+	Data []byte
+}
+
+// ExtendedMessageProtector provides RFC 4121 AEAD / IOV per-message protection
+// for protocols such as MS-RPCE where sealed buffers are encrypted in-place
+// while associated data is authenticated and a detached Wrap token trailer is
+// emitted.
+type ExtendedMessageProtector interface {
+	WrapEx(buffers []IOVBuffer) (trailer []byte, err error)
+	UnwrapEx(buffers []IOVBuffer, trailer []byte) error
+	MICSize() int
+	WrapExSize() int
+}
+
+// SessionKeyProvider exposes the negotiated session key of an established
+// security context.
+type SessionKeyProvider interface {
+	SessionKey() (types.EncryptionKey, bool)
+}
+
 // NegoExKeyProvider supplies keys for local and peer NEGOEX VERIFY messages.
 type NegoExKeyProvider interface {
 	// NegoExKey protects locally generated NEGOEX VERIFY messages.

@@ -1,5 +1,50 @@
 # Changelog
 
+## [v9.1.0] - 2026-12-09
+
+### Added
+
+- **RFC 4121 AEAD / IOV `WrapEx` and `UnwrapEx`** (`v9/gssapi/mechanism.go`,
+  `v9/gssapi/security_context.go`):
+  - Added `IOVBufferType` (`IOVBufferSignOnly`, `IOVBufferData`), `IOVBuffer`,
+    and the `ExtendedMessageProtector` interface.
+  - Implemented `(*SecurityContext).WrapEx` and `(*SecurityContext).UnwrapEx`
+    for MS-RPCE `AuthLevelPktPrivacy` / DCE-style framing across all four AES
+    enctypes (`AES128_CTS_HMAC_SHA1_96`, `AES256_CTS_HMAC_SHA1_96`,
+    `AES128_CTS_HMAC_SHA256_128`, `AES256_CTS_HMAC_SHA384_192`), encrypting
+    sealed buffers in-place while authenticating ordered associated data and
+    emitting a detached RFC 4121 Wrap trailer rotated with `EC = 16` and
+    `RRC = 16 + hmacLen` (with `UnwrapEx` accepting both DCE-style and strict
+    RFC 4121 rotation counts).
+- **Trailer size helpers** (`v9/gssapi/security_context.go`):
+  - Added `(*SecurityContext).MICSize() int` and
+    `(*SecurityContext).WrapExSize() int` (also exposed on
+    `ExtendedMessageProtector`) so callers such as DCE/RPC can compute
+    `AuthLength` and `FragLength` before signing or sealing.
+- **Dedicated `SessionKey()` accessor** (`v9/gssapi/mechanism.go`,
+  `v9/gssapi/security_context.go`, `v9/spnego/spnego.go`):
+  - Added `SessionKeyProvider`, `(*SecurityContext).SessionKey() (types.EncryptionKey, bool)`,
+    and `(*SPNEGO).SessionKey() (types.EncryptionKey, bool)` returning a
+    defensive copy of the negotiated context key.
+- **`gssapi.ContextFlagIdentify`** (`v9/gssapi/context_flags.go`):
+  - Exported `ContextFlagIdentify = 0x2000` (`GSS_C_IDENTIFY_FLAG` per MS-KILE).
+- **SPNEGO-framed DCE-style option** (`v9/spnego/krb5_token.go`,
+  `v9/spnego/spnego.go`):
+  - Added `KRB5TokenAPREQOptions.SPNEGOFramedDCE` so `ContextFlagDCEStyle` can
+    negotiate over SPNEGO `NegTokenInit`/`NegTokenResp` framing (as used by
+    MS-RPCE `AuthTypeGSSNegotiate`) instead of forcing raw `KRB5Token` framing.
+
+### Fixed
+
+- **DCE-style 3-leg Kerberos handshake interop** (`v9/spnego/spnego.go`):
+  - Added `s.replyKey` → `s.ticketKey` fallback in `continueDCEInitiator` when
+    verifying the leg-2 `AP-REP` (matching `verifyInitiatorAPRep`).
+  - Encrypted the leg-3 `AP-REP` in `dceFinalReply` with the verified
+    reply/ticket key rather than the acceptor subkey, echoing the peer's
+    `CTime`/`Cusec` and acceptor `SequenceNumber` with no subkey, and updated
+    `continueDCEAcceptor` to verify leg-3 with `s.replyKey` → `s.ticketKey`
+    fallback for MS-KILE / Windows DCE-RPC interoperability.
+
 ## [v9.0.2] - 2026-12-09
 
 ### Fixed

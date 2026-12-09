@@ -12,6 +12,7 @@ const (
 	ContextFlagInteg         = 32
 	ContextFlagAnon          = 64
 	ContextFlagDCEStyle      = 0x1000
+	ContextFlagIdentify      = 0x2000
 	ContextFlagExtendedError = 0x4000
 )
 

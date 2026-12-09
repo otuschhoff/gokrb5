@@ -139,7 +139,8 @@ func (s *SPNEGO) InitSecContext() (gssapi.ContextToken, error) {
 			return &SPNEGOToken{}, fmt.Errorf("could not create security context: %w", err)
 		}
 	}
-	if contextFlagSet(s.initiatorOptions.GSSAPIFlags, gssapi.ContextFlagDCEStyle) {
+	if contextFlagSet(s.initiatorOptions.GSSAPIFlags, gssapi.ContextFlagDCEStyle) &&
+		!s.initiatorOptions.SPNEGOFramedDCE {
 		mechanismToken.raw = true
 		return mechanismToken, nil
 	}
@@ -231,6 +232,19 @@ func (s *SPNEGO) SecurityContext() gssapi.Context {
 	return s.securityContext
 }
 
+// SessionKey returns a copy of the negotiated context session key once the
+// security context has been established.
+func (s *SPNEGO) SessionKey() (types.EncryptionKey, bool) {
+	if s == nil || s.securityContext == nil {
+		var key types.EncryptionKey
+		return key, false
+	}
+	if provider, ok := s.securityContext.(gssapi.SessionKeyProvider); ok {
+		return provider.SessionKey()
+	}
+	return s.securityContext.NegoExKey()
+}
+
 // ContinueSecContext processes a mutual-authentication response or DCE final leg.
 func (s *SPNEGO) ContinueSecContext(ct gssapi.ContextToken) (bool, context.Context, gssapi.Status) {
 	if s.client != nil && !contextFlagSet(s.initiatorOptions.GSSAPIFlags, gssapi.ContextFlagDCEStyle) {
@@ -241,7 +255,7 @@ func (s *SPNEGO) ContinueSecContext(ct gssapi.ContextToken) (bool, context.Conte
 		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
 	}
 	if s.client != nil {
-		return s.continueDCEInitiator(ct, &mechanismToken.APRep)
+		return s.continueDCEInitiator(ct, mechanismToken)
 	}
 	return s.continueDCEAcceptor(&mechanismToken.APRep)
 }
@@ -351,13 +365,21 @@ func (s *SPNEGO) acceptWithoutMutual(key types.EncryptionKey, selection acceptor
 }
 
 func (s *SPNEGO) acceptMutual(mechanismToken *KRB5Token, selection acceptorSelection) (bool, error) {
-	replyToken, err := s.buildAcceptorReply(mechanismToken)
+	replyToken, dceStyle, err := s.buildAcceptorReply(mechanismToken)
 	if err != nil {
 		return false, err
 	}
-	if replyToken.raw {
+	if dceStyle {
 		s.dcePending = true
-		s.responseToken = &replyToken
+		if replyToken.raw {
+			s.responseToken = &replyToken
+			return false, nil
+		}
+		replyBytes, marshalErr := replyToken.Marshal()
+		if marshalErr != nil {
+			return false, marshalErr
+		}
+		s.setNegotiationResponse(mechanismResponse(NegStateAcceptIncomplete, selection.mechanism, replyBytes))
 		return false, nil
 	}
 	replyBytes, err := replyToken.Marshal()
@@ -367,21 +389,21 @@ func (s *SPNEGO) acceptMutual(mechanismToken *KRB5Token, selection acceptorSelec
 	return s.acceptWithResponse(selection, replyBytes)
 }
 
-func (s *SPNEGO) buildAcceptorReply(mechanismToken *KRB5Token) (KRB5Token, error) {
+func (s *SPNEGO) buildAcceptorReply(mechanismToken *KRB5Token) (KRB5Token, bool, error) {
 	if len(mechanismToken.replyKey.KeyValue) == 0 {
-		return KRB5Token{}, errors.New("AP_REP reply key is missing")
+		return KRB5Token{}, false, errors.New("AP_REP reply key is missing")
 	}
 	et, err := krbcrypto.GetEtype(mechanismToken.replyKey.KeyType)
 	if err != nil {
-		return KRB5Token{}, fmt.Errorf("%w", err)
+		return KRB5Token{}, false, fmt.Errorf("%w", err)
 	}
 	acceptorSubkey, err := types.GenerateEncryptionKey(et)
 	if err != nil {
-		return KRB5Token{}, fmt.Errorf("%w", err)
+		return KRB5Token{}, false, fmt.Errorf("%w", err)
 	}
 	sequenceNumber, err := randomSequenceNumber()
 	if err != nil {
-		return KRB5Token{}, err
+		return KRB5Token{}, false, err
 	}
 	dceStyle := mechanismToken.checksum.Flags&gssapi.ContextFlagDCEStyle != 0
 	part := messages.EncAPRepPart{
@@ -396,14 +418,16 @@ func (s *SPNEGO) buildAcceptorReply(mechanismToken *KRB5Token) (KRB5Token, error
 	}
 	reply, err := messages.NewAPRep(part, mechanismToken.replyKey)
 	if err != nil {
-		return KRB5Token{}, fmt.Errorf("%w", err)
+		return KRB5Token{}, false, fmt.Errorf("%w", err)
 	}
-	replyToken := NewKRB5TokenAPREP(reply, dceStyle)
+	replyToken := NewKRB5TokenAPREP(reply, mechanismToken.raw)
+	s.ticketKey = mechanismToken.APReq.Ticket.DecryptedEncPart.Key
+	s.replyKey = mechanismToken.replyKey
 	s.contextKey = acceptorSubkey
 	s.sequenceNumber = sequenceNumber
 	s.contextSend = sequenceNumber
 	s.acceptorSubkey = true
-	return replyToken, nil
+	return replyToken, dceStyle, nil
 }
 
 func (s *SPNEGO) acceptWithResponse(selection acceptorSelection, reply []byte) (bool, error) {
@@ -517,37 +541,85 @@ func (s *SPNEGO) continuationAPRep(ct gssapi.ContextToken) (*KRB5Token, error) {
 
 func (s *SPNEGO) continueDCEInitiator(
 	ct gssapi.ContextToken,
-	reply *messages.APRep,
+	mechanismToken *KRB5Token,
 ) (bool, context.Context, gssapi.Status) {
-	if err := reply.VerifyDCE(s.replyKey, -1, false, s.serviceSettings.MaxClockSkew()); err != nil {
+	spnegoToken, isSPNEGO := ct.(*SPNEGOToken)
+	if isSPNEGO {
+		if err := s.validateInitiatorResponse(&spnegoToken.NegTokenResp); err != nil {
+			return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusBadMech, Message: err.Error()}
+		}
+	}
+	reply := &mechanismToken.APRep
+	verifiedKey, err := s.verifyInitiatorDCEAPRep(reply)
+	if err != nil {
 		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
 	}
-	s.useAcceptorReply(&reply.DecryptedEncPart, s.replyKey)
-	if token, ok := ct.(*SPNEGOToken); ok {
-		if err := s.verifyResponseMIC(&token.NegTokenResp, s.requireMechMIC); err != nil {
+	s.useAcceptorReply(&reply.DecryptedEncPart, verifiedKey)
+	if isSPNEGO {
+		if err := s.verifyResponseMIC(&spnegoToken.NegTokenResp, s.requireMechMIC); err != nil {
 			return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusBadMIC, Message: err.Error()}
 		}
 	}
-	finalToken, err := s.dceFinalReply()
+	spnegoFramed := isSPNEGO || s.initiatorOptions.SPNEGOFramedDCE
+	finalToken, err := s.dceFinalReply(
+		verifiedKey,
+		reply.DecryptedEncPart.CTime,
+		reply.DecryptedEncPart.Cusec,
+		mechanismToken.raw,
+	)
 	if err != nil {
 		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusFailure, Message: err.Error()}
 	}
-	s.responseToken = &finalToken
+	if spnegoFramed {
+		finalBytes, marshalErr := finalToken.Marshal()
+		if marshalErr != nil {
+			return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusFailure, Message: marshalErr.Error()}
+		}
+		s.setNegotiationResponse(mechanismResponse(NegStateAcceptIncomplete, nil, finalBytes))
+	} else {
+		s.responseToken = &finalToken
+	}
 	return true, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
 }
 
-func (s *SPNEGO) dceFinalReply() (KRB5Token, error) {
-	now := time.Now().UTC()
+func (s *SPNEGO) verifyInitiatorDCEAPRep(reply *messages.APRep) (types.EncryptionKey, error) {
+	maxClockSkew := s.serviceSettings.MaxClockSkew()
+	subkeyErr := reply.VerifyDCE(s.replyKey, -1, false, maxClockSkew)
+	if subkeyErr == nil {
+		return s.replyKey, nil
+	}
+	if len(s.ticketKey.KeyValue) == 0 {
+		return types.EncryptionKey{}, fmt.Errorf("verify DCE AP_REP with authenticator subkey: %w", subkeyErr)
+	}
+	ticketErr := reply.VerifyDCE(s.ticketKey, -1, false, maxClockSkew)
+	if ticketErr == nil {
+		return s.ticketKey, nil
+	}
+	return types.EncryptionKey{}, fmt.Errorf(
+		"verify DCE AP_REP with authenticator subkey: %w; verify with ticket session key: %w", subkeyErr, ticketErr,
+	)
+}
+
+func (s *SPNEGO) dceFinalReply(
+	replyKey types.EncryptionKey,
+	peerTime time.Time,
+	peerUsec int,
+	raw bool,
+) (KRB5Token, error) {
+	if peerTime.IsZero() {
+		peerTime = time.Now().UTC()
+		peerUsec = microseconds(peerTime)
+	}
 	finalReply, err := messages.NewAPRep(messages.EncAPRepPart{
-		CTime:          now,
-		Cusec:          microseconds(now),
+		CTime:          peerTime,
+		Cusec:          peerUsec,
 		Subkey:         types.EncryptionKey{KeyType: 0, KeyValue: nil},
 		SequenceNumber: s.sequenceNumber,
-	}, s.contextKey)
+	}, replyKey)
 	if err != nil {
 		return KRB5Token{}, fmt.Errorf("%w", err)
 	}
-	finalToken := NewKRB5TokenAPREP(finalReply, true)
+	finalToken := NewKRB5TokenAPREP(finalReply, raw)
 	if contextErr := s.completeSecurityContext(true); contextErr != nil {
 		return KRB5Token{}, contextErr
 	}
@@ -561,7 +633,7 @@ func (s *SPNEGO) continueDCEAcceptor(reply *messages.APRep) (bool, context.Conte
 			Message: "no DCE context continuation is pending",
 		}
 	}
-	if err := reply.VerifyDCE(s.contextKey, s.sequenceNumber, true, s.serviceSettings.MaxClockSkew()); err != nil {
+	if err := s.verifyAcceptorDCEAPRep(reply); err != nil {
 		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusDefectiveToken, Message: err.Error()}
 	}
 	s.dcePending = false
@@ -570,6 +642,24 @@ func (s *SPNEGO) continueDCEAcceptor(reply *messages.APRep) (bool, context.Conte
 		return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusFailure, Message: err.Error()}
 	}
 	return true, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusComplete, Message: ""}
+}
+
+func (s *SPNEGO) verifyAcceptorDCEAPRep(reply *messages.APRep) error {
+	maxClockSkew := s.serviceSettings.MaxClockSkew()
+	subkeyErr := reply.VerifyDCE(s.replyKey, s.sequenceNumber, true, maxClockSkew)
+	if subkeyErr == nil {
+		return nil
+	}
+	if len(s.ticketKey.KeyValue) == 0 {
+		return fmt.Errorf("verify DCE final AP_REP with reply key: %w", subkeyErr)
+	}
+	ticketErr := reply.VerifyDCE(s.ticketKey, s.sequenceNumber, true, maxClockSkew)
+	if ticketErr == nil {
+		return nil
+	}
+	return fmt.Errorf(
+		"verify DCE final AP_REP with reply key: %w; verify with ticket session key: %w", subkeyErr, ticketErr,
+	)
 }
 
 func (s *SPNEGO) continueInitiator(ct gssapi.ContextToken) (bool, context.Context, gssapi.Status) {

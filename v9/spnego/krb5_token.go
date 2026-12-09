@@ -62,6 +62,10 @@ type KRB5TokenAPREQOptions struct {
 	Delegate            bool
 	ForceDelegation     bool
 	DelegationAddresses types.HostAddresses
+	// SPNEGOFramedDCE keeps DCE-style 3-leg Kerberos tokens wrapped in
+	// SPNEGO NegTokenInit / NegTokenResp framing (as used by MS-RPCE
+	// AuthTypeGSSNegotiate) instead of raw AP-REQ / AP-REP framing.
+	SPNEGOFramedDCE bool
 }
 
 // NewKRB5TokenAPREQ creates a new KRB5 token with AP_REQ.
