@@ -110,13 +110,7 @@ func destroyDirCCache(residual string) error {
 
 func listDirCCaches(residual string) ([]string, error) {
 	if subPath, isSub := strings.CutPrefix(residual, ":"); isSub {
-		if _, err := os.Stat(subPath); err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil, nil
-			}
-			return nil, fmt.Errorf("stat DIR subsidiary cache: %w", err)
-		}
-		return []string{CCacheSchemeDir + "::" + subPath}, nil
+		return listDirSubsidiary(subPath)
 	}
 	entries, err := os.ReadDir(residual)
 	if err != nil {
@@ -126,6 +120,20 @@ func listDirCCaches(residual string) ([]string, error) {
 		return nil, fmt.Errorf("read DIR credential cache directory: %w", err)
 	}
 	primaryName, _ := readDirPrimary(residual)
+	return collectDirCacheNames(residual, entries, primaryName), nil
+}
+
+func listDirSubsidiary(subPath string) ([]string, error) {
+	if _, err := os.Stat(subPath); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("stat DIR subsidiary cache: %w", err)
+	}
+	return []string{CCacheSchemeDir + "::" + subPath}, nil
+}
+
+func collectDirCacheNames(dir string, entries []os.DirEntry, primaryName string) []string {
 	names := make([]string, 0, len(entries))
 	var primaryFull string
 	for _, entry := range entries {
@@ -133,7 +141,7 @@ func listDirCCaches(residual string) ([]string, error) {
 		if entry.IsDir() || !strings.HasPrefix(name, randomCachePrefix) || !isSafeSingleFilename(name) {
 			continue
 		}
-		full := CCacheSchemeDir + "::" + filepath.Join(residual, name)
+		full := CCacheSchemeDir + "::" + filepath.Join(dir, name)
 		if name == primaryName {
 			primaryFull = full
 			continue
@@ -146,7 +154,7 @@ func listDirCCaches(residual string) ([]string, error) {
 		copy(names[1:], names)
 		names[0] = primaryFull
 	}
-	return names, nil
+	return names
 }
 
 // SwitchDirPrimary updates the primary subsidiary cache in a DIR collection

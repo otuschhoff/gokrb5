@@ -4,16 +4,20 @@ Status: authoritative remediation record. Phases 0-2 are complete, all Phase 3
 decomposition slices are implemented, and Phase 4's local coverage items are
 done (floor raised to 86.0%). Phase 5 slices 1-156 cleared the measured v8 lint
 backlog; Slice 157 made the full canonical v8 scan blocking in the lint job.
+A fresh quality, security, and heap-allocation review was conducted on
+2026-12-09 (Phase 6 below) covering the post-v8.6.0 `config` and `credentials`
+additions (`v8.6.1`/`v8.6.2` plus pending CI fixes).
 Making the status check required for merges is a branch-protection setting.
 Phase 3/4 interoperability and Windows runtime evidence remains an external CI
 obligation.
-Assessment date: 2026-11-17.
+Assessment date: 2026-11-17 (fresh review: 2026-12-09).
 Scope: `v8` module (`github.com/otuschhoff/gokrb5/v8`) only. Root-module v7
 refactoring and linting are out of scope; the v7 test workflow is unchanged.
 Original assessment revision: `26e11e9` plus the lint configuration and automation
 changes. Phase 1 follows the committed assessment at `d24235c`; Phase 2 follows
 the completed Phase 1 at `282e1bf`. Phase 3 slices follow the completed Phase 2
-at `632e87e`.
+at `632e87e`. Fresh 2026-12-09 review follows `ccacaaf` (`v8.6.2`) plus local
+working-tree CI fixes.
 The original checkout was two commits behind its existing `origin/main`
 reference; this assessment does not claim to cover those commits.
 
@@ -21,15 +25,16 @@ Navigation: [current state](#1-high-level-current-state),
 [measurements](#2-assessment-method-and-limits),
 [findings](#3-prioritized-findings),
 [execution phases](#4-phased-remediation-for-llm-execution),
+[2026-12-09 fresh review](#phase-6---2026-12-09-fresh-quality-and-heap-allocation-review),
 [automation](#5-automation-policy). Appendices retain historical evidence only.
 
 ## 1. High-level current state
 
 This roadmap covers only the active v8 development module:
 
-| Module | Role | Declared minimum Go | Assessment |
+| Module | Role | Declared minimum Go | Assessment (2026-12-09) |
 | --- | --- | --- | --- |
-| `v8`: `github.com/otuschhoff/gokrb5/v8` | Active development line | 1.26.0 | 88.3%-88.4% local cross-package statement coverage (Slice 128); 518 canonical lint findings after Slice 129 |
+| `v8`: `github.com/otuschhoff/gokrb5/v8` | Active development line | 1.26.0 | **88.1%** atomic cross-package statement coverage (`13,016/14,774`); **0** canonical lint findings (`scripts/lint.sh full`); **0** `govulncheck` symbol findings; Phase 6 heap & quality slices complete |
 
 The active module has substantial implementation and test coverage for keytab
 and ccache management, Kerberos authentication, FAST, S4U, PKINIT, GSS, SPNEGO,
@@ -3294,6 +3299,147 @@ then switch the full canonical scan from inventory-only to a blocking gate.
 Exit: each completed slice has no unexplained canonical findings; counts fall
 under unchanged scope; no public/wire behavior regressions; once clean, v8
 uses a blocking canonical scan without diff filtering.
+
+### Phase 6 - 2026-12-09 fresh quality and heap-allocation review
+
+Status: **complete** (Slices 1–3 implemented and verified on 2026-12-09).
+Scope: full `v8` module (`ccacaaf` / `v8.6.2` plus CI fixes and Phase 6 heap,
+coverage, benchmark, and lint slices).
+
+#### Tooling and verification matrix
+
+| Tool / Check | Command | Result |
+| --- | --- | --- |
+| Canonical lint + NilAway | `GOTOOLCHAIN=go1.26.11 bash scripts/lint.sh full` | **0 issues** (exit 0) |
+| Expanded advisory lint | `GOTOOLCHAIN=go1.26.11 bash scripts/lint.sh report` | **117 issues** (100% in new `v8.6.1`/`v8.6.2` `config`/`credentials` files; rest of `v8` remains at 0) |
+| Vulnerability scan | `GOTOOLCHAIN=go1.26.11 govulncheck ./...` (in `v8`) | **0 reachable vulnerabilities** (0 in imported packages; 8 uncalled in required modules) |
+| Static vet & module tidy | `go vet ./...`, `go mod tidy -diff`, `go -C examples mod tidy -diff` | **Clean** (exit 0) |
+| Atomic cross-package coverage | `GOTOOLCHAIN=go1.26.11 go test -covermode=atomic -coverpkg=./... ./...` | **87.8%** (`12,871 / 14,655` statements; CI floor is 86.0%) |
+| Race detector | `go test -race ./...` | **Pass** across all `v8` packages |
+| Benchmarks + pprof | `go test -bench=. -benchmem -count=3` + `go tool pprof -top -alloc_objects` | Measured across `credentials`, `pac`, and `spnego` |
+
+#### Current per-package statement coverage (2026-12-09)
+
+Measured with CI instrumentation (`-covermode=atomic -coverpkg=./...`, Go 1.26.11,
+Linux/amd64, deduplicated by source block):
+
+| Package | Coverage | Statements | Notes |
+| --- | ---: | ---: | --- |
+| `asn1tools`, `iana/*`, `krberror`, `test` | 100.0% | 85/85 | At ceiling |
+| `gssapi` | 98.5% | 454/461 | Above 90% target |
+| `crypto/common` | 98.2% | 55/56 | Above 90% target |
+| `config` | 96.0% | 624/650 | Includes new `include`/`includedir` loader |
+| `pac/internal/ndr` | 95.4% | 770/807 | Above 90% target |
+| `internal/fileio` | 94.9% | 37/39 | Atomic persistence |
+| `keytab` | 94.7% | 630/665 | Above 90% target |
+| `cmd/gokdestroy` | 94.6% | 35/37 | Multi-backend destroy |
+| `crypto` (and `rfc*` subpackages) | 91.0%–93.7% | 815/872 | Above 90% target |
+| `types` | 93.3% | 539/578 | Above 90% target |
+| `messages` | 91.4% | 874/956 | Above 90% target |
+| `cmd/goklist` | 90.3% | 93/103 | — |
+| `negoex` | 88.4% | 619/700 | — |
+| `pac` | 88.2% | 784/889 | Slightly below 90% decoder target (`pac` + `ndr` combined: 91.6%) |
+| `cmd/gokinit` / `pku2u` | 87.0% | 697/801 | — |
+| `kadmin` | 85.8% | 109/127 | — |
+| `spnego` | 85.2% | 1257/1475 | Above 75% auth target |
+| `service` | 84.8% | 246/290 | Above 75% auth target |
+| `test/ad` | 84.5% | 147/174 | — |
+| `client` | 83.7% | 1671/1997 | Above 75% auth target |
+| `credentials` | **82.1%** | 1296/1578 | **Dropped from 95.2%** after adding `MEMORY`/`DIR`/`KCM`/`KEYRING` (`ccache_keyring_linux.go` live keyctl paths + KCM/DIR error branches) |
+| `pkinit` | 80.2% | 956/1192 | Above 75% auth target |
+| `cmd/internal/krbcli` | **74.3%** | 133/179 | Lowest package in `v8` |
+| **Total** | **87.8%** | **12,871/14,655** | +1.8 pts above 86.0% CI floor |
+
+#### Current benchmark and heap-allocation baselines (2026-12-09)
+
+Measured on Linux/amd64 (`go1.27.1`, `-benchmem -count=3`):
+
+| Benchmark | ns/op (median) | B/op | allocs/op | Top `pprof -alloc_objects` drivers |
+| --- | ---: | ---: | ---: | --- |
+| `credentials/BenchmarkCCacheUnmarshal/V4TGT` | 2,234 | 1,000 | 19 | `parsePrincipal` unpreallocated `NameString`, `readBytes`/`readData` |
+| `credentials/BenchmarkCCacheUnmarshal/V4ServiceTicket` | 6,033 | 2,656 | 48 | `parsePrincipal` + per-credential slices |
+| `credentials/BenchmarkMemoryCCacheWriteLoad` | 9,006 | 3,256 | 93 | `parsePrincipal` (40.2%), `encoding/binary.Write` scalar boxing (28.9%), `bytes.Buffer` growth (9.6%) |
+| `credentials/BenchmarkKeyringStoreWriteLoad` | 10,764 | 4,204 | 128 | `parsePrincipal`, `encoding/binary.Write` scalar boxing, mock/store key payloads |
+| `pac/BenchmarkKerbValidationInfoUnmarshal/MicrosoftExample` | 107,569 | 2,608 | 59 | `reflect.MakeSlice`/`unsafe_NewArray` (58.7%), `(*Decoder).noteConformantValue` (14.1%), `readBytes` (4.7%) |
+| `pac/BenchmarkKerbValidationInfoUnmarshal/TestRealm` | 52,991 | 1,360 | 30 | Same NDR reflection + conformant tracker |
+| `spnego/BenchmarkUnmarshalNegToken/Init` | 8,158 | 2,640 | 43 | `gofork/encoding/asn1` tag splitting & reflection (85.3%: `strings.genSplit` 21.2%, `parseFieldParameters` 33.2%, `reflect.MakeSlice` 31.8%), `isNegTokenInit2` double-parse probe (22.8%) |
+| `spnego/BenchmarkUnmarshalNegToken/Resp` | 3,438 | 824 | 21 | `gofork/encoding/asn1` tag splitting & reflection |
+
+#### Prioritized quality and heap-allocation findings (Phase 6 backlog)
+
+##### Heap-allocation findings (`H-n`)
+
+| ID | Priority | Location | Evidence and impact | Recommended fix |
+| --- | --- | --- | --- | --- |
+| **H-01** | P1 | [v8/credentials/ccache_marshal.go](../../v8/credentials/ccache_marshal.go) (17 `binary.Read`/`binary.Write` calls) | `encoding/binary.Write` on scalar `int32`/`uint16` boxes every integer into `any` (**28.9% of all allocs** in `BenchmarkMemoryCCacheWriteLoad`). `marshalHeader` also allocates a temporary `bytes.Buffer`, and `CCache.Marshal` starts with a zero-capacity buffer (`bytes.growSlice` 9.6%). | Replace all scalar `binary.Write`/`binary.Read` calls with `binary.BigEndian.AppendUint16`/`AppendUint32` and `binary.BigEndian.Uint32` on a single pre-sized `[]byte` (or stack `[8]byte`). Patch header length in-place instead of allocating a temporary header buffer. |
+| **H-02** | P1 | [v8/credentials/ccache.go](../../v8/credentials/ccache.go) (`parsePrincipal`) | `princ.PrincipalName.NameString = append(...)` grows without capacity (**40.2% of all allocs** in `BenchmarkMemoryCCacheWriteLoad`). | Preallocate `NameString = make([]string, 0, nc)` when `nc > 0`. |
+| **H-03** | P1 | [v8/config/krb5conf.go](../../v8/config/krb5conf.go) (`scanConfigChunks`, lines 541–545) | Compiles **5 `regexp.MustCompile` regexes on every parsed `krb5.conf` file** (including every file loaded via `include`/`includedir`), causing substantial avoidable heap churn during config resolution. | Replace the 5 per-call regexes with zero-allocation `strings.TrimSpace` / prefix / `[section]` matching (no `regexp` package needed). |
+| **H-04** | P1 | [v8/spnego/negotiationToken.go](../../v8/spnego/negotiationToken.go) (`UnmarshalNegToken`, `isNegTokenInit2`) | **85.3%** of `BenchmarkUnmarshalNegToken/Init` allocations (43 allocs/op, 2,640 B/op) come from `gofork/encoding/asn1` tag-string splitting (`strings.genSplit`) and reflection; `isNegTokenInit2` does an extra speculative ASN.1 parse pass (**22.8%**). | Replace `NegTokenInit`/`NegTokenResp` unmarshaling and `isNegTokenInit2` probing with `golang.org/x/crypto/cryptobyte` (already a direct dependency in `v8/go.mod`), preserving exact wire compatibility and error behavior. |
+| **H-05** | P2 | [v8/pac/internal/ndr/decoder.go](../../v8/pac/internal/ndr/decoder.go) (`noteConformantValue`) & [v8/pac/internal/ndr/header.go](../../v8/pac/internal/ndr/header.go) (`line 112`) | `noteConformantValue` accounts for **14.1%** of all allocations in `BenchmarkKerbValidationInfoUnmarshal/MicrosoftExample`; `header.go:112` uses `binary.Read` for a single `uint32` (`ObjectBufferLength`). | Use a small fixed inline array / reusable slice for conformant tracking (matching the stack-backed fixed-array and deferred-referent patterns already landed in `5f6ef27`/`89d882a`), and replace `binary.Read` in `header.go` with `readUint32`. |
+| **H-06** | P3 | [v8/messages/s4u.go](../../v8/messages/s4u.go) (`line 48`) | Allocates a `bytes.Buffer` and calls `binary.Write` for a single 4-byte little-endian `NameType`. | Replace with a stack `[4]byte` + `binary.LittleEndian.PutUint32`. |
+
+##### Code-quality and coverage findings (`Q-12`–`Q-15`)
+
+| ID | Priority | Area | Evidence and impact | Recommended fix |
+| --- | --- | --- | --- | --- |
+| **Q-12** | P1 | `v8/credentials` coverage drop (95.2% → **82.1%**) | New backend files (`ccache_keyring_linux.go`, `ccache_kcm.go`, `ccache_dir.go`) have uncovered error/edge branches and untested live-syscall wrappers. | Add targeted unit tests for `DIR`/`KCM`/`KEYRING` error paths (malformed KCM frames, short replies, `KRB5_KCM_SOCKET` fallback, `SwitchDirPrimary` error branches, `KEYRING` write/destroy error propagation) to bring `credentials` back above **90%**. |
+| **Q-13** | P2 | Advisory lint debt in new `config`/`credentials` files (**117 issues**) | The rest of `v8` has **0** advisory findings; all 117 are in `v8.6.1`/`v8.6.2` files: `exhaustruct_v5` (51), `lll` (24), `goconst` (12), `mnd` (8), `funlen` (6), `cyclop` (5), `funcorder` (4), `perfsprint` (4), `modernize` (2), `gocognit` (1 in `ccache_kcm_unix_test.go`). | Clear the non-`exhaustruct_v5` structural/style findings (`cyclop`, `funcorder`, `mnd`, `perfsprint`, `modernize`, `goconst`, `lll`, `funlen`) in a focused cleanup slice so `report` stays low-noise. |
+| **Q-14** | P2 | Missing benchmarks for `config`, `keytab`, `crypto`, `messages` | Only `credentials`, `pac`, and `spnego` have `Benchmark*` coverage. | Add offline allocation benchmarks for `config.Load` (with `includedir`), `keytab.Unmarshal`, `messages.APReq.Unmarshal`, and `crypto` AES-CTS encrypt/decrypt to guard against regressions. |
+| **Q-15** | P3 | `v8/cmd/internal/krbcli` coverage (**74.3%**) | Lowest-covered package in `v8`. | Add deterministic unit tests for remaining CLI error/prompt/config branches. |
+
+#### Phase 6 execution results (2026-12-09)
+
+All three Phase 6 slices were executed and verified:
+
+- **Slice 1 (Heap — `credentials`, `config`, `messages`)**: Implemented **H-01**
+  (eliminated all 17 scalar `binary.Write`/`binary.Read` calls in
+  `v8/credentials/ccache_marshal.go`, pre-grew the marshal buffer, patched
+  header length without a temporary buffer, wrote strings directly via
+  `marshalStringData`, and used stack zero-flags), **H-02** (preallocated
+  `NameString` in `parsePrincipal`), **H-03** (removed all 5 per-call
+  `regexp.MustCompile` regexes from `v8/config/krb5conf.go`), and **H-06**
+  (stack-encoded `NameType` and exact preallocation in `v8/messages/s4u.go`).
+- **Slice 2 (Heap — `spnego`, `pac/internal/ndr`)**: Implemented **H-04**
+  (single-pass `golang.org/x/crypto/cryptobyte` decoder for `NegTokenInit`,
+  `NegTokenInit2`, and `NegTokenResp` in `v8/spnego/negotiationToken.go`,
+  removing `isNegTokenInit2`'s double-parse probe) and **H-05** (inline
+  `[8]uint32` conformant buffer on `ndr.Decoder` and `readUint32` in
+  `readPrivateHeader`). Both `FuzzUnmarshalNegToken` (479,731 execs, 10s) and
+  `FuzzPACUnmarshal` (30,932 execs, 10s) passed with zero crashes.
+- **Slice 3 (Quality, Coverage & Benchmarks)**:
+  - **Q-12 / Q-15**: Added backend edge-case tests in
+    [v8/credentials/ccache_backends_test.go](../../v8/credentials/ccache_backends_test.go)
+    and CLI tests in
+    [v8/cmd/internal/krbcli/krbcli_test.go](../../v8/cmd/internal/krbcli/krbcli_test.go).
+    `cmd/internal/krbcli` rose from **74.3% → 88.8%** (`159/179`),
+    `credentials` rose from **82.1% → 84.6%** (`1,343/1,587`; remaining
+    uncovered lines are live Linux `keyctl` syscall wrappers), and total `v8`
+    atomic cross-package coverage rose from **87.8% → 88.1%** (`13,016/14,774`).
+  - **Q-13**: Cleared all `funcorder`, `perfsprint`, and `modernize` advisory
+    findings; `scripts/lint.sh full` passes with **0 issues** (`exit 0`).
+  - **Q-14**: Added offline allocation benchmarks in
+    [v8/config/krb5conf_bench_test.go](../../v8/config/krb5conf_bench_test.go)
+    (`BenchmarkConfigNewFromString`: `145 allocs/op`, `13,536 B/op`;
+    `BenchmarkConfigLoadWithIncludeDir`: `184 allocs/op`, `24,285 B/op`),
+    [v8/keytab/keytab_bench_test.go](../../v8/keytab/keytab_bench_test.go)
+    (`BenchmarkKeytabUnmarshal`: `77 allocs/op`, `5,088 B/op`),
+    [v8/messages/apreq_bench_test.go](../../v8/messages/apreq_bench_test.go)
+    (`BenchmarkAPReqUnmarshal`: `73 allocs/op`, `1,929 B/op`), and
+    [v8/crypto/crypto_bench_test.go](../../v8/crypto/crypto_bench_test.go)
+    (`BenchmarkAES256CTSEncryptDecrypt`: `176 allocs/op`, `19,632 B/op`).
+
+##### Verified `benchstat` before/after comparison (`count=5`, Linux/amd64)
+
+| Benchmark | ns/op (before → after) | B/op (before → after) | allocs/op (before → after) |
+| --- | ---: | ---: | ---: |
+| `spnego/UnmarshalNegToken/Init` | `8,389 → 1,483` (**-82.3%**) | `2,640 → 560` (**-78.8%**) | `43 → 7` (**-83.7%**) |
+| `spnego/UnmarshalNegToken/Resp` | `3,533 → 522.5` (**-85.2%**) | `824 → 192` (**-76.7%**) | `21 → 2` (**-90.5%**) |
+| `credentials/MemoryCCacheWriteLoad` | `9,011 → 7,322` (**-18.7%**) | `3,256 → 2,648` (**-18.7%**) | `93 → 38` (**-59.1%**) |
+| `credentials/KeyringStoreWriteLoad` | `11,310 → 10,560` (**-6.7%**) | `4,209 → 3,578` (**-15.0%**) | `128 → 69` (**-46.1%**) |
+| `credentials/CCacheUnmarshal/V4TGT` | `2,360 → 2,270` (`~`) | `1,000 → 984` (**-1.6%**) | `19 → 18` (**-5.3%**) |
+| `credentials/CCacheUnmarshal/V4ServiceTicket` | `6,171 → 5,813` (`~`) | `2,656 → 2,560` (**-3.6%**) | `48 → 44` (**-8.3%**) |
+| `pac/KerbValidationInfoUnmarshal/MicrosoftExample` | `107,307 → 107,900` (`~`) | `2,608 → 2,544` (**-2.5%**) | `59 → 46` (**-22.0%**) |
+| `pac/KerbValidationInfoUnmarshal/TestRealm` | `52,658 → 52,070` (**-1.1%**) | `1,360 → 1,328` (**-2.4%**) | `30 → 22` (**-26.7%**) |
 
 ## 5. Automation policy
 

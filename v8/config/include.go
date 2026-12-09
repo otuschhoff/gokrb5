@@ -215,7 +215,7 @@ func (l *configLoader) applyDirective(kind, arg string, depth int) error {
 		l.cfg.recordUnresolvedDirective(kind)
 		return UnsupportedDirective{
 			directive: kind,
-			text:      fmt.Sprintf("%s directive is disabled", kind),
+			text:      kind + " directive is disabled",
 		}
 	}
 	if err := validateIncludeArg(kind, arg); err != nil {
@@ -233,7 +233,7 @@ func (l *configLoader) applyDirective(kind, arg string, depth int) error {
 		l.cfg.recordUnresolvedDirective(kind)
 		return UnsupportedDirective{
 			directive: kind,
-			text:      fmt.Sprintf("%s directive is not supported", kind),
+			text:      kind + " directive is not supported",
 		}
 	}
 }

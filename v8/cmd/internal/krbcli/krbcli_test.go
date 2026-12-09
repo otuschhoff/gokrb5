@@ -21,10 +21,13 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/otuschhoff/gokrb5/v8/config"
+	"github.com/otuschhoff/gokrb5/v8/credentials"
 	"github.com/otuschhoff/gokrb5/v8/iana/errorcode"
+	"github.com/otuschhoff/gokrb5/v8/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v8/krberror"
 	"github.com/otuschhoff/gokrb5/v8/messages"
 	"github.com/otuschhoff/gokrb5/v8/test/testdata"
+	"github.com/otuschhoff/gokrb5/v8/types"
 )
 
 type passwordTestWriter struct{ err error }
@@ -223,4 +226,84 @@ func TestErrorTextIncludesWrappedNTStatus(t *testing.T) {
 	kdcErr.EData = eData
 	wrapped := krberror.Errorf(kdcErr, krberror.KDCError, "login failed")
 	assert.Equal(t, "Clients credentials have been revoked: STATUS_ACCOUNT_DISABLED (0xC0000072)", ErrorText(wrapped))
+}
+
+func TestResolvePrincipalVariants(t *testing.T) {
+	cfg := config.New()
+	cfg.LibDefaults.DefaultRealm = "EXAMPLE.COM"
+
+	t.Run("explicit principal with default realm", func(t *testing.T) {
+		princ, err := ResolvePrincipal("alice", "", false, false, cfg)
+		assert.NoError(t, err)
+		assert.Equal(t, "EXAMPLE.COM", princ.Realm)
+		assert.Equal(t, []string{"alice"}, princ.Components)
+	})
+
+	t.Run("enterprise principal appends default realm", func(t *testing.T) {
+		princ, err := ResolvePrincipal("alice@corp.local", "", false, true, cfg)
+		assert.NoError(t, err)
+		assert.Equal(t, "EXAMPLE.COM", princ.Realm)
+		assert.Equal(t, []string{"alice@corp.local"}, princ.Components)
+
+		_, err = ResolvePrincipal("alice@corp.local", "", false, true, nil)
+		assert.Error(t, err)
+	})
+
+	t.Run("principal without realm and no default realm fails", func(t *testing.T) {
+		_, err := ResolvePrincipal("alice", "", false, false, nil)
+		assert.Error(t, err)
+	})
+
+	t.Run("resolves from existing ccache", func(t *testing.T) {
+		cacheName := "MEMORY:krbcli-resolve-" + t.Name()
+		t.Cleanup(func() { _ = credentials.DestroyCCache(cacheName) })
+		cache := credentials.NewCCache(types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, "cacheduser"), "CACHED.REALM")
+		if err := cache.WriteFile(cacheName); err != nil {
+			t.Fatal(err)
+		}
+		princ, err := ResolvePrincipal("", cacheName, false, false, cfg)
+		assert.NoError(t, err)
+		assert.Equal(t, "CACHED.REALM", princ.Realm)
+		assert.Equal(t, []string{"cacheduser"}, princ.Components)
+	})
+
+	t.Run("keytab login uses host principal", func(t *testing.T) {
+		princ, err := ResolvePrincipal("", "", true, false, cfg)
+		assert.NoError(t, err)
+		assert.Equal(t, "EXAMPLE.COM", princ.Realm)
+		assert.Len(t, princ.Components, 2)
+		assert.Equal(t, "host", princ.Components[0])
+	})
+
+	t.Run("falls back to current OS user", func(t *testing.T) {
+		princ, err := ResolvePrincipal("", "", false, false, cfg)
+		assert.NoError(t, err)
+		assert.Equal(t, "EXAMPLE.COM", princ.Realm)
+		assert.NotEmpty(t, princ.Components)
+	})
+}
+
+func TestErrorTextAdditionalCodesAndLoadConfigErrors(t *testing.T) {
+	assert.Empty(t, ErrorText(nil))
+	for _, tc := range []struct {
+		code int32
+		want string
+	}{
+		{code: errorcode.KDC_ERR_S_PRINCIPAL_UNKNOWN, want: "Server not found in Kerberos database"},
+		{code: errorcode.KDC_ERR_KEY_EXPIRED, want: "Password has expired"},
+		{code: errorcode.KDC_ERR_PREAUTH_FAILED, want: "Password incorrect"},
+		{code: errorcode.KRB_AP_ERR_SKEW, want: "Clock skew too great"},
+		{code: errorcode.KDC_ERR_ETYPE_NOSUPP, want: "KDC has no support for encryption type"},
+		{code: errorcode.KDC_ERR_BADOPTION, want: "custom etext"},
+	} {
+		var kerr messages.KRBError
+		kerr.ErrorCode = tc.code
+		kerr.EText = "custom etext"
+		assert.Equal(t, tc.want, ErrorText(kerr))
+	}
+	assert.Equal(t, "Password incorrect", ErrorText(errors.New("incorrect password supplied")))
+
+	t.Setenv("KRB5_CONFIG", string(os.PathListSeparator))
+	_, err := LoadConfig()
+	assert.Error(t, err)
 }

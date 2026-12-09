@@ -108,13 +108,8 @@ func configPrincipalEqual(a, b Principal) bool {
 func (c *CCache) KDCTimeOffset() (time.Duration, bool) {
 	for _, field := range c.Header.fields {
 		if field.tag == headerFieldTagKDCOffset && len(field.value) == headerKDCOffsetSize {
-			var seconds, microseconds int32
-			if err := binary.Read(bytes.NewReader(field.value[:ccacheInt32Size]), binary.BigEndian, &seconds); err != nil {
-				return 0, false
-			}
-			if err := binary.Read(bytes.NewReader(field.value[ccacheInt32Size:]), binary.BigEndian, &microseconds); err != nil {
-				return 0, false
-			}
+			seconds := int32(binary.BigEndian.Uint32(field.value[:ccacheInt32Size]))      // #nosec G115 -- MIT v4 KDC offset stores signed int32 seconds.
+			microseconds := int32(binary.BigEndian.Uint32(field.value[ccacheInt32Size:])) // #nosec G115 -- MIT v4 KDC offset stores signed int32 microseconds.
 			return time.Duration(seconds)*time.Second + time.Duration(microseconds)*time.Microsecond, true
 		}
 	}
@@ -139,12 +134,8 @@ func (c *CCache) SetKDCTimeOffset(offset time.Duration) {
 	if err != nil {
 		encodedMicroseconds = 0
 	}
-	var encoded bytes.Buffer
-	_ = binary.Write(&encoded, binary.BigEndian, encodedSeconds)
-	copy(value[:ccacheInt32Size], encoded.Bytes())
-	encoded.Reset()
-	_ = binary.Write(&encoded, binary.BigEndian, encodedMicroseconds)
-	copy(value[ccacheInt32Size:], encoded.Bytes())
+	binary.BigEndian.PutUint32(value[:ccacheInt32Size], uint32(encodedSeconds))      // #nosec G115 -- MIT v4 KDC offset wire bit pattern.
+	binary.BigEndian.PutUint32(value[ccacheInt32Size:], uint32(encodedMicroseconds)) // #nosec G115 -- MIT v4 KDC offset wire bit pattern.
 	for i := range c.Header.fields {
 		if c.Header.fields[i].tag == headerFieldTagKDCOffset {
 			c.Header.fields[i].length = headerKDCOffsetSize
@@ -169,7 +160,9 @@ func (c *CCache) Marshal() ([]byte, error) {
 		return nil, fmt.Errorf("credential cache marshaling supports versions 3 and 4, not %d", version)
 	}
 	var out bytes.Buffer
-	out.Write([]byte{ccacheMagic, version})
+	out.Grow(256 + len(c.Credentials)*256)
+	out.WriteByte(ccacheMagic)
+	out.WriteByte(version)
 	if version == ccacheVersion4 {
 		if err := marshalVersion4Header(&out, c.Header); err != nil {
 			return nil, err
@@ -189,19 +182,46 @@ func (c *CCache) Marshal() ([]byte, error) {
 	return out.Bytes(), nil
 }
 
+func writeUint16BE(out *bytes.Buffer, v uint16) {
+	var b [ccacheUint16Size]byte
+	binary.BigEndian.PutUint16(b[:], v)
+	out.Write(b[:])
+}
+
+func writeInt32BE(out *bytes.Buffer, v int32) {
+	var b [ccacheInt32Size]byte
+	binary.BigEndian.PutUint32(b[:], uint32(v)) // #nosec G115 -- MIT ccache wire encoding of signed int32 bit pattern.
+	out.Write(b[:])
+}
+
 func marshalVersion4Header(out *bytes.Buffer, h header) error {
-	headerBytes, err := marshalHeader(h)
+	totalLen := 0
+	for _, field := range h.fields {
+		if len(field.value) > math.MaxUint16 {
+			return errors.New("credential cache header field is too large")
+		}
+		if field.tag == headerFieldTagKDCOffset && len(field.value) != headerKDCOffsetSize {
+			return errors.New("invalid credential cache KDC offset header")
+		}
+		totalLen += ccacheUint16Size + ccacheUint16Size + len(field.value)
+		if totalLen > math.MaxUint16 {
+			return errors.New("credential cache header is too large")
+		}
+	}
+	headerLength, err := ccacheUint16("header length", int64(totalLen))
 	if err != nil {
 		return err
 	}
-	headerLength, err := ccacheUint16("header length", int64(len(headerBytes)))
-	if err != nil {
-		return err
+	writeUint16BE(out, headerLength)
+	for _, field := range h.fields {
+		length, convertErr := ccacheUint16("header field length", int64(len(field.value)))
+		if convertErr != nil {
+			return convertErr
+		}
+		writeUint16BE(out, field.tag)
+		writeUint16BE(out, length)
+		out.Write(field.value)
 	}
-	if err := binary.Write(out, binary.BigEndian, headerLength); err != nil {
-		return fmt.Errorf("write credential cache header length: %w", err)
-	}
-	out.Write(headerBytes)
 	return nil
 }
 
@@ -219,44 +239,21 @@ func ccacheUint16(name string, value int64) (uint16, error) {
 	return uint16(value), nil
 }
 
-func marshalHeader(h header) ([]byte, error) {
-	var out bytes.Buffer
-	for _, field := range h.fields {
-		if len(field.value) > math.MaxUint16 {
-			return nil, errors.New("credential cache header field is too large")
-		}
-		if field.tag == headerFieldTagKDCOffset && len(field.value) != 8 {
-			return nil, errors.New("invalid credential cache KDC offset header")
-		}
-		_ = binary.Write(&out, binary.BigEndian, field.tag)
-		length, err := ccacheUint16("header field length", int64(len(field.value)))
-		if err != nil {
-			return nil, err
-		}
-		_ = binary.Write(&out, binary.BigEndian, length)
-		out.Write(field.value)
-	}
-	if out.Len() > math.MaxUint16 {
-		return nil, errors.New("credential cache header is too large")
-	}
-	return out.Bytes(), nil
-}
-
 func marshalPrincipal(out *bytes.Buffer, p Principal) error {
 	if len(p.PrincipalName.NameString) > math.MaxInt32 {
 		return errors.New("too many principal components")
 	}
-	_ = binary.Write(out, binary.BigEndian, p.PrincipalName.NameType)
+	writeInt32BE(out, p.PrincipalName.NameType)
 	componentCount, err := ccacheInt32("principal component count", int64(len(p.PrincipalName.NameString)))
 	if err != nil {
 		return err
 	}
-	_ = binary.Write(out, binary.BigEndian, componentCount)
-	if err := marshalData(out, []byte(p.Realm)); err != nil {
+	writeInt32BE(out, componentCount)
+	if err := marshalStringData(out, p.Realm); err != nil {
 		return err
 	}
 	for _, component := range p.PrincipalName.NameString {
-		if err := marshalData(out, []byte(component)); err != nil {
+		if err := marshalStringData(out, component); err != nil {
 			return err
 		}
 	}
@@ -304,15 +301,15 @@ func marshalCredentialKey(out *bytes.Buffer, cred *Credential, version uint8) er
 	if err != nil {
 		return err
 	}
-	_ = binary.Write(out, binary.BigEndian, keyType)
+	writeUint16BE(out, keyType)
 	if version == ccacheVersion3 {
-		_ = binary.Write(out, binary.BigEndian, keyType)
+		writeUint16BE(out, keyType)
 	}
 	return marshalData(out, cred.Key.KeyValue)
 }
 
 func marshalCredentialTimes(out *bytes.Buffer, cred *Credential) error {
-	for _, timestamp := range []time.Time{cred.AuthTime, cred.StartTime, cred.EndTime, cred.RenewTill} {
+	for _, timestamp := range [4]time.Time{cred.AuthTime, cred.StartTime, cred.EndTime, cred.RenewTill} {
 		seconds := int64(0)
 		if !timestamp.IsZero() {
 			seconds = timestamp.Unix()
@@ -324,14 +321,16 @@ func marshalCredentialTimes(out *bytes.Buffer, cred *Credential) error {
 		if err != nil {
 			return err
 		}
-		_ = binary.Write(out, binary.BigEndian, encoded)
+		writeInt32BE(out, encoded)
 	}
 	return nil
 }
 
 func marshalTicketFlags(out *bytes.Buffer, flags []byte) error {
 	if len(flags) == 0 {
-		flags = make([]byte, ccacheTicketFlagsSize)
+		var zeroFlags [ccacheTicketFlagsSize]byte
+		out.Write(zeroFlags[:])
+		return nil
 	}
 	if len(flags) != ccacheTicketFlagsSize {
 		return errors.New("credential ticket flags must contain 4 bytes")
@@ -348,7 +347,7 @@ func marshalCredentialAddresses(out *bytes.Buffer, addresses []types.HostAddress
 	if err != nil {
 		return err
 	}
-	_ = binary.Write(out, binary.BigEndian, count)
+	writeInt32BE(out, count)
 	for _, address := range addresses {
 		if address.AddrType < 0 || address.AddrType > math.MaxUint16 {
 			return errors.New("address type is outside uint16 range")
@@ -357,7 +356,7 @@ func marshalCredentialAddresses(out *bytes.Buffer, addresses []types.HostAddress
 		if convertErr != nil {
 			return convertErr
 		}
-		_ = binary.Write(out, binary.BigEndian, addressType)
+		writeUint16BE(out, addressType)
 		if err := marshalData(out, address.Address); err != nil {
 			return err
 		}
@@ -373,7 +372,7 @@ func marshalCredentialAuthData(out *bytes.Buffer, authData []types.Authorization
 	if err != nil {
 		return err
 	}
-	_ = binary.Write(out, binary.BigEndian, count)
+	writeInt32BE(out, count)
 	for _, entry := range authData {
 		if entry.ADType < 0 || entry.ADType > math.MaxUint16 {
 			return errors.New("authorization data type is outside uint16 range")
@@ -382,7 +381,7 @@ func marshalCredentialAuthData(out *bytes.Buffer, authData []types.Authorization
 		if convertErr != nil {
 			return convertErr
 		}
-		_ = binary.Write(out, binary.BigEndian, authDataType)
+		writeUint16BE(out, authDataType)
 		if err := marshalData(out, entry.ADData); err != nil {
 			return err
 		}
@@ -398,8 +397,21 @@ func marshalData(out *bytes.Buffer, data []byte) error {
 	if err != nil {
 		return err
 	}
-	_ = binary.Write(out, binary.BigEndian, count)
+	writeInt32BE(out, count)
 	out.Write(data)
+	return nil
+}
+
+func marshalStringData(out *bytes.Buffer, data string) error {
+	if len(data) > math.MaxInt32 {
+		return errors.New("credential cache data field is too large")
+	}
+	count, err := ccacheInt32("credential cache data field length", int64(len(data)))
+	if err != nil {
+		return err
+	}
+	writeInt32BE(out, count)
+	out.WriteString(data)
 	return nil
 }
 

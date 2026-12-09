@@ -20,7 +20,7 @@ func (linuxKeyringOps) anchorID(anchor keyringAnchor, uid int) (int, error) {
 		return unix.KEY_SPEC_THREAD_KEYRING, nil
 	case keyringAnchorProcess:
 		return unix.KEY_SPEC_PROCESS_KEYRING, nil
-	case keyringAnchorSession:
+	case keyringAnchorSession, keyringAnchorLegacy:
 		return unix.KEY_SPEC_SESSION_KEYRING, nil
 	case keyringAnchorUser:
 		return unix.KEY_SPEC_USER_KEYRING, nil
@@ -123,7 +123,8 @@ func mapKeyctlError(op string, err error) error {
 }
 
 func defaultKeyringStore() *keyringStore {
-	return &keyringStore{ops: linuxKeyringOps{}}
+	ops := linuxKeyringOps{}
+	return &keyringStore{reader: ops, writer: ops}
 }
 
 func loadKeyringCCache(residual string) (*CCache, error) {

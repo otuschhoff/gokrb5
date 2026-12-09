@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"os"
 	"os/user"
+	posixpath "path"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -66,7 +68,7 @@ type InvalidCCachePathError struct {
 
 // Error implements the error interface.
 func (e *InvalidCCachePathError) Error() string {
-	return fmt.Sprintf("invalid credential cache path: %s", e.Reason)
+	return "invalid credential cache path: " + e.Reason
 }
 
 // Unwrap returns ErrInvalidCCachePath for errors.Is matching.
@@ -155,24 +157,26 @@ func ValidateCCacheFilePath(path string) error {
 	return validateCCacheFilePath(path, "")
 }
 
-func validateCCacheFilePath(path string, source CCacheSource) error {
-	if path == "" {
+func validateCCacheFilePath(p string, source CCacheSource) error {
+	if p == "" {
 		return &InvalidCCachePathError{Reason: "empty path", Source: source}
 	}
-	if strings.ContainsRune(path, 0) {
+	if strings.ContainsRune(p, 0) {
 		return &InvalidCCachePathError{Reason: "path contains NUL byte", Source: source}
 	}
-	if !filepath.IsAbs(path) {
+	if runtime.GOOS == "windows" && !strings.ContainsRune(p, '\\') && strings.HasPrefix(p, "/") {
+		if posixpath.Clean(p) != p {
+			return &InvalidCCachePathError{Reason: "path is not clean", Source: source}
+		}
+		return nil
+	}
+	if !filepath.IsAbs(p) {
 		return &InvalidCCachePathError{Reason: "path is not absolute", Source: source}
 	}
-	if filepath.Clean(path) != path {
+	if filepath.Clean(p) != p {
 		return &InvalidCCachePathError{Reason: "path is not clean", Source: source}
 	}
 	return nil
-}
-
-func resolveCCacheName(name string) (string, error) {
-	return resolveCCacheNameWith(name, "", defaultTokenResolver())
 }
 
 func resolveCCacheNameWith(name string, source CCacheSource, resolver tokenResolver) (string, error) {
@@ -211,51 +215,63 @@ func stripCCacheScheme(name string, source CCacheSource) (string, error) {
 	return "", &UnsupportedCCacheSchemeError{Scheme: scheme, Source: source}
 }
 
-func expandCCacheTokens(path string, source CCacheSource, resolver tokenResolver) (string, error) {
-	var uid, euid string
-	uidsLoaded := false
-	loadUIDs := func() {
-		if !uidsLoaded {
-			uid, euid = resolver.lookupUIDs()
-			uidsLoaded = true
-		}
+func expandCCacheTokens(p string, source CCacheSource, resolver tokenResolver) (string, error) {
+	p, err := expandUIDTokens(p, source, resolver)
+	if err != nil {
+		return "", err
 	}
-	if strings.Contains(path, "%{uid}") {
-		loadUIDs()
-		if !isNonNegativeNumericID(uid) {
-			return "", &UnexpandableCCacheTokenError{Token: "%{uid}", Reason: "numeric UID unavailable", Source: source}
-		}
-		path = strings.ReplaceAll(path, "%{uid}", uid)
+	p, err = expandUserAndTempTokens(p, source, resolver)
+	if err != nil {
+		return "", err
 	}
-	if strings.Contains(path, "%{euid}") {
-		loadUIDs()
-		if !isNonNegativeNumericID(euid) {
-			return "", &UnexpandableCCacheTokenError{Token: "%{euid}", Reason: "numeric EUID unavailable", Source: source}
-		}
-		path = strings.ReplaceAll(path, "%{euid}", euid)
-	}
-	if strings.Contains(path, "%{username}") {
-		username, err := resolver.lookupUsername()
-		if err != nil || strings.TrimSpace(username) == "" || strings.ContainsRune(username, 0) {
-			return "", &UnexpandableCCacheTokenError{Token: "%{username}", Reason: "username unavailable", Source: source}
-		}
-		path = strings.ReplaceAll(path, "%{username}", username)
-	}
-	if strings.Contains(path, "%{TEMP}") {
-		tempDir := resolver.lookupTempDir()
-		if strings.TrimSpace(tempDir) == "" || strings.ContainsRune(tempDir, 0) {
-			return "", &UnexpandableCCacheTokenError{Token: "%{TEMP}", Reason: "temporary directory unavailable", Source: source}
-		}
-		path = strings.ReplaceAll(path, "%{TEMP}", filepath.Clean(tempDir))
-	}
-	if idx := strings.Index(path, "%{"); idx >= 0 {
+	if idx := strings.Index(p, "%{"); idx >= 0 {
 		return "", &UnexpandableCCacheTokenError{
-			Token:  extractUnknownToken(path[idx:]),
+			Token:  extractUnknownToken(p[idx:]),
 			Reason: "unsupported token",
 			Source: source,
 		}
 	}
-	return path, nil
+	return p, nil
+}
+
+func expandUIDTokens(p string, source CCacheSource, resolver tokenResolver) (string, error) {
+	needUID := strings.Contains(p, "%{uid}")
+	needEUID := strings.Contains(p, "%{euid}")
+	if !needUID && !needEUID {
+		return p, nil
+	}
+	uid, euid := resolver.lookupUIDs()
+	if needUID {
+		if !isNonNegativeNumericID(uid) {
+			return "", &UnexpandableCCacheTokenError{Token: "%{uid}", Reason: "numeric UID unavailable", Source: source}
+		}
+		p = strings.ReplaceAll(p, "%{uid}", uid)
+	}
+	if needEUID {
+		if !isNonNegativeNumericID(euid) {
+			return "", &UnexpandableCCacheTokenError{Token: "%{euid}", Reason: "numeric EUID unavailable", Source: source}
+		}
+		p = strings.ReplaceAll(p, "%{euid}", euid)
+	}
+	return p, nil
+}
+
+func expandUserAndTempTokens(p string, source CCacheSource, resolver tokenResolver) (string, error) {
+	if strings.Contains(p, "%{username}") {
+		username, err := resolver.lookupUsername()
+		if err != nil || strings.TrimSpace(username) == "" || strings.ContainsRune(username, 0) {
+			return "", &UnexpandableCCacheTokenError{Token: "%{username}", Reason: "username unavailable", Source: source}
+		}
+		p = strings.ReplaceAll(p, "%{username}", username)
+	}
+	if strings.Contains(p, "%{TEMP}") {
+		tempDir := resolver.lookupTempDir()
+		if strings.TrimSpace(tempDir) == "" || strings.ContainsRune(tempDir, 0) {
+			return "", &UnexpandableCCacheTokenError{Token: "%{TEMP}", Reason: "temporary directory unavailable", Source: source}
+		}
+		p = strings.ReplaceAll(p, "%{TEMP}", filepath.Clean(tempDir))
+	}
+	return p, nil
 }
 
 func isNonNegativeNumericID(id string) bool {

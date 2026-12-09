@@ -10,7 +10,6 @@ import (
 	"io"
 	"net"
 	"os/user"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -32,28 +31,6 @@ type Config struct {
 	// Plugins
 
 	unresolvedDirectives []string
-}
-
-// UnresolvedDirectives returns the names of any directives (such as "include",
-// "includedir", or "module") encountered during parsing that were not resolved.
-func (c *Config) UnresolvedDirectives() []string {
-	if c == nil || len(c.unresolvedDirectives) == 0 {
-		return nil
-	}
-	return slices.Clone(c.unresolvedDirectives)
-}
-
-// HasUnresolvedDirectives reports whether parsing encountered any unresolved
-// directives such as "include", "includedir", or "module".
-func (c *Config) HasUnresolvedDirectives() bool {
-	return c != nil && len(c.unresolvedDirectives) > 0
-}
-
-func (c *Config) recordUnresolvedDirective(kind string) {
-	if kind == "" || slices.Contains(c.unresolvedDirectives, kind) {
-		return
-	}
-	c.unresolvedDirectives = append(c.unresolvedDirectives, kind)
 }
 
 // WeakETypeList is the historical list of weak enctype names, retained for
@@ -117,7 +94,7 @@ func NewFromScanner(scanner *bufio.Scanner) (*Config, error) {
 			c.recordUnresolvedDirective(chunk.directiveKind)
 			warning = UnsupportedDirective{
 				directive: chunk.directiveKind,
-				text:      fmt.Sprintf("%s directive is not supported when parsing from a reader", chunk.directiveKind),
+				text:      chunk.directiveKind + " directive is not supported when parsing from a reader",
 			}
 			continue
 		}
@@ -130,6 +107,21 @@ func NewFromScanner(scanner *bufio.Scanner) (*Config, error) {
 		}
 	}
 	return c, warning
+}
+
+// UnresolvedDirectives returns the names of any directives (such as "include",
+// "includedir", or "module") encountered during parsing that were not resolved.
+func (c *Config) UnresolvedDirectives() []string {
+	if c == nil || len(c.unresolvedDirectives) == 0 {
+		return nil
+	}
+	return slices.Clone(c.unresolvedDirectives)
+}
+
+// HasUnresolvedDirectives reports whether parsing encountered any unresolved
+// directives such as "include", "includedir", or "module".
+func (c *Config) HasUnresolvedDirectives() bool {
+	return c != nil && len(c.unresolvedDirectives) > 0
 }
 
 // LibDefaults represents the [libdefaults] section of the configuration.
@@ -538,14 +530,9 @@ func scanConfigChunks(scanner *bufio.Scanner) ([]configChunk, error) {
 		}
 	}
 
-	commentLine := regexp.MustCompile(`^\s*(#|;|\n)`)
-	libdefaultsSection := regexp.MustCompile(`^\s*\[libdefaults\]\s*`)
-	realmsSection := regexp.MustCompile(`^\s*\[realms\]\s*`)
-	domainRealmSection := regexp.MustCompile(`^\s*\[domain_realm\]\s*`)
-	unknownSection := regexp.MustCompile(`^\s*\[.*\]\s*`)
 	for scanner.Scan() {
 		line := scanner.Text()
-		if commentLine.MatchString(line) {
+		if isConfigCommentLine(line) {
 			continue
 		}
 		if kind, arg, ok := parseConfigDirective(line); ok {
@@ -556,7 +543,7 @@ func scanConfigChunks(scanner *bufio.Scanner) ([]configChunk, error) {
 			})
 			continue
 		}
-		if section, ok := matchSectionHeader(line, libdefaultsSection, realmsSection, domainRealmSection, unknownSection); ok {
+		if section, ok := matchSectionHeader(line); ok {
 			flush()
 			currentSection = section
 			continue
@@ -572,15 +559,24 @@ func scanConfigChunks(scanner *bufio.Scanner) ([]configChunk, error) {
 	return chunks, nil
 }
 
-func matchSectionHeader(line string, libdefaultsSection, realmsSection, domainRealmSection, unknownSection *regexp.Regexp) (string, bool) {
+func isConfigCommentLine(line string) bool {
+	trimmed := strings.TrimLeft(line, " \t\r\n\f\v")
+	return len(trimmed) > 0 && (trimmed[0] == '#' || trimmed[0] == ';')
+}
+
+func matchSectionHeader(line string) (string, bool) {
+	trimmed := strings.TrimLeft(line, " \t\r\n\f\v")
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return "", false
+	}
 	switch {
-	case libdefaultsSection.MatchString(line):
+	case strings.HasPrefix(trimmed, "[libdefaults]"):
 		return "libdefaults", true
-	case realmsSection.MatchString(line):
+	case strings.HasPrefix(trimmed, "[realms]"):
 		return realmsSectionName, true
-	case domainRealmSection.MatchString(line):
+	case strings.HasPrefix(trimmed, "[domain_realm]"):
 		return "domain_realm", true
-	case unknownSection.MatchString(line):
+	case strings.Contains(trimmed[1:], "]"):
 		return "unknown_section", true
 	default:
 		return "", false
@@ -747,4 +743,11 @@ func (c *Config) JSON() (string, error) {
 		return "", fmt.Errorf("encode Kerberos configuration JSON: %w", err)
 	}
 	return string(b), nil
+}
+
+func (c *Config) recordUnresolvedDirective(kind string) {
+	if kind == "" || slices.Contains(c.unresolvedDirectives, kind) {
+		return
+	}
+	c.unresolvedDirectives = append(c.unresolvedDirectives, kind)
 }

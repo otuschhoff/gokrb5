@@ -212,8 +212,7 @@ func resolveFromConfigLayer(o *defaultCCacheOptions) (string, CCacheSource, stri
 }
 
 func resolveFromParsedConfig(cfg *config.Config, cfgPath string) (string, CCacheSource, string, error) {
-	if cfg.HasUnresolvedDirectives() {
-		directives := cfg.UnresolvedDirectives()
+	if directives := cfg.UnresolvedDirectives(); len(directives) > 0 {
 		return "", "", "", &ConfigResolutionError{
 			Kind:      ErrUnsupportedConfigDirective,
 			Directive: directives[0],

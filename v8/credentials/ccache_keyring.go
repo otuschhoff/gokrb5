@@ -45,13 +45,16 @@ type keyringSpec struct {
 	legacy     bool
 }
 
-type keyringOps interface {
+type keyringReader interface {
 	anchorID(anchor keyringAnchor, uid int) (int, error)
 	search(ringID int, keyType, description string) (int, error)
-	addKey(keyType, description string, payload []byte, ringID int) (int, error)
 	readKey(id int) ([]byte, error)
 	readKeyringChildren(ringID int) ([]int, error)
 	describe(id int) (keyType string, description string, err error)
+}
+
+type keyringWriter interface {
+	addKey(keyType, description string, payload []byte, ringID int) (int, error)
 	unlink(id, ringID int) error
 	clear(ringID int) error
 }
@@ -120,33 +123,34 @@ func parseKeyringSpec(residual string, source CCacheSource) (keyringSpec, error)
 }
 
 type keyringStore struct {
-	ops keyringOps
+	reader keyringReader
+	writer keyringWriter
 }
 
 func (s *keyringStore) resolveCollection(spec keyringSpec, create bool) (int, error) {
-	anchorID, err := s.ops.anchorID(spec.anchor, spec.uid)
+	anchorID, err := s.reader.anchorID(spec.anchor, spec.uid)
 	if err != nil {
 		return 0, err
 	}
 	if spec.legacy {
 		return anchorID, nil
 	}
-	collID, err := s.ops.search(anchorID, keyringTypeKeyring, spec.collection)
+	collID, err := s.reader.search(anchorID, keyringTypeKeyring, spec.collection)
 	if err == nil {
 		return collID, nil
 	}
 	if !create || !errors.Is(err, fs.ErrNotExist) {
 		return 0, err
 	}
-	return s.ops.addKey(keyringTypeKeyring, spec.collection, nil, anchorID)
+	return s.writer.addKey(keyringTypeKeyring, spec.collection, nil, anchorID)
 }
 
 func (s *keyringStore) readPrimaryName(collID int) (string, error) {
-	keyID, err := s.ops.search(collID, keyringTypeUser, keyringPrimaryKeyName)
+	keyID, err := s.reader.search(collID, keyringTypeUser, keyringPrimaryKeyName)
 	if err != nil {
 		return "", err
 	}
-	payload, err := s.ops.readKey(keyID)
+	payload, err := s.reader.readKey(keyID)
 	if err != nil {
 		return "", err
 	}
@@ -155,7 +159,7 @@ func (s *keyringStore) readPrimaryName(collID int) (string, error) {
 
 func (s *keyringStore) writePrimaryName(collID int, name string) error {
 	payload := encodeKeyringPrimaryPayload(name)
-	_, err := s.ops.addKey(keyringTypeUser, keyringPrimaryKeyName, payload, collID)
+	_, err := s.writer.addKey(keyringTypeUser, keyringPrimaryKeyName, payload, collID)
 	return err
 }
 
@@ -164,7 +168,7 @@ func (s *keyringStore) load(residual string) (*CCache, error) {
 	if err != nil {
 		return new(CCache), err
 	}
-	cacheID, err := s.ops.search(collID, keyringTypeKeyring, subName)
+	cacheID, err := s.reader.search(collID, keyringTypeKeyring, subName)
 	if err != nil {
 		return new(CCache), err
 	}
@@ -201,11 +205,11 @@ func (s *keyringStore) resolveExistingTarget(residual string) (keyringSpec, int,
 }
 
 func (s *keyringStore) loadPrincipal(cacheID int) (Principal, error) {
-	princID, err := s.ops.search(cacheID, keyringTypeUser, keyringPrincKeyName)
+	princID, err := s.reader.search(cacheID, keyringTypeUser, keyringPrincKeyName)
 	if err != nil {
 		return Principal{}, err
 	}
-	princBytes, err := s.ops.readKey(princID)
+	princBytes, err := s.reader.readKey(princID)
 	if err != nil {
 		return Principal{}, err
 	}
@@ -217,11 +221,11 @@ func (s *keyringStore) loadPrincipal(cacheID int) (Principal, error) {
 }
 
 func (s *keyringStore) loadKDCOffset(cacheID int, c *CCache) {
-	offID, err := s.ops.search(cacheID, keyringTypeUser, keyringTimeOffsetName)
+	offID, err := s.reader.search(cacheID, keyringTypeUser, keyringTimeOffsetName)
 	if err != nil {
 		return
 	}
-	offBytes, err := s.ops.readKey(offID)
+	offBytes, err := s.reader.readKey(offID)
 	if err != nil || len(offBytes) != 8 {
 		return
 	}
@@ -231,7 +235,7 @@ func (s *keyringStore) loadKDCOffset(cacheID int, c *CCache) {
 }
 
 func (s *keyringStore) loadCredentials(cacheID int, c *CCache) error {
-	children, err := s.ops.readKeyringChildren(cacheID)
+	children, err := s.reader.readKeyringChildren(cacheID)
 	if err != nil {
 		return err
 	}
@@ -251,7 +255,7 @@ func (s *keyringStore) loadCredentials(cacheID int, c *CCache) error {
 }
 
 func (s *keyringStore) loadCredentialKey(childID int) (*Credential, bool, error) {
-	ktype, desc, err := s.ops.describe(childID)
+	ktype, desc, err := s.reader.describe(childID)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, false, nil
@@ -264,7 +268,7 @@ func (s *keyringStore) loadCredentialKey(childID int) (*Credential, bool, error)
 	if desc == keyringPrincKeyName || desc == keyringTimeOffsetName || desc == keyringPrimaryKeyName {
 		return nil, false, nil
 	}
-	raw, err := s.ops.readKey(childID)
+	raw, err := s.reader.readKey(childID)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, false, nil
@@ -327,9 +331,9 @@ func (s *keyringStore) resolveWriteSubsidiary(spec keyringSpec, collID int) (str
 }
 
 func (s *keyringStore) prepareCacheRing(collID int, subName string) (int, error) {
-	cacheID, err := s.ops.search(collID, keyringTypeKeyring, subName)
+	cacheID, err := s.reader.search(collID, keyringTypeKeyring, subName)
 	if err == nil {
-		if cerr := s.ops.clear(cacheID); cerr != nil {
+		if cerr := s.writer.clear(cacheID); cerr != nil {
 			return 0, cerr
 		}
 		return cacheID, nil
@@ -337,7 +341,7 @@ func (s *keyringStore) prepareCacheRing(collID int, subName string) (int, error)
 	if !errors.Is(err, fs.ErrNotExist) {
 		return 0, err
 	}
-	return s.ops.addKey(keyringTypeKeyring, subName, nil, collID)
+	return s.writer.addKey(keyringTypeKeyring, subName, nil, collID)
 }
 
 func (s *keyringStore) storeCacheContents(cacheID int, c *CCache) error {
@@ -345,7 +349,7 @@ func (s *keyringStore) storeCacheContents(cacheID int, c *CCache) error {
 	if err := marshalV4PrincipalInto(&buf, c.DefaultPrincipal); err != nil {
 		return fmt.Errorf("marshal KEYRING default principal: %w", err)
 	}
-	if _, err := s.ops.addKey(keyringTypeUser, keyringPrincKeyName, buf.Bytes(), cacheID); err != nil {
+	if _, err := s.writer.addKey(keyringTypeUser, keyringPrincKeyName, buf.Bytes(), cacheID); err != nil {
 		return err
 	}
 	if offset, ok := c.KDCTimeOffset(); ok {
@@ -354,7 +358,7 @@ func (s *keyringStore) storeCacheContents(cacheID int, c *CCache) error {
 		usecs := int32((offset % time.Second) / time.Microsecond) // #nosec G115 -- bounded to (-1e6, 1e6).
 		binary.NativeEndian.PutUint32(offBuf[:4], uint32(secs))   // #nosec G115 -- wire encoding of signed int32 bit pattern.
 		binary.NativeEndian.PutUint32(offBuf[4:], uint32(usecs))  // #nosec G115 -- wire encoding of signed int32 bit pattern.
-		if _, err := s.ops.addKey(keyringTypeUser, keyringTimeOffsetName, offBuf[:], cacheID); err != nil {
+		if _, err := s.writer.addKey(keyringTypeUser, keyringTimeOffsetName, offBuf[:], cacheID); err != nil {
 			return err
 		}
 	}
@@ -370,7 +374,7 @@ func (s *keyringStore) storeCacheContents(cacheID int, c *CCache) error {
 		if buf.Len() > keyringUserKeyMaxSize {
 			keyType = keyringTypeBigKey
 		}
-		if _, err := s.ops.addKey(keyType, desc, buf.Bytes(), cacheID); err != nil {
+		if _, err := s.writer.addKey(keyType, desc, buf.Bytes(), cacheID); err != nil {
 			return err
 		}
 	}
@@ -382,14 +386,14 @@ func (s *keyringStore) destroy(residual string) error {
 	if err != nil {
 		return err
 	}
-	cacheID, err := s.ops.search(collID, keyringTypeKeyring, subName)
+	cacheID, err := s.reader.search(collID, keyringTypeKeyring, subName)
 	if err != nil {
 		return err
 	}
-	if err := s.ops.clear(cacheID); err != nil {
+	if err := s.writer.clear(cacheID); err != nil {
 		return err
 	}
-	return s.ops.unlink(cacheID, collID)
+	return s.writer.unlink(cacheID, collID)
 }
 
 func (s *keyringStore) list(residual string) ([]string, error) {
@@ -405,23 +409,31 @@ func (s *keyringStore) list(residual string) ([]string, error) {
 		return nil, err
 	}
 	if spec.legacy {
-		if _, err := s.ops.search(collID, keyringTypeKeyring, spec.subsidiary); err != nil {
-			if errors.Is(err, fs.ErrNotExist) {
-				return nil, nil
-			}
-			return nil, err
-		}
-		return []string{formatKeyringPath(spec, spec.subsidiary)}, nil
+		return s.listLegacy(spec, collID)
 	}
+	return s.listCollection(spec, collID)
+}
+
+func (s *keyringStore) listLegacy(spec keyringSpec, collID int) ([]string, error) {
+	if _, err := s.reader.search(collID, keyringTypeKeyring, spec.subsidiary); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return []string{formatKeyringPath(spec, spec.subsidiary)}, nil
+}
+
+func (s *keyringStore) listCollection(spec keyringSpec, collID int) ([]string, error) {
 	primaryName, _ := s.readPrimaryName(collID)
-	children, err := s.ops.readKeyringChildren(collID)
+	children, err := s.reader.readKeyringChildren(collID)
 	if err != nil {
 		return nil, err
 	}
 	names := make([]string, 0, len(children))
 	var primaryFull string
 	for _, childID := range children {
-		ktype, desc, derr := s.ops.describe(childID)
+		ktype, desc, derr := s.reader.describe(childID)
 		if derr != nil || ktype != keyringTypeKeyring {
 			continue
 		}

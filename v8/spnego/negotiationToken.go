@@ -2,10 +2,13 @@ package spnego
 
 import (
 	"context"
+	stdasn1 "encoding/asn1"
 	"errors"
 	"fmt"
 
 	"github.com/jcmturner/gofork/encoding/asn1"
+	"golang.org/x/crypto/cryptobyte"
+	cbasn1 "golang.org/x/crypto/cryptobyte/asn1"
 
 	"github.com/otuschhoff/gokrb5/v8/client"
 	"github.com/otuschhoff/gokrb5/v8/gssapi"
@@ -27,9 +30,8 @@ const (
 
 const (
 	negTokenContextClass  = 2
-	negTokenMICInit2Tag   = 4
-	negTokenMICOrHintsTag = 3
-	constructedSequence   = 0x30
+	negTokenInitChoiceTag = cbasn1.Tag(0xa0)
+	negTokenRespChoiceTag = cbasn1.Tag(0xa1)
 )
 
 // NegState is a type to indicate the SPNEGO negotiation state.
@@ -438,84 +440,228 @@ func (n *NegTokenResp) Context() context.Context {
 // The boolean indicates if the response is a NegTokenInit.
 // If error is nil and the boolean is false the response is a NegTokenResp.
 func UnmarshalNegToken(b []byte) (bool, any, error) {
-	var a asn1.RawValue
-	_, err := asn1.Unmarshal(b, &a)
-	if err != nil {
-		return false, nil, fmt.Errorf("error unmarshalling NegotiationToken: %w", err)
+	input := cryptobyte.String(b)
+	var body cryptobyte.String
+	var tag cbasn1.Tag
+	if !input.ReadAnyASN1(&body, &tag) {
+		return false, nil, errors.New("error unmarshalling NegotiationToken: invalid ASN.1 structure")
 	}
-	switch a.Tag {
-	case 0:
-		if isNegTokenInit2(a.Bytes) {
-			var n marshalNegTokenInit2
-			if _, err = asn1.Unmarshal(a.Bytes, &n); err != nil {
-				return false, nil, fmt.Errorf("error unmarshalling NegotiationToken type %d (Init2): %w", a.Tag, err)
-			}
-			nt := NegTokenInit{
-				MechTypes: n.MechTypes, ReqFlags: n.ReqFlags, MechTokenBytes: n.MechTokenBytes,
-				NegHints: &n.NegHints, MechListMIC: n.MechListMIC,
-				mechToken: nil, settings: nil,
-			}
-			return true, nt, nil
-		}
-		var n marshalNegTokenInit
-		_, err = asn1.Unmarshal(a.Bytes, &n)
+	if tag == negTokenInitChoiceTag {
+		nt, err := unmarshalNegTokenInit(body)
 		if err != nil {
-			return false, nil, fmt.Errorf("error unmarshalling NegotiationToken type %d (Init): %w", a.Tag, err)
-		}
-		nt := NegTokenInit{
-			MechTypes:      n.MechTypes,
-			ReqFlags:       n.ReqFlags,
-			MechTokenBytes: n.MechTokenBytes,
-			NegHints:       nil,
-			MechListMIC:    n.MechListMIC,
-			mechToken:      nil,
-			settings:       nil,
+			return false, nil, fmt.Errorf("error unmarshalling NegotiationToken type 0 (Init): %w", err)
 		}
 		return true, nt, nil
-	case 1:
-		var n marshalNegTokenResp
-		_, err = asn1.Unmarshal(a.Bytes, &n)
+	}
+	if tag == negTokenRespChoiceTag {
+		nt, err := unmarshalNegTokenResp(body)
 		if err != nil {
-			return false, nil, fmt.Errorf("error unmarshalling NegotiationToken type %d (Resp/Targ): %w", a.Tag, err)
-		}
-		nt := NegTokenResp{
-			NegState:      n.NegState,
-			SupportedMech: n.SupportedMech,
-			ResponseToken: n.ResponseToken,
-			MechListMIC:   n.MechListMIC,
-			mechToken:     nil,
-			settings:      nil,
+			return false, nil, fmt.Errorf("error unmarshalling NegotiationToken type 1 (Resp/Targ): %w", err)
 		}
 		return false, nt, nil
-	default:
-		return false, nil, errors.New("unknown choice type for NegotiationToken")
 	}
+	return false, nil, errors.New("unknown choice type for NegotiationToken")
 }
 
-func isNegTokenInit2(encoded []byte) bool {
-	var sequence asn1.RawValue
-	if _, err := asn1.Unmarshal(encoded, &sequence); err != nil {
-		return false
+func unmarshalNegTokenInit(body cryptobyte.String) (NegTokenInit, error) {
+	var seq cryptobyte.String
+	if !body.ReadASN1(&seq, cbasn1.SEQUENCE) {
+		return NegTokenInit{}, errors.New("expected SEQUENCE")
 	}
-	remaining := sequence.Bytes
-	for len(remaining) > 0 {
-		var field asn1.RawValue
-		var err error
-		remaining, err = asn1.Unmarshal(remaining, &field)
+	var nt NegTokenInit
+	hasMechTypes, err := readOptionalMechTypes(&seq, &nt.MechTypes)
+	if err != nil {
+		return NegTokenInit{}, err
+	}
+	if err = readOptionalInitFlagsAndToken(&seq, &nt); err != nil {
+		return NegTokenInit{}, err
+	}
+	isInit2, err := readOptionalInitTag3(&seq, &nt)
+	if err != nil {
+		return NegTokenInit{}, err
+	}
+	hasTag4, err := readOptionalInitTag4(&seq, &nt)
+	if err != nil {
+		return NegTokenInit{}, err
+	}
+	if !hasMechTypes && !isInit2 && !hasTag4 {
+		return NegTokenInit{}, errors.New("missing required mechTypes")
+	}
+	return nt, nil
+}
+
+func readOptionalExplicitOctetString(seq *cryptobyte.String, tagNum cbasn1.Tag, dst *[]byte) (bool, error) {
+	var field cryptobyte.String
+	var present bool
+	if !seq.ReadOptionalASN1(&field, &present, tagNum.ContextSpecific().Constructed()) {
+		return false, errors.New("invalid explicit OCTET STRING wrapper")
+	}
+	if !present {
+		return false, nil
+	}
+	var val cryptobyte.String
+	if !field.ReadASN1(&val, cbasn1.OCTET_STRING) {
+		return false, errors.New("invalid OCTET STRING")
+	}
+	*dst = []byte(val)
+	return true, nil
+}
+
+func readOptionalMechTypes(seq *cryptobyte.String, dst *[]asn1.ObjectIdentifier) (bool, error) {
+	var field cryptobyte.String
+	var present bool
+	if !seq.ReadOptionalASN1(&field, &present, cbasn1.Tag(0).ContextSpecific().Constructed()) {
+		return false, errors.New("invalid mechTypes wrapper")
+	}
+	if !present {
+		return false, nil
+	}
+	var list cryptobyte.String
+	if !field.ReadASN1(&list, cbasn1.SEQUENCE) {
+		return false, errors.New("invalid mechTypes SEQUENCE")
+	}
+	var oids []asn1.ObjectIdentifier
+	for !list.Empty() {
+		var oid stdasn1.ObjectIdentifier
+		if !list.ReadASN1ObjectIdentifier(&oid) {
+			return false, errors.New("invalid mechType OID")
+		}
+		oids = append(oids, asn1.ObjectIdentifier(oid))
+	}
+	*dst = oids
+	return true, nil
+}
+
+func readOptionalInitFlagsAndToken(seq *cryptobyte.String, nt *NegTokenInit) error {
+	var field cryptobyte.String
+	var present bool
+	if !seq.ReadOptionalASN1(&field, &present, cbasn1.Tag(1).ContextSpecific().Constructed()) {
+		return errors.New("invalid reqFlags wrapper")
+	}
+	if present {
+		var bs stdasn1.BitString
+		if !field.ReadASN1BitString(&bs) {
+			return errors.New("invalid reqFlags BIT STRING")
+		}
+		nt.ReqFlags = asn1.BitString{Bytes: bs.Bytes, BitLength: bs.BitLength}
+	}
+	_, err := readOptionalExplicitOctetString(seq, 2, &nt.MechTokenBytes)
+	return err
+}
+
+func readOptionalInitTag3(seq *cryptobyte.String, nt *NegTokenInit) (bool, error) {
+	var field cryptobyte.String
+	var present bool
+	if !seq.ReadOptionalASN1(&field, &present, cbasn1.Tag(3).ContextSpecific().Constructed()) {
+		return false, errors.New("invalid tag 3 wrapper")
+	}
+	if !present {
+		return false, nil
+	}
+	if field.PeekASN1Tag(cbasn1.SEQUENCE) {
+		hints, err := unmarshalNegHints(field)
 		if err != nil {
-			return false
+			return false, err
 		}
-		if field.Class != negTokenContextClass {
-			continue
-		}
-		if field.Tag == negTokenMICInit2Tag {
-			return true
-		}
-		if field.Tag == negTokenMICOrHintsTag && len(field.Bytes) > 0 && field.Bytes[0] == constructedSequence {
-			return true
-		}
+		nt.NegHints = &hints
+		return true, nil
 	}
-	return false
+	var mic cryptobyte.String
+	if !field.ReadASN1(&mic, cbasn1.OCTET_STRING) {
+		return false, errors.New("invalid mechListMIC OCTET STRING")
+	}
+	nt.MechListMIC = []byte(mic)
+	return false, nil
+}
+
+func readOptionalInitTag4(seq *cryptobyte.String, nt *NegTokenInit) (bool, error) {
+	present, err := readOptionalExplicitOctetString(seq, 4, &nt.MechListMIC)
+	if err != nil || !present {
+		return false, err
+	}
+	if nt.NegHints == nil {
+		nt.NegHints = new(NegHints)
+	}
+	return true, nil
+}
+
+func unmarshalNegHints(field cryptobyte.String) (NegHints, error) {
+	var seq cryptobyte.String
+	if !field.ReadASN1(&seq, cbasn1.SEQUENCE) {
+		return NegHints{}, errors.New("invalid NegHints SEQUENCE")
+	}
+	var hints NegHints
+	var inner cryptobyte.String
+	var present bool
+	if !seq.ReadOptionalASN1(&inner, &present, cbasn1.Tag(0).ContextSpecific().Constructed()) {
+		return NegHints{}, errors.New("invalid NegHints hintName wrapper")
+	}
+	if present {
+		var name cryptobyte.String
+		if !inner.ReadASN1(&name, cbasn1.GeneralString) {
+			return NegHints{}, errors.New("invalid NegHints hintName GeneralString")
+		}
+		hints.HintName = string(name)
+	}
+	if _, err := readOptionalExplicitOctetString(&seq, 1, &hints.HintAddress); err != nil {
+		return NegHints{}, err
+	}
+	return hints, nil
+}
+
+func unmarshalNegTokenResp(body cryptobyte.String) (NegTokenResp, error) {
+	var seq cryptobyte.String
+	if !body.ReadASN1(&seq, cbasn1.SEQUENCE) {
+		return NegTokenResp{}, errors.New("expected SEQUENCE")
+	}
+	var nt NegTokenResp
+	if err := readRespNegState(&seq, &nt.NegState); err != nil {
+		return NegTokenResp{}, err
+	}
+	if err := readOptionalSupportedMech(&seq, &nt.SupportedMech); err != nil {
+		return NegTokenResp{}, err
+	}
+	if _, err := readOptionalExplicitOctetString(&seq, 2, &nt.ResponseToken); err != nil {
+		return NegTokenResp{}, err
+	}
+	if _, err := readOptionalExplicitOctetString(&seq, 3, &nt.MechListMIC); err != nil {
+		return NegTokenResp{}, err
+	}
+	return nt, nil
+}
+
+func readRespNegState(seq *cryptobyte.String, dst *asn1.Enumerated) error {
+	var field cryptobyte.String
+	var present bool
+	if !seq.ReadOptionalASN1(&field, &present, cbasn1.Tag(0).ContextSpecific().Constructed()) {
+		return errors.New("invalid negState wrapper")
+	}
+	if !present {
+		return errors.New("missing required negState")
+	}
+	var state int
+	if !field.ReadASN1Enum(&state) {
+		return errors.New("invalid negState ENUMERATED")
+	}
+	*dst = asn1.Enumerated(state)
+	return nil
+}
+
+func readOptionalSupportedMech(seq *cryptobyte.String, dst *asn1.ObjectIdentifier) error {
+	var field cryptobyte.String
+	var present bool
+	if !seq.ReadOptionalASN1(&field, &present, cbasn1.Tag(1).ContextSpecific().Constructed()) {
+		return errors.New("invalid supportedMech wrapper")
+	}
+	if !present {
+		return nil
+	}
+	var oid stdasn1.ObjectIdentifier
+	if !field.ReadASN1ObjectIdentifier(&oid) {
+		return errors.New("invalid supportedMech OID")
+	}
+	*dst = asn1.ObjectIdentifier(oid)
+	return nil
 }
 
 func isKerberosMech(oid asn1.ObjectIdentifier) bool {

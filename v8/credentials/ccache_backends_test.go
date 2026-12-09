@@ -283,7 +283,7 @@ func TestKeyringStoreLifecycle(t *testing.T) {
 	t.Parallel()
 
 	ops := newFakeKeyringOps()
-	store := &keyringStore{ops: ops}
+	store := &keyringStore{reader: ops, writer: ops}
 
 	t.Run("persistent collection with primary and subsidiary caches", func(t *testing.T) {
 		_, err := store.load("persistent:1000")
@@ -396,6 +396,114 @@ func TestKeyringStoreLifecycle(t *testing.T) {
 	})
 }
 
+func TestCCacheBackendEdgeCasesAndCoverage(t *testing.T) {
+	t.Parallel()
+
+	t.Run("ValidateCCacheFilePath and error formatting", func(t *testing.T) {
+		t.Parallel()
+
+		require.NoError(t, ValidateCCacheFilePath(filepath.Join(t.TempDir(), "ccache")))
+		require.ErrorIs(t, ValidateCCacheFilePath("relative/path"), ErrInvalidCCachePath)
+
+		tokErr := &UnexpandableCCacheTokenError{Token: "%{username}", Reason: "unavailable", Source: CCacheSourceEnv}
+		assert.Contains(t, tokErr.Error(), "%{username}")
+		kcmErr := &KCMError{Op: kcmOpGetPrincipal, Code: -1}
+		assert.Contains(t, kcmErr.Error(), "KCM op 8")
+		cfgErr := &ConfigResolutionError{Kind: ErrConfigMalformed}
+		assert.Equal(t, ErrConfigMalformed.Error(), cfgErr.Error())
+		assert.ErrorIs(t, cfgErr, ErrConfigMalformed)
+	})
+
+	t.Run("FILE and DIR ListCCaches, DestroyCCache, and SwitchDirPrimary branches", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		filePath := filepath.Join(dir, "single.ccache")
+		listed, err := ListCCaches("FILE:" + filePath)
+		require.NoError(t, err)
+		assert.Empty(t, listed)
+
+		c := sampleTestCCache("alice", "EXAMPLE.COM")
+		require.NoError(t, c.WriteFile("FILE:"+filePath))
+		listed, err = ListCCaches("FILE:" + filePath)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"FILE:" + filePath}, listed)
+		require.NoError(t, DestroyCCache("FILE:"+filePath))
+		require.ErrorIs(t, DestroyCCache("FILE:"+filePath), fs.ErrNotExist)
+
+		// DIR subsidiary list (missing then present) and destroy.
+		dirColl := filepath.Join(dir, "dircoll")
+		subPath := filepath.Join(dirColl, "tkt_sub1")
+		subName := "DIR::" + subPath
+		listed, err = ListCCaches(subName)
+		require.NoError(t, err)
+		assert.Empty(t, listed)
+		listed, err = ListCCaches("DIR:" + dirColl)
+		require.NoError(t, err)
+		assert.Empty(t, listed)
+
+		require.NoError(t, c.WriteFile(subName))
+		listed, err = ListCCaches(subName)
+		require.NoError(t, err)
+		assert.Equal(t, []string{subName}, listed)
+		require.NoError(t, DestroyCCache(subName))
+		require.ErrorIs(t, DestroyCCache(subName), fs.ErrNotExist)
+
+		// SwitchDirPrimary validation branches.
+		require.ErrorIs(t, SwitchDirPrimary("FILE:"+filePath, "tkt1"), ErrInvalidCCachePath)
+		require.ErrorIs(t, SwitchDirPrimary("DIR:"+dirColl, "DIR::"+filepath.Join(dir, "other", "tkt1")), ErrInvalidCCachePath)
+		require.ErrorIs(t, SwitchDirPrimary("DIR:"+dirColl, "../bad"), ErrInvalidCCachePath)
+		require.NoError(t, SwitchDirPrimary("DIR:"+dirColl, "tkt_manual"))
+	})
+
+	t.Run("WithConfigPath explicit path resolution", func(t *testing.T) {
+		t.Parallel()
+
+		dir := t.TempDir()
+		cfgPath := filepath.Join(dir, "krb5.conf")
+		cachePath := filepath.Join(dir, "cache")
+		require.NoError(t, os.WriteFile(cfgPath, []byte("[libdefaults]\ndefault_ccache_name = FILE:"+cachePath+"\n"), 0o600))
+
+		res, err := ResolveDefaultCCache(
+			WithEnvLookup(mapEnvLookup(nil)),
+			WithConfigPath(cfgPath),
+		)
+		require.NoError(t, err)
+		assert.Equal(t, CCacheSourceConfig, res.Source)
+		assert.Equal(t, cachePath, res.Path)
+
+		_, err = ResolveDefaultCCache(WithEnvLookup(mapEnvLookup(nil)), WithConfigPath("   "))
+		require.ErrorIs(t, err, ErrConfigMissing)
+	})
+
+	t.Run("KEYRING legacy list and empty collection list", func(t *testing.T) {
+		t.Parallel()
+
+		ops := newFakeKeyringOps()
+		store := &keyringStore{reader: ops, writer: ops}
+
+		listed, err := store.list("session:nonexistent")
+		require.NoError(t, err)
+		assert.Empty(t, listed)
+
+		listed, err = store.list("legacy:missing_legacy")
+		require.NoError(t, err)
+		assert.Empty(t, listed)
+
+		c := sampleTestCCache("eve", "EXAMPLE.COM")
+		require.NoError(t, store.write("legacy:present_legacy", c))
+		listed, err = store.list("legacy:present_legacy")
+		require.NoError(t, err)
+		assert.Equal(t, []string{"KEYRING:present_legacy"}, listed)
+
+		// Windows drive detection helper coverage.
+		assert.True(t, isWindowsDriveName(`C:\tmp\cache`, 1))
+		assert.True(t, isWindowsDriveName(`c:/tmp/cache`, 1))
+		assert.False(t, isWindowsDriveName(`1:\tmp\cache`, 1))
+		assert.False(t, isWindowsDriveName(`KCM:1000`, 3))
+	})
+}
+
 func BenchmarkMemoryCCacheWriteLoad(b *testing.B) {
 	name := "MEMORY:bench-memory"
 	b.Cleanup(func() { _ = DestroyCCache(name) })
@@ -412,7 +520,8 @@ func BenchmarkMemoryCCacheWriteLoad(b *testing.B) {
 }
 
 func BenchmarkKeyringStoreWriteLoad(b *testing.B) {
-	store := &keyringStore{ops: newFakeKeyringOps()}
+	ops := newFakeKeyringOps()
+	store := &keyringStore{reader: ops, writer: ops}
 	c := sampleTestCCache("bench", "EXAMPLE.COM")
 	b.ReportAllocs()
 	for b.Loop() {

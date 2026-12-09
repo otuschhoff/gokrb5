@@ -280,9 +280,9 @@ func encodeKCMString(s string) []byte {
 }
 
 func readKCMString(b []byte) string {
-	idx := bytes.IndexByte(b, 0)
-	if idx < 0 {
+	before, _, found := bytes.Cut(b, []byte{0})
+	if !found {
 		return strings.TrimSpace(string(b))
 	}
-	return string(b[:idx])
+	return string(before)
 }

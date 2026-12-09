@@ -22,7 +22,7 @@ func mapEnvLookup(values map[string]string) func(string) (string, bool) {
 	}
 }
 
-func fixedTokenResolver(uid, euid, username, tempDir string, userErr error) tokenResolver {
+func fixedTokenResolver(uid, euid, username string, userErr error) tokenResolver {
 	return tokenResolver{
 		lookupUIDs: func() (string, string) { return uid, euid },
 		lookupUsername: func() (string, error) {
@@ -31,7 +31,7 @@ func fixedTokenResolver(uid, euid, username, tempDir string, userErr error) toke
 			}
 			return username, nil
 		},
-		lookupTempDir: func() string { return tempDir },
+		lookupTempDir: func() string { return "/tmp" },
 	}
 }
 
@@ -42,12 +42,12 @@ func TestResolveDefaultCCacheFallbacksToEUID(t *testing.T) {
 	res, err := ResolveDefaultCCache(
 		WithEnvLookup(mapEnvLookup(nil)),
 		WithDefaultConfigPath(missingDefault),
-		withTokenResolver(fixedTokenResolver("1000", "2000", "", "/tmp", errors.New("no passwd"))),
+		withTokenResolver(fixedTokenResolver("1000", "2000", "", errors.New("no passwd"))),
 	)
 	require.NoError(t, err)
 	assert.Equal(t, CCacheSourceDefault, res.Source)
 	assert.Equal(t, "FILE", res.Scheme)
-	assert.Equal(t, filepath.Clean("/tmp/krb5cc_2000"), res.Path)
+	assert.Equal(t, "/tmp/krb5cc_2000", res.Path)
 	assert.Empty(t, res.ConfigPath)
 
 	// Verify resolution never creates the cache file.
@@ -64,12 +64,12 @@ func TestResolveDefaultCCacheConfigOmittingDefaultCCacheName(t *testing.T) {
 	res, err := ResolveDefaultCCache(
 		WithEnvLookup(mapEnvLookup(nil)),
 		WithDefaultConfigPath(cfgPath),
-		withTokenResolver(fixedTokenResolver("1000", "2001", "alice", "/tmp", nil)),
+		withTokenResolver(fixedTokenResolver("1000", "2001", "alice", nil)),
 	)
 	require.NoError(t, err)
 	assert.Equal(t, CCacheSourceDefault, res.Source)
 	assert.Equal(t, "FILE", res.Scheme)
-	assert.Equal(t, filepath.Clean("/tmp/krb5cc_2001"), res.Path)
+	assert.Equal(t, "/tmp/krb5cc_2001", res.Path)
 	assert.Equal(t, cfgPath, res.ConfigPath)
 }
 
@@ -299,7 +299,7 @@ func TestResolveCCacheSchemesPathsAndTokens(t *testing.T) {
 		for _, tc := range cases {
 			res, err := ResolveDefaultCCache(
 				WithEnvLookup(mapEnvLookup(map[string]string{"KRB5CCNAME": tc.input})),
-				withTokenResolver(fixedTokenResolver("1000", "2000", "alice", "/tmp", nil)),
+				withTokenResolver(fixedTokenResolver("1000", "2000", "alice", nil)),
 			)
 			require.NoError(t, err, "input=%q", tc.input)
 			assert.Equal(t, tc.wantScheme, res.Scheme)
@@ -368,7 +368,7 @@ func TestResolveCCacheSchemesPathsAndTokens(t *testing.T) {
 
 				_, err := ResolveDefaultCCache(
 					WithCCacheOverride("FILE:/tmp/krb5cc_%{username}"),
-					withTokenResolver(fixedTokenResolver("1000", "1000", tc.username, "/tmp", tc.userErr)),
+					withTokenResolver(fixedTokenResolver("1000", "1000", tc.username, tc.userErr)),
 				)
 				require.ErrorIs(t, err, ErrUnexpandableCCacheToken)
 				tokErr, ok := errors.AsType[*UnexpandableCCacheTokenError](err)
@@ -400,7 +400,7 @@ func TestResolveCCacheSchemesPathsAndTokens(t *testing.T) {
 
 				_, err := ResolveDefaultCCache(
 					WithCCacheOverride(tc.tmpl),
-					withTokenResolver(fixedTokenResolver(tc.uid, tc.euid, "alice", "/tmp", nil)),
+					withTokenResolver(fixedTokenResolver(tc.uid, tc.euid, "alice", nil)),
 				)
 				require.ErrorIs(t, err, ErrUnexpandableCCacheToken)
 				tokErr, ok := errors.AsType[*UnexpandableCCacheTokenError](err)

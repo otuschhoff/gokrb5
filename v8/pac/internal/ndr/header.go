@@ -109,7 +109,8 @@ func (dec *Decoder) readCommonHeaderEncoding() error {
 
 func (dec *Decoder) readPrivateHeader() error {
 	// The next 8 bytes after the common header comprise the RPC type marshalling private header for constructed types.
-	err := binary.Read(&dec.r, dec.ch.Endianness, &dec.ph.ObjectBufferLength)
+	var err error
+	dec.ph.ObjectBufferLength, err = dec.readUint32()
 	if err != nil {
 		return Malformed{EText: "could not read private header object buffer length", cause: err}
 	}

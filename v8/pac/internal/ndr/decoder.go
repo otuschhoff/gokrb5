@@ -25,6 +25,7 @@ type Decoder struct {
 	ch            CommonHeader  // NDR common header
 	ph            PrivateHeader // NDR private header
 	conformantMax []uint32      // conformant max values that were moved to the beginning of the structure
+	conformantBuf [8]uint32     // inline backing storage for common conformant counts
 	current       []string      // keeps track of the current field being populated
 	resourceErr   error
 	initErr       error
@@ -147,6 +148,9 @@ func (dec *Decoder) process(v reflect.Value, tag reflect.StructTag) error {
 // scanConformantArrays scans the structure for embedded conformant fields and captures the maximum element counts for
 // dimensions of the array that are moved to the beginning of the structure.
 func (dec *Decoder) scanConformantArrays(v reflect.Value, tag reflect.StructTag) error {
+	if len(dec.conformantMax) == 0 {
+		dec.conformantMax = dec.conformantBuf[:0]
+	}
 	err := dec.conformantScan(v, tag)
 	if err != nil {
 		return fmt.Errorf("failed to scan for embedded conformant arrays: %w", err)

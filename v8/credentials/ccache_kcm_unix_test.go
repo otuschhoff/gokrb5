@@ -84,8 +84,8 @@ func (s *mockKCMServer) handleConn(conn net.Conn) {
 
 	status, reply := s.dispatch(op, args)
 	out := make([]byte, 8+len(reply))
-	binary.BigEndian.PutUint32(out[0:4], uint32(4+len(reply)))
-	binary.BigEndian.PutUint32(out[4:8], uint32(status))
+	binary.BigEndian.PutUint32(out[0:4], uint32(4+len(reply))) // #nosec G115 -- mock test reply fits in uint32.
+	binary.BigEndian.PutUint32(out[4:8], uint32(status))       // #nosec G115 -- KCM wire status is signed int32 bit pattern.
 	copy(out[8:], reply)
 	_, _ = conn.Write(out)
 }
@@ -98,11 +98,11 @@ func (s *mockKCMServer) nextUUID() [kcmUUIDSize]byte {
 }
 
 func splitNulArg(b []byte) (string, []byte) {
-	idx := bytes.IndexByte(b, 0)
-	if idx < 0 {
+	before, after, found := bytes.Cut(b, []byte{0})
+	if !found {
 		return string(b), nil
 	}
-	return string(b[:idx]), b[idx+1:]
+	return string(before), after
 }
 
 func (s *mockKCMServer) dispatch(op uint16, args []byte) (int32, []byte) {
@@ -135,7 +135,7 @@ func (s *mockKCMServer) dispatch(op uint16, args []byte) (int32, []byte) {
 			return krb5ErrFCCNoFile, nil
 		}
 		if len(rest) >= 4 {
-			c.kdcOffset = int32(binary.BigEndian.Uint32(rest[:4]))
+			c.kdcOffset = int32(binary.BigEndian.Uint32(rest[:4])) // #nosec G115 -- KCM KDC offset is signed int32 on the wire.
 		}
 		return 0, nil
 	case kcmOpGetKDCOffset:
@@ -145,7 +145,7 @@ func (s *mockKCMServer) dispatch(op uint16, args []byte) (int32, []byte) {
 			return krb5ErrFCCNoFile, nil
 		}
 		var buf [4]byte
-		binary.BigEndian.PutUint32(buf[:], uint32(c.kdcOffset))
+		binary.BigEndian.PutUint32(buf[:], uint32(c.kdcOffset)) // #nosec G115 -- KCM KDC offset wire bit pattern.
 		return 0, buf[:]
 	case kcmOpStore:
 		name, cred := splitNulArg(args)

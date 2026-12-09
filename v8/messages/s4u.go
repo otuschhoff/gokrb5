@@ -1,7 +1,6 @@
 package messages
 
 import (
-	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -43,10 +42,12 @@ func NewPAForUserPAData(
 
 func s4uChecksumData(userName types.PrincipalName, userRealm, authPackage string) []byte {
 	const nameTypeSize = 4
-	b := make([]byte, nameTypeSize, nameTypeSize+len(userRealm)+len(authPackage))
-	var nameType bytes.Buffer
-	_ = binary.Write(&nameType, binary.LittleEndian, userName.NameType)
-	copy(b, nameType.Bytes())
+	totalLen := nameTypeSize + len(userRealm) + len(authPackage)
+	for _, component := range userName.NameString {
+		totalLen += len(component)
+	}
+	b := make([]byte, nameTypeSize, totalLen)
+	binary.LittleEndian.PutUint32(b[:nameTypeSize], uint32(userName.NameType)) // #nosec G115 -- MS-SFU wire encoding of signed int32 NameType.
 	for _, component := range userName.NameString {
 		b = append(b, component...)
 	}
