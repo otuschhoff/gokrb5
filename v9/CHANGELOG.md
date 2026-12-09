@@ -55,6 +55,44 @@ See [MIGRATION.md](MIGRATION.md) for full upgrade instructions from `v8`.
   - Fixed fail-open edge case in `crypto/internal/common.VerifyChecksum` when
     key derivation fails with an empty checksum, and normalized remaining legacy
     error strings.
+  - Fixed legacy crypto function typos: `rfc8009.GetIntegityHash` →
+    `GetIntegrityHash`, `rfc8009.S2KparamsToItertions` →
+    `S2KparamsToIterations`, and `rfc3962.S2KparamsToItertions` →
+    `S2KparamsToIterations`.
+
+### Security & Performance Improvements
+
+- **DoS & memory safety hardening:**
+  - Bounded `spnego.SPNEGOKRB5Authenticate` default replay cache (65,536
+    entries) and `spnego.SPNEGOContextAuthenticate` concurrent exchanges (4,096
+    entries), both backed by $O(1)$ FIFO expiration/eviction queues.
+  - Enforced regular-file checks and a 16 MiB size cap on keytab, FILE ccache,
+    and NDR stream reads (`internal/fileio.ReadRegularFile`, `ReadLimited`).
+  - Validated `http`/`https` schemes on PKINIT OCSP/CRL endpoints before issuing
+    HTTP requests.
+  - Enforced Encrypt-then-MAC verification order in `rfc8009.DecryptMessage`.
+  - Used `subtle.ConstantTimeCompare` for PKINIT `paChecksum` verification and
+    keytab key deduplication; zeroed derived per-usage keys (`defer clear`) across
+    `rfc3961`, `rfc3962`, `rfc4757`, `rfc8009`, `crypto/internal/common`, and
+    evicted replay-cache subkeys.
+- **CPU & heap-allocation reductions:**
+  - `BenchmarkAPReqUnmarshal`: `11,372 → 914 ns/op` (**-92.0%**),
+    `1,929 → 64 B/op` (**-96.7%**), `73 → 4 allocs/op` (**-94.5%**).
+  - `BenchmarkAES256CTSEncryptDecrypt` (byte-level `rfc3961.Nfold`, zero-copy
+    `common.GetHash`, single-block `aescts.Encrypt`, single-cipher AES
+    `DeriveRandom`): `67,315 → 26,424 ns/op` (**-60.7%**),
+    `17,152 → 8,101 B/op` (**-52.8%**), `173 → 45 allocs/op` (**-74.0%**).
+  - `BenchmarkKeytabUnmarshal` (direct `readSizedString` and header-reserved
+    marshaling): `10,408 → 6,491 ns/op` (**-37.6%**),
+    `5,088 → 4,704 B/op` (**-7.5%**), `77 → 53 allocs/op` (**-31.2%**).
+  - `BenchmarkConfigNewFromString` (`scanner.Bytes()` comment skipping and
+    `strings.Cut`): `37,759 → 31,263 ns/op` (**-17.2%**),
+    `13,600 → 11,984 B/op` (**-11.9%**), `145 → 113 allocs/op` (**-22.1%**).
+  - Pooled 64 KiB UDP KDC receive buffers (`sync.Pool`) with right-sized reply
+    copies, guarded disabled `slog` formatting, replaced reflection-based
+    `replayCacheKeys` with a length-prefixed builder (`335 ns/op`, 2 allocs/op),
+    and replaced per-call `fmt.Sprintf` ASN.1 tag params with compile-time
+    constants.
 
 ## [v8.6.3] - 2026-12-09
 
