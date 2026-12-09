@@ -1,5 +1,35 @@
 # Changelog
 
+## [v8.6.3] - 2026-12-09
+
+### Changed
+
+- Reduced `v8` direct dependencies from 12 to 8 and total external modules from
+  23 to 17 with zero public API breakage:
+  - Replaced archived `github.com/github/smimesign` (and 7 stale transitive
+    modules) in `pkinit` with a native RFC 5652 `SignedData` encoder/decoder
+    using stdlib `encoding/asn1` and `crypto/x509`.
+  - Insourced `github.com/jcmturner/aescts/v2` into `crypto/internal/aescts`
+    (-12.6% `B/op` on `BenchmarkAES256CTSEncryptDecrypt`) and migrated
+    `rfc3962`/`rfc8009` PBKDF2 derivation to stdlib `crypto/pbkdf2`.
+  - Replaced direct `github.com/hashicorp/go-uuid` in `credentials` with a
+    stack-buffered stdlib `crypto/rand` RFC 4122 v4 UUID helper.
+  - Replaced direct `golang.org/x/net/http2/hpack` in `pac` with a zero-tree
+    canonical RFC 7541 Huffman decoder.
+- Reduced heap allocations and latency across `spnego` (single-pass
+  `cryptobyte` decoder: -83.7% to -90.5% `allocs/op`, -82.3% to -85.2%
+  `ns/op`), `credentials` (eliminated scalar `binary.Write`/`Read` boxing and
+  preallocated `NameString`: -46.1% to -59.1% `allocs/op`), `pac/internal/ndr`
+  (inline conformant-count buffer: -22.0% to -26.7% `allocs/op`), `config`
+  (removed per-call `regexp.MustCompile`), and `messages`.
+
+### Fixed
+
+- Fixed Windows SID RID extraction in `credentials` UID token expansion and
+  POSIX-rooted path validation on Windows.
+- Synced `v8/examples/go.mod` and `v8/examples/go.sum` and resolved all
+  canonical `golangci-lint` + NilAway findings.
+
 ## [v8.6.2] - 2026-12-09
 
 ### Added
@@ -82,7 +112,9 @@
 - `client.KDCTimeOffset` sets an initial client offset for KDC clock skew.
 - New GSS interfaces describe token-based contexts, message protection, and
   NEGOEX key export. NEGOEX exports `ErrInvalidConversationState`.
-- CI verifies certificate-only PKINIT against a pinned Samba AD fixture with
+- CI v3]: https://github.com/otuschhoff/gokrb5/compare/v8.6.2...v8.6.3
+[v8.6.2]: https://github.com/otuschhoff/gokrb5/compare/v8.6.1...v8.6.2
+[v8.6.erifies certificate-only PKINIT against a pinned Samba AD fixture with
   MIT 2]: https://github.com/otuschhoff/gokrb5/compare/v8.6.1...v8.6.2
 [v8.6.Kerberos. The test requires an RFC 8636 KDF and has verified SHA-256;
   it does not cover native Windows AD or Samba with Heimdal.
