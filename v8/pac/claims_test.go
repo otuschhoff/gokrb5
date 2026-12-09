@@ -129,3 +129,45 @@ func TestPAC_DeviceClaimsInfoRejectsOversizedClaims(t *testing.T) {
 	assert.Contains(t, err.Error(), "exceeds NDR input size")
 	assert.Contains(t, err.Error(), "error unmarshaling ClientClaimsInfo ClaimsSet")
 }
+
+func TestHuffmanDecodeRFC7541VectorsAndErrors(t *testing.T) {
+	t.Parallel()
+
+	// RFC 7541 Appendix C.4 / C.6 standard Huffman test vectors.
+	vectors := []struct {
+		hexEncoded string
+		want       string
+	}{
+		{hexEncoded: "f1e3c2e5f23a6ba0ab90f4ff", want: "www.example.com"},
+		{hexEncoded: "a8eb10649cbf", want: "no-cache"},
+		{hexEncoded: "25a849e95ba97d7f", want: "custom-key"},
+		{hexEncoded: "25a849e95bb8e8b4bf", want: "custom-value"},
+		{hexEncoded: "6402", want: "302"},
+		{hexEncoded: "aec3771a4b", want: "private"},
+		{hexEncoded: "d07abe941054d444a8200595040b8166e082a62d1bff", want: "Mon, 21 Oct 2013 20:13:21 GMT"},
+		{hexEncoded: "9d29ad171863c78f0b97c8e9ae82ae43d3", want: "https://www.example.com"},
+	}
+	for _, tc := range vectors {
+		raw, err := hex.DecodeString(tc.hexEncoded)
+		require.NoError(t, err)
+		got, err := huffmanDecode(raw)
+		require.NoError(t, err, tc.hexEncoded)
+		assert.Equal(t, tc.want, string(got))
+	}
+
+	// Empty input decodes cleanly to empty output.
+	got, err := huffmanDecode(nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+
+	// Invalid padding / EOS rejections.
+	for _, bad := range [][]byte{
+		{0xff},                   // 8 bits of 1-padding (> 7 bits)
+		{0x00},                   // '0' (00000) + 000 padding (non-1 padding)
+		{0xff, 0xff, 0xff, 0xfc}, // 30-bit EOS prefix / invalid padding
+		bytes.Repeat([]byte{0xff}, 4),
+	} {
+		_, err := huffmanDecode(bad)
+		require.ErrorIs(t, err, errInvalidHuffman)
+	}
+}

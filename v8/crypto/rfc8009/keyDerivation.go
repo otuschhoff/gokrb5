@@ -2,13 +2,12 @@ package rfc8009
 
 import (
 	"crypto/hmac"
+	"crypto/pbkdf2"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
-
-	"golang.org/x/crypto/pbkdf2"
 
 	"github.com/otuschhoff/gokrb5/v8/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v8/iana/etypeID"
@@ -70,7 +69,11 @@ func StringToPBKDF2(secret, salt string, iterations int, e etype.EType) []byte {
 	if e.GetETypeID() == etypeID.AES256_CTS_HMAC_SHA384_192 {
 		kl = 32
 	}
-	return pbkdf2.Key([]byte(secret), []byte(salt), iterations, kl, e.GetHashFunc())
+	key, err := pbkdf2.Key(e.GetHashFunc(), secret, []byte(salt), iterations, kl)
+	if err != nil {
+		return []byte{}
+	}
+	return key
 }
 
 // KDF_HMAC_SHA2 derives a key according to RFC 8009, section 3.

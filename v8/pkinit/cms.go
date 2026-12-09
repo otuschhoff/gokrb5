@@ -9,8 +9,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/github/smimesign/ietf-cms/oid"
-	"github.com/github/smimesign/ietf-cms/protocol"
 	goforkasn1 "github.com/jcmturner/gofork/encoding/asn1"
 )
 
@@ -32,22 +30,7 @@ func SignSignedData(
 	if len(chain) == 0 || signer == nil {
 		return nil, errors.New("PKINIT CMS signer and certificate chain are required")
 	}
-	eci, err := protocol.NewEncapsulatedContentInfo(asn1.ObjectIdentifier(contentType), content)
-	if err != nil {
-		return nil, fmt.Errorf("create PKINIT CMS content: %w", err)
-	}
-	signedData, err := protocol.NewSignedData(eci)
-	if err != nil {
-		return nil, fmt.Errorf("create PKINIT CMS SignedData: %w", err)
-	}
-	if ierr := signedData.AddSignerInfo(chain, signer); ierr != nil {
-		return nil, fmt.Errorf("sign PKINIT CMS content: %w", ierr)
-	}
-	der, err := signedData.ContentInfoDER()
-	if err != nil {
-		return nil, fmt.Errorf("marshal PKINIT CMS SignedData: %w", err)
-	}
-	return der, nil
+	return buildSignedData(asn1.ObjectIdentifier(contentType), content, chain, signer)
 }
 
 // VerifySignedData verifies a DER CMS SignedData value and its PKINIT content type.
@@ -60,12 +43,12 @@ func VerifySignedData(der []byte, expectedContentType goforkasn1.ObjectIdentifie
 	if err != nil {
 		return nil, err
 	}
-	certificates, err := signedData.X509Certificates()
+	certificates, err := signedData.x509Certificates()
 	if err != nil {
 		return nil, fmt.Errorf("decode PKINIT CMS certificates: %w", err)
 	}
 	signerInfo := signedData.SignerInfos[0]
-	signer, err := signerInfo.FindCertificate(certificates)
+	signer, err := signerInfo.findCertificate(certificates)
 	if err != nil {
 		return nil, fmt.Errorf("find PKINIT CMS signer certificate: %w", err)
 	}
@@ -78,8 +61,8 @@ func VerifySignedData(der []byte, expectedContentType goforkasn1.ObjectIdentifie
 	return &VerifiedSignedData{Content: content, Signer: signer, Certificates: certificates}, nil
 }
 
-func decodeSignedData(der []byte) (*protocol.SignedData, error) {
-	var contentInfo protocol.ContentInfo
+func decodeSignedData(der []byte) (*cmsSignedData, error) {
+	var contentInfo cmsContentInfo
 	rest, err := asn1.Unmarshal(der, &contentInfo)
 	if err != nil || len(rest) != 0 {
 		return nil, fmt.Errorf("decode PKINIT CMS ContentInfo: %w", cmsDecodeError(err, len(rest)))
@@ -88,18 +71,19 @@ func decodeSignedData(der []byte) (*protocol.SignedData, error) {
 	if err != nil || !bytes.Equal(canonical, der) {
 		return nil, errors.New("PKINIT CMS ContentInfo is not DER encoded")
 	}
-	if !contentInfo.ContentType.Equal(oid.ContentTypeSignedData) {
+	if !contentInfo.ContentType.Equal(oidCMSContentTypeSignedData) {
 		return nil, fmt.Errorf("PKINIT CMS content type %v is not SignedData", contentInfo.ContentType)
 	}
-	signedData, err := contentInfo.SignedDataContent()
-	if err != nil {
-		return nil, fmt.Errorf("decode PKINIT CMS SignedData: %w", err)
+	var signedData cmsSignedData
+	sdRest, err := asn1.Unmarshal(contentInfo.Content.Bytes, &signedData)
+	if err != nil || len(sdRest) != 0 {
+		return nil, fmt.Errorf("decode PKINIT CMS SignedData: %w", cmsDecodeError(err, len(sdRest)))
 	}
-	return signedData, nil
+	return &signedData, nil
 }
 
 func signedDataContent(
-	signedData *protocol.SignedData, expectedContentType goforkasn1.ObjectIdentifier,
+	signedData *cmsSignedData, expectedContentType goforkasn1.ObjectIdentifier,
 ) ([]byte, error) {
 	if !signedData.EncapContentInfo.EContentType.Equal(asn1.ObjectIdentifier(expectedContentType)) {
 		return nil, fmt.Errorf("unexpected PKINIT CMS eContentType %v", signedData.EncapContentInfo.EContentType)
@@ -110,19 +94,19 @@ func signedDataContent(
 	if len(signedData.DigestAlgorithms) != 1 {
 		return nil, fmt.Errorf("PKINIT CMS SignedData has %d digest algorithms, want 1", len(signedData.DigestAlgorithms))
 	}
-	content, err := signedData.EncapContentInfo.EContentValue()
+	content, err := signedData.EncapContentInfo.contentValue()
 	if err != nil || content == nil {
 		return nil, fmt.Errorf("decode PKINIT CMS eContent: %w", cmsDecodeError(err, 0))
 	}
 	return content, nil
 }
 
-func verifyCMSAttributes(signedData *protocol.SignedData, signerInfo protocol.SignerInfo, content []byte) error {
-	attributeType, err := signerInfo.GetContentTypeAttribute()
+func verifyCMSAttributes(signedData *cmsSignedData, signerInfo cmsSignerInfo, content []byte) error {
+	attributeType, err := signerInfo.contentTypeAttribute()
 	if err != nil || !attributeType.Equal(signedData.EncapContentInfo.EContentType) {
 		return fmt.Errorf("verify PKINIT CMS content-type attribute: %w", cmsAttributeError(err))
 	}
-	hashFunc, err := signerInfo.Hash()
+	hashFunc, err := digestOIDToHash(signerInfo.DigestAlgorithm.Algorithm)
 	if err != nil || !hashFunc.Available() {
 		return errors.New("unsupported PKINIT CMS digest algorithm")
 	}
@@ -131,19 +115,22 @@ func verifyCMSAttributes(signedData *protocol.SignedData, signerInfo protocol.Si
 	}
 	digest := hashFunc.New()
 	digest.Write(content)
-	declaredDigest, err := signerInfo.GetMessageDigestAttribute()
+	declaredDigest, err := signerInfo.messageDigestAttribute()
 	if err != nil || subtle.ConstantTimeCompare(digest.Sum(nil), declaredDigest) != 1 {
 		return fmt.Errorf("verify PKINIT CMS message-digest attribute: %w", cmsAttributeError(err))
 	}
 	return nil
 }
 
-func verifyCMSSignature(signerInfo protocol.SignerInfo, signer *x509.Certificate) error {
-	signatureAlgorithm := signerInfo.X509SignatureAlgorithm()
+func verifyCMSSignature(signerInfo cmsSignerInfo, signer *x509.Certificate) error {
+	signatureAlgorithm := cmsSignatureAlgorithm(
+		signerInfo.SignatureAlgorithm.Algorithm,
+		signerInfo.DigestAlgorithm.Algorithm,
+	)
 	if signatureAlgorithm == x509.UnknownSignatureAlgorithm {
 		return errors.New("unsupported PKINIT CMS signature algorithm")
 	}
-	signedAttributes, err := signerInfo.SignedAttrs.MarshaledForVerification()
+	signedAttributes, err := signerInfo.SignedAttrs.marshalForVerification()
 	if err != nil {
 		return fmt.Errorf("marshal PKINIT CMS signed attributes: %w", err)
 	}

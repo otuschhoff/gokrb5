@@ -3,13 +3,14 @@ package credentials
 
 import (
 	"bytes"
+	"crypto/rand"
 	"crypto/x509"
 	"encoding/gob"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"time"
 
-	"github.com/hashicorp/go-uuid"
 	"github.com/jcmturner/rpc/v2/mstypes"
 
 	"github.com/otuschhoff/gokrb5/v8/iana/nametype"
@@ -124,10 +125,6 @@ type ADS4UDelegationInfo struct {
 
 // New creates a new Credentials instance.
 func New(username string, realm string) *Credentials {
-	uid, err := uuid.GenerateUUID()
-	if err != nil {
-		uid = "00unique-sess-ions-uuid-unavailable0"
-	}
 	return &Credentials{
 		username:        username,
 		displayName:     username,
@@ -141,7 +138,7 @@ func New(username string, realm string) *Credentials {
 		human:           true,
 		authTime:        time.Time{},
 		groupMembership: make(map[string]bool),
-		sessionID:       uid,
+		sessionID:       generateSessionUUID(),
 		delegated:       nil,
 	}
 }
@@ -512,4 +509,26 @@ func (c *Credentials) JSON() (string, error) {
 		return "", fmt.Errorf("encode credentials JSON: %w", err)
 	}
 	return string(b), nil
+}
+
+func generateSessionUUID() string {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return "00unique-sess-ions-uuid-unavailable0"
+	}
+	// RFC 4122 version 4 and variant 10xx.
+	raw[6] = (raw[6] & 0x0f) | 0x40
+	raw[8] = (raw[8] & 0x3f) | 0x80
+
+	var dst [36]byte
+	hex.Encode(dst[0:8], raw[0:4])
+	dst[8] = '-'
+	hex.Encode(dst[9:13], raw[4:6])
+	dst[13] = '-'
+	hex.Encode(dst[14:18], raw[6:8])
+	dst[18] = '-'
+	hex.Encode(dst[19:23], raw[8:10])
+	dst[23] = '-'
+	hex.Encode(dst[24:36], raw[10:16])
+	return string(dst[:])
 }

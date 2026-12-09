@@ -1,13 +1,11 @@
 package pac
 
 import (
-	"bytes"
 	"encoding/hex"
 	"errors"
 	"fmt"
 
 	"github.com/jcmturner/rpc/v2/mstypes"
-	"golang.org/x/net/http2/hpack"
 
 	"github.com/otuschhoff/gokrb5/v8/pac/internal/ndr"
 )
@@ -32,11 +30,11 @@ func decodeClaimsSet(m *mstypes.ClaimsSetMetadata) (mstypes.ClaimsSet, error) {
 		return c, fmt.Errorf("ClaimsSet compressed, format XPress not currently supported: %s",
 			hex.EncodeToString(m.ClaimsSetBytes))
 	case mstypes.CompressionFormatXPressHuff:
-		buff := new(bytes.Buffer)
-		if _, err := hpack.HuffmanDecode(buff, m.ClaimsSetBytes); err != nil {
+		decoded, err := huffmanDecode(m.ClaimsSetBytes)
+		if err != nil {
 			return c, fmt.Errorf("error deflating: %w", err)
 		}
-		m.ClaimsSetBytes = buff.Bytes()
+		m.ClaimsSetBytes = decoded
 	}
 	if err := ndr.NewDecoderBytes(m.ClaimsSetBytes).Decode(&c); err != nil {
 		return c, fmt.Errorf("error decoding ClaimsSet: %w", err)

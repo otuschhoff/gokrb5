@@ -1,7 +1,6 @@
 # v8 Dependency Review and Optimization Plan
 
-Status: assessment complete; v8 non-breaking optimization slices ready for
-execution.
+Status: **Phases D1–D4 complete** (2026-12-09); only v9 breaking Phase D5 remains.
 Assessment date: 2026-12-09.
 Scope: `v8` module (`github.com/otuschhoff/gokrb5/v8`, declared minimum Go
 `1.26.0`) and its checkout examples (`v8/examples`). Root-module v7 dependencies
@@ -214,7 +213,7 @@ non-test `.go` line counts from the resolved module cache.
 
 ### Phase D1 — Replace direct `hashicorp/go-uuid` with stdlib `crypto/rand` (v8, non-breaking)
 
-- **Status:** not started
+- **Status:** **complete** (2026-12-09)
 - **Risk:** very low (~10 LOC)
 - **Target files:**
   - [v8/credentials/credentials.go](../../v8/credentials/credentials.go)
@@ -241,7 +240,7 @@ non-test `.go` line counts from the resolved module cache.
 
 ### Phase D2 — Insource `jcmturner/aescts/v2` and migrate PBKDF2 to stdlib `crypto/pbkdf2` (v8, non-breaking)
 
-- **Status:** not started
+- **Status:** **complete** (2026-12-09; `BenchmarkAES256CTSEncryptDecrypt`: `19.17 KiB → 16.75 KiB` **-12.6% B/op**, `176 → 173` **-1.7% allocs/op**)
 - **Risk:** low–medium (core crypto; backed by RFC 3962 / RFC 8009 vectors)
 - **Target files:**
   - New: `v8/crypto/internal/aescts/aescts.go`, `v8/crypto/internal/aescts/aescts_test.go`
@@ -281,7 +280,7 @@ non-test `.go` line counts from the resolved module cache.
 
 ### Phase D3 — Replace `github/smimesign` in `v8/pkinit` with native RFC 5652 `SignedData` (v8, non-breaking)
 
-- **Status:** not started
+- **Status:** **complete** (2026-12-09; `github/smimesign` + stale transitive modules removed, total external modules reduced from 23 → 17; `FuzzCMS` 1.14M execs and `FuzzPKASRep` 1.12M execs passed; Samba AD PKINIT CI job remains hosted verification after push)
 - **Risk:** medium (PKINIT CMS wire format; backed by unit, fuzz, and Samba/MIT CI)
 - **Target files:**
   - [v8/pkinit/cms.go](../../v8/pkinit/cms.go) (and optional helper `v8/pkinit/cms_asn1.go`)
@@ -323,7 +322,7 @@ non-test `.go` line counts from the resolved module cache.
 
 ### Phase D4 (Optional v8) — Remove direct `golang.org/x/net` import from `v8/pac`
 
-- **Status:** optional / deferred
+- **Status:** **complete** (2026-12-09; replaced `x/net/http2/hpack` with zero-tree canonical RFC 7541 Huffman decoder in `v8/pac/huffman.go`; `FuzzPACProcessingInfoBuffers` 1.49M execs passed; `golang.org/x/net` demoted to `// indirect`)
 - **Risk:** low
 - **Target files:**
   - [v8/pac/claims.go](../../v8/pac/claims.go), [v8/pac/claims_test.go](../../v8/pac/claims_test.go)

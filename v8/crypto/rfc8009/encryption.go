@@ -8,10 +8,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jcmturner/aescts/v2"
-
 	"github.com/otuschhoff/gokrb5/v8/crypto/common"
 	"github.com/otuschhoff/gokrb5/v8/crypto/etype"
+	"github.com/otuschhoff/gokrb5/v8/crypto/internal/aescts"
 	"github.com/otuschhoff/gokrb5/v8/iana/etypeID"
 )
 
@@ -26,8 +25,8 @@ func EncryptData(key, data []byte, e etype.EType) ([]byte, []byte, error) {
 	if len(key) != kl {
 		return []byte{}, []byte{}, fmt.Errorf("incorrect keysize: expected: %v actual: %v", e.GetKeyByteSize(), len(key))
 	}
-	ivz := make([]byte, aes.BlockSize)
-	iv, ciphertext, err := aescts.Encrypt(key, ivz, data)
+	var ivz [aes.BlockSize]byte
+	iv, ciphertext, err := aescts.Encrypt(key, ivz[:], data)
 	if err != nil {
 		return iv, ciphertext, fmt.Errorf("encrypt aes-cts data: %w", err)
 	}
@@ -86,8 +85,8 @@ func DecryptData(key, data []byte, e etype.EType) ([]byte, error) {
 	if len(key) != kl {
 		return []byte{}, fmt.Errorf("incorrect keysize: expected: %v actual: %v", kl, len(key))
 	}
-	ivz := make([]byte, aes.BlockSize)
-	plaintext, err := aescts.Decrypt(key, ivz, data)
+	var ivz [aes.BlockSize]byte
+	plaintext, err := aescts.Decrypt(key, ivz[:], data)
 	if err != nil {
 		return plaintext, fmt.Errorf("decrypt aes-cts data: %w", err)
 	}

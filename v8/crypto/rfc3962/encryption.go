@@ -2,14 +2,14 @@
 package rfc3962
 
 import (
+	"crypto/aes"
 	"crypto/rand"
 	"errors"
 	"fmt"
 
-	"github.com/jcmturner/aescts/v2"
-
 	"github.com/otuschhoff/gokrb5/v8/crypto/common"
 	"github.com/otuschhoff/gokrb5/v8/crypto/etype"
+	"github.com/otuschhoff/gokrb5/v8/crypto/internal/aescts"
 )
 
 const bitsPerByte = 8
@@ -19,8 +19,8 @@ func EncryptData(key, data []byte, e etype.EType) ([]byte, []byte, error) {
 	if len(key) != e.GetKeyByteSize() {
 		return []byte{}, []byte{}, fmt.Errorf("incorrect keysize: expected: %v actual: %v", e.GetKeyByteSize(), len(key))
 	}
-	ivz := make([]byte, e.GetCypherBlockBitLength()/bitsPerByte)
-	iv, ciphertext, err := aescts.Encrypt(key, ivz, data)
+	var ivz [aes.BlockSize]byte
+	iv, ciphertext, err := aescts.Encrypt(key, ivz[:], data)
 	if err != nil {
 		return iv, ciphertext, fmt.Errorf("encrypt aes-cts data: %w", err)
 	}
@@ -71,8 +71,8 @@ func DecryptData(key, data []byte, e etype.EType) ([]byte, error) {
 	if len(key) != e.GetKeyByteSize() {
 		return []byte{}, fmt.Errorf("incorrect keysize: expected: %v actual: %v", e.GetKeyByteSize(), len(key))
 	}
-	ivz := make([]byte, e.GetCypherBlockBitLength()/bitsPerByte)
-	plaintext, err := aescts.Decrypt(key, ivz, data)
+	var ivz [aes.BlockSize]byte
+	plaintext, err := aescts.Decrypt(key, ivz[:], data)
 	if err != nil {
 		return plaintext, fmt.Errorf("decrypt aes-cts data: %w", err)
 	}

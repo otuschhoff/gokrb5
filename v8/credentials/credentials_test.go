@@ -127,3 +127,22 @@ func TestCredentialsPrincipalAndKeySources(t *testing.T) {
 	credential.WithPassword("")
 	assert.False(t, credential.HasPassword(), "empty password reported as configured")
 }
+
+func TestNewSessionIDFormatAndUniqueness(t *testing.T) {
+	t.Parallel()
+
+	seen := make(map[string]struct{}, 32)
+	for range 32 {
+		id := New("testuser", credentialTestRealm).SessionID()
+		require.Len(t, id, 36)
+		assert.Equal(t, byte('-'), id[8])
+		assert.Equal(t, byte('-'), id[13])
+		assert.Equal(t, byte('-'), id[18])
+		assert.Equal(t, byte('-'), id[23])
+		assert.Equal(t, byte('4'), id[14], "UUID version nibble must be 4")
+		assert.Contains(t, "89ab", string(id[19]), "UUID variant nibble must be RFC 4122")
+		_, dup := seen[id]
+		assert.False(t, dup, "duplicate session UUID %q", id)
+		seen[id] = struct{}{}
+	}
+}
