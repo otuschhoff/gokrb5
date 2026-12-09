@@ -307,10 +307,10 @@ func TestLoadPKINITSettings(t *testing.T) {
 func TestInitConfigConsumersRejectNil(t *testing.T) {
 	var opts initOptions
 	_, _, err := loadPKINITSettings(opts, nil, bytes.NewReader(nil), io.Discard)
-	assert.EqualError(t, err, "Kerberos configuration is nil")
+	assert.EqualError(t, err, "kerberos configuration is nil")
 	opts.addresses = boolChoice{set: true, value: true}
 	_, err = asRequestOptions(opts, nil)
-	assert.EqualError(t, err, "Kerberos configuration is nil")
+	assert.EqualError(t, err, "kerberos configuration is nil")
 }
 
 func TestLoadPKINITSettingsRejectsInvalidConfiguration(t *testing.T) {
@@ -529,7 +529,7 @@ func TestRenewAndPasswordChangeFailures(t *testing.T) {
 	}
 	stderr.Reset()
 	err = changeExpiredPassword(cl, exampleUser, strings.NewReader("first\nsecond\n"), &stderr, true)
-	assert.EqualError(t, err, "Password mismatch")
+	assert.EqualError(t, err, "password mismatch")
 }
 
 func TestRunRejectsInvalidArgumentsAndConfiguration(t *testing.T) {

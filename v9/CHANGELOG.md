@@ -1,5 +1,61 @@
 # Changelog
 
+## [v9.0.0] - 2026-12-09
+
+### Breaking Changes
+
+See [MIGRATION.md](MIGRATION.md) for full upgrade instructions from `v8`.
+
+- **Zero third-party runtime dependencies outside `golang.org/x/*`:**
+  - Removed `github.com/jcmturner/gofork/encoding/asn1`; migrated all exported
+    ASN.1 types to Go's standard `encoding/asn1` and hot-path Kerberos wire
+    codecs to `golang.org/x/crypto/cryptobyte` (`BenchmarkAPReqUnmarshal`:
+    -92.0% `ns/op`, -96.7% `B/op`, -94.5% `allocs/op`).
+  - Replaced `github.com/jcmturner/goidentity/v6` (and indirect
+    `hashicorp/go-uuid`) with native `credentials.Identity` and context helpers.
+  - Replaced `github.com/jcmturner/rpc/v2/mstypes` with native `pac/mstypes`.
+- **Package & filename normalization:**
+  - Lowercased `iana/asnapptag` and `iana/etypeid`; internalized `internal/test`,
+    `internal/asn1tools`, and `crypto/internal/common`; normalized all `.go`
+    filenames to lowercase `snake_case.go`.
+- **Security, secret hygiene, and lifecycle hardening:**
+  - `keytab.Entry.String()` redacts raw keys as `[REDACTED]` by default
+    (explicit hex via `FormatWithKeys()`); added `Clear()` zeroing helpers on
+    `types.EncryptionKey`, `keytab.Keytab`, `credentials.Credentials`, and
+    automatic key zeroing on `(*client.Client).Destroy()`.
+  - Replaced mutable exported lookup tables/OIDs/GUIDs in `iana/etypeid`,
+    `negoex`, and `pkinit` with read-only accessor functions.
+  - Replaced global `service.GetReplayCache` singleton with pluggable
+    `service.ReplayStore`, `Close()`-able `service.NewReplayCache`, and bounded
+    `service.NewReplayCacheWithLimit`.
+  - Encapsulated `Client.Credentials()` / `Client.Config()` and made
+    `client.NewWithPassword`, `NewWithKeytab`, and `NewFromPrincipalName`
+    validate inputs and return `(*Client, error)`.
+  - Added `service.TicketKeyProvider` and `(*messages.APReq).VerifyWithKey` for
+    user-to-user acceptor decryption.
+  - Replaced deprecated `x509.ParseCRL` in `pkinit` with
+    `x509.ParseRevocationList` + `CheckSignatureFrom` (RFC 5280 `KeyUsageCRLSign`).
+- **Modern Go idioms, `context.Context`, and `spnego.Transport`:**
+  - Adopted `*slog.Logger` (defaulting to `slog.DiscardHandler`) in `client`
+    and `service` options; removed logger parameters from pure decoders
+    (`messages`, `pac`).
+  - Added named `client.Option` and `service.Option` functional option types.
+  - Separated non-fatal `config.Warning` values from fatal parse errors
+    (`config.Parse`, `ParseReader`, `ParseScanner`, `LoadWithWarnings`,
+    `(*Config).Warnings()`).
+  - Threaded `context.Context` through KDC/KKDCP/kpasswd/DNS/S4U/delegation
+    operations and credential cache/KCM I/O, plus `WithDialer`,
+    `WithHTTPClient`, and `WithAttemptTimeout` client options.
+  - Removed stored `context.Context` fields from `spnego` structs, added typed
+    `spnego.AcceptResult`, and added composable `spnego.Transport`
+    (`http.RoundTripper`).
+  - Decomposed `crypto/etype.EType` into focused capability interfaces and
+    added `AppendMarshal` on `messages.APReq`, `messages.Ticket`,
+    `credentials.CCache`, `gssapi.WrapToken`, and `gssapi.MICToken`.
+  - Fixed fail-open edge case in `crypto/internal/common.VerifyChecksum` when
+    key derivation fails with an empty checksum, and normalized remaining legacy
+    error strings.
+
 ## [v8.6.3] - 2026-12-09
 
 ### Changed

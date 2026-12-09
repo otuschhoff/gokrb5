@@ -28,3 +28,14 @@ func TestGetHashRetainsDerivationError(t *testing.T) {
 		t.Fatalf("GetHash error = %v", err)
 	}
 }
+
+func TestVerifyChecksumFailsClosedOnDerivationError(t *testing.T) {
+	base, err := crypto.GetEtype(etypeid.AES128_CTS_HMAC_SHA1_96)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failing := failedDerivation{EType: base, cause: errors.New("injected key derivation failure")}
+	if common.VerifyChecksum(nil, []byte{}, []byte("msg"), 1, failing) {
+		t.Fatal("VerifyChecksum accepted empty checksum when key derivation failed")
+	}
+}

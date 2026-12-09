@@ -797,7 +797,10 @@ type SPNEGOToken struct {
 func (s *SPNEGOToken) Marshal() ([]byte, error) {
 	var b []byte
 	if s.Init {
-		hb, _ := asn1.Marshal(gssapi.OIDSPNEGO.OID())
+		hb, err := asn1.Marshal(gssapi.OIDSPNEGO.OID())
+		if err != nil {
+			return b, fmt.Errorf("could not marshal SPNEGO OID: %w", err)
+		}
 		tb, err := s.NegTokenInit.Marshal()
 		if err != nil {
 			return b, fmt.Errorf("could not marshal NegTokenInit: %w", err)

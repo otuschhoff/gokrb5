@@ -230,7 +230,7 @@ func validateOptions(opts initOptions) (initOptions, error) {
 	return opts, nil
 }
 
-var errNilConfig = errors.New("Kerberos configuration is nil") //nolint:staticcheck // Preserve CLI error text.
+var errNilConfig = errors.New("kerberos configuration is nil")
 
 func loadPKINITSettings(
 	opts initOptions, cfg *config.Config, stdin io.Reader, stderr io.Writer,
@@ -546,7 +546,7 @@ func changeExpiredPassword(
 		return fmt.Errorf("read password confirmation: %w", err)
 	}
 	if first != second {
-		return errors.New("Password mismatch") //nolint:staticcheck // Preserve CLI error text.
+		return errors.New("password mismatch")
 	}
 	ok, err := cl.ChangePasswd(first)
 	if err != nil {

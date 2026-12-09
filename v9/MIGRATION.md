@@ -222,3 +222,7 @@ realm := cl.Credentials().Realm()
   session and cached service-ticket keys in place; added
   `service.NewReplayCacheWithLimit(d, maxEntries)` to bound in-memory replay
   tracking under flood conditions.
+- **Error string normalization:** Remaining legacy capitalized error strings in
+  `credentials/ccache.go`, `types/kkdcp.go`, `cmd/gokinit`, and
+  `cmd/internal/krbcli` now use idiomatic lowercase Go phrasing (including
+  fixing `"Keytab version"` → `"version"` in credential cache version errors).

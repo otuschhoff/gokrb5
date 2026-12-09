@@ -115,8 +115,7 @@ func (c *CCache) Unmarshal(b []byte) error {
 
 func parseHeader(b []byte, p *int, c *CCache, e *binary.ByteOrder) error {
 	if c.Version != ccacheVersion4 {
-		//nolint:revive,staticcheck // Preserve the established error text.
-		return errors.New("Credentials cache version is not 4 so there is no header to parse.")
+		return errors.New("credential cache version is not 4 so there is no header to parse")
 	}
 	length, err := readUint16(b, p, *e)
 	if err != nil {
@@ -384,8 +383,7 @@ func (c *CCache) parseVersion(b []byte) (binary.ByteOrder, error) {
 		return nil, fmt.Errorf("credential cache is shorter than the 2-byte version header: %d", len(b))
 	}
 	if b[0] != ccacheMagic {
-		//nolint:staticcheck // Preserve the established error text.
-		return nil, errors.New("Invalid credential cache data. First byte does not equal 5")
+		return nil, errors.New("invalid credential cache data: first byte does not equal 5")
 	}
 	c.Version = b[1]
 	switch c.Version {
@@ -394,8 +392,7 @@ func (c *CCache) parseVersion(b []byte) (binary.ByteOrder, error) {
 	case ccacheVersion3, ccacheVersion4:
 		return binary.BigEndian, nil
 	default:
-		//nolint:staticcheck // Preserve the established error text, including "Keytab".
-		return nil, errors.New("Invalid credential cache data. Keytab version is not within 1 to 4")
+		return nil, errors.New("invalid credential cache data: version is not within 1 to 4")
 	}
 }
 

@@ -87,11 +87,11 @@ func TestCCacheUnmarshalHeaderErrors(t *testing.T) {
 	})
 	t.Run("bad first byte", func(t *testing.T) {
 		err := new(CCache).Unmarshal([]byte{4, 4})
-		require.EqualError(t, err, "Invalid credential cache data. First byte does not equal 5")
+		require.EqualError(t, err, "invalid credential cache data: first byte does not equal 5")
 	})
 	t.Run("version out of range", func(t *testing.T) {
 		err := new(CCache).Unmarshal([]byte{5, 5})
-		require.EqualError(t, err, "Invalid credential cache data. Keytab version is not within 1 to 4")
+		require.EqualError(t, err, "invalid credential cache data: version is not within 1 to 4")
 	})
 }
 
@@ -130,7 +130,7 @@ func TestCCacheV4HeaderFieldRejections(t *testing.T) {
 		p := 0
 		endian := binary.ByteOrder(binary.BigEndian)
 		err := parseHeader(v3, &p, cache, &endian)
-		require.EqualError(t, err, "Credentials cache version is not 4 so there is no header to parse.")
+		require.EqualError(t, err, "credential cache version is not 4 so there is no header to parse")
 	})
 }
 

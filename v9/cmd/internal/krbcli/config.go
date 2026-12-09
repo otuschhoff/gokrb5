@@ -24,8 +24,7 @@ func LoadConfig() (*config.Config, error) {
 			continue
 		}
 		if cfg == nil {
-			//nolint:staticcheck // Preserve the existing CLI error text.
-			lastErr = errors.New("Kerberos configuration loader returned nil configuration")
+			lastErr = errors.New("kerberos configuration loader returned nil configuration")
 			continue
 		}
 		return cfg, nil

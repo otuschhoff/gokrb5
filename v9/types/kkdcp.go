@@ -36,8 +36,7 @@ func kkdcpUint64(name string, length int) (uint64, error) {
 // NewKDCProxyMessage wraps a Kerberos message with its network-order length.
 func NewKDCProxyMessage(message []byte, targetDomain string, dcLocatorHint int32) (KDCProxyMessage, error) {
 	if uint64(len(message)) > math.MaxUint32 {
-		//nolint:staticcheck // Preserve the exact error text returned to callers.
-		return KDCProxyMessage{}, fmt.Errorf("Kerberos message length %d exceeds uint32", len(message))
+		return KDCProxyMessage{}, fmt.Errorf("kerberos message length %d exceeds uint32", len(message))
 	}
 	framed := make([]byte, kkdcpLengthPrefixSize+len(message))
 	messageLength, err := kkdcpUint32("Kerberos message", len(message))
