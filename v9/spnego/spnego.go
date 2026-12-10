@@ -562,8 +562,8 @@ func (s *SPNEGO) continueDCEInitiator(
 	}
 	s.useAcceptorReply(&reply.DecryptedEncPart, verifiedKey)
 	if isSPNEGO {
-		if err := s.verifyResponseMIC(&spnegoToken.NegTokenResp, s.requireMechMIC); err != nil {
-			return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusBadMIC, Message: err.Error()}
+		if micErr := s.verifyResponseMIC(&spnegoToken.NegTokenResp, s.requireMechMIC); micErr != nil {
+			return false, credentialsContext(s.creds), gssapi.Status{Code: gssapi.StatusBadMIC, Message: micErr.Error()}
 		}
 	}
 	spnegoFramed := isSPNEGO || s.initiatorOptions.SPNEGOFramedDCE

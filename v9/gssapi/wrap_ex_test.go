@@ -53,7 +53,7 @@ func TestSecurityContextWrapExBidirectionalAllAESEnctypes(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, initiator.WrapExSize(), len(wrapTrailer))
 			assert.Equal(t, uint16(wrapExEC), binary.BigEndian.Uint16(wrapTrailer[4:6]))
-			assert.Equal(t, uint16(HdrLen+hmacLen), binary.BigEndian.Uint16(wrapTrailer[6:8]))
+			assert.Equal(t, HdrLen+hmacLen, int(binary.BigEndian.Uint16(wrapTrailer[6:8])))
 			assert.Equal(t, rpcHeader, headerCopy, "sign-only header must not be modified")
 			assert.Equal(t, secTrailer, trailerAADCopy, "sign-only security trailer must not be modified")
 			assert.NotEqual(t, stubPlain, stub, "sealed stub must be encrypted in-place")

@@ -79,16 +79,6 @@ const (
 	maxMACDigestSize    = 64
 )
 
-var (
-	wrapExECFiller = [wrapExEC]byte{
-		FillerByte, FillerByte, FillerByte, FillerByte,
-		FillerByte, FillerByte, FillerByte, FillerByte,
-		FillerByte, FillerByte, FillerByte, FillerByte,
-		FillerByte, FillerByte, FillerByte, FillerByte,
-	}
-	zeroIV [16]byte
-)
-
 // Wrap protects a message with integrity and optional confidentiality.
 func (context *SecurityContext) Wrap(message []byte, confidential bool) ([]byte, error) {
 	if context == nil {
@@ -291,8 +281,8 @@ func (context *SecurityContext) WrapEx(buffers []IOVBuffer) ([]byte, error) {
 	defer clear(cipherPlaintext)
 
 	confounder := cipherPlaintext[:confounderLen]
-	if _, err := rand.Read(confounder); err != nil {
-		return nil, fmt.Errorf("generate RFC 4121 WrapEx confounder: %w", err)
+	if _, randErr := rand.Read(confounder); randErr != nil {
+		return nil, fmt.Errorf("generate RFC 4121 WrapEx confounder: %w", randErr)
 	}
 	offset := confounderLen
 	for _, buf := range buffers {
@@ -301,7 +291,9 @@ func (context *SecurityContext) WrapEx(buffers []IOVBuffer) ([]byte, error) {
 		}
 	}
 	ecFiller := cipherPlaintext[offset : offset+wrapExEC]
-	copy(ecFiller, wrapExECFiller[:])
+	for i := range ecFiller {
+		ecFiller[i] = FillerByte
+	}
 	encHeader := cipherPlaintext[offset+wrapExEC : offset+wrapExEC+HdrLen]
 	writeWrapHeader(encHeader, flags, wrapExEC, 0, context.sendSequence)
 
@@ -366,20 +358,78 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 	if err != nil {
 		return err
 	}
-	if len(trailer) < HdrLen {
-		return errors.New("RFC 4121 WrapEx trailer is shorter than its header")
-	}
-	header := trailer[:HdrLen]
-	if err := context.validateWrapHeader(header); err != nil {
-		return err
-	}
-	if header[2]&MICTokenFlagSealed == 0 {
-		return errors.New("RFC 4121 WrapEx token is not sealed")
-	}
-
 	enctype, err := crypto.GetEtype(context.key.KeyType)
 	if err != nil {
 		return fmt.Errorf("select RFC 4121 UnwrapEx enctype: %w", err)
+	}
+	parts, err := context.parseWrapExTrailer(trailer, enctype)
+	if err != nil {
+		return err
+	}
+
+	confounderLen := enctype.GetConfounderByteSize()
+	ciphertext := assembleWrapExCiphertext(parts.encConfounder, buffers, sealedLen, parts.encTail)
+	encConfounder := ciphertext[:confounderLen]
+	encSealed := ciphertext[confounderLen : confounderLen+sealedLen]
+	encTail := ciphertext[confounderLen+sealedLen:]
+
+	usage := context.receiveSealUsage()
+	var tagBuf [maxMACDigestSize]byte
+	if isRFC8009EType(context.key.KeyType) {
+		if macErr := context.verifyWrapExMACRFC8009(
+			enctype, usage, encConfounder, buffers, encSealed, encTail, parts.receivedTag, &tagBuf,
+		); macErr != nil {
+			return macErr
+		}
+	}
+
+	plaintext, err := context.decryptWrapExCiphertext(enctype, usage, ciphertext)
+	if err != nil {
+		return err
+	}
+	defer clear(plaintext)
+
+	confounder := plaintext[:confounderLen]
+	plainSealed := plaintext[confounderLen : confounderLen+sealedLen]
+	plainEC := plaintext[confounderLen+sealedLen : confounderLen+sealedLen+parts.ec]
+	plainHeader := plaintext[confounderLen+sealedLen+parts.ec:]
+
+	if !isRFC8009EType(context.key.KeyType) {
+		if macErr := context.verifyWrapExMACRFC3962(
+			enctype, usage, confounder, buffers, plainSealed, plainEC, plainHeader, parts.receivedTag, &tagBuf,
+		); macErr != nil {
+			return macErr
+		}
+	}
+	if headerErr := verifyWrapExEncryptedHeader(parts.header, plainHeader); headerErr != nil {
+		return headerErr
+	}
+
+	scatterIOVData(buffers, plainSealed)
+	context.receiveSequence++
+	return nil
+}
+
+type wrapExTrailerParts struct {
+	header        []byte
+	ec            int
+	encTail       []byte
+	receivedTag   []byte
+	encConfounder []byte
+}
+
+func (context *SecurityContext) parseWrapExTrailer(
+	trailer []byte, enctype etype.EType,
+) (wrapExTrailerParts, error) {
+	if len(trailer) < HdrLen {
+		return wrapExTrailerParts{}, errors.New("RFC 4121 WrapEx trailer is shorter than its header")
+	}
+	header := trailer[:HdrLen]
+	if err := context.validateWrapHeader(header); err != nil {
+		return wrapExTrailerParts{}, err
+	}
+	if header[2]&MICTokenFlagSealed == 0 {
+		return wrapExTrailerParts{}, errors.New("RFC 4121 WrapEx token is not sealed")
 	}
 	confounderLen := enctype.GetConfounderByteSize()
 	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
@@ -389,89 +439,109 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 	trailerBody := trailer[HdrLen:]
 	expectedBodyLen := confounderLen + ec + HdrLen + hmacLen
 	if len(trailerBody) != expectedBodyLen {
-		return fmt.Errorf("invalid RFC 4121 WrapEx trailer length %d, want %d", len(trailer), HdrLen+expectedBodyLen)
+		return wrapExTrailerParts{}, fmt.Errorf(
+			"invalid RFC 4121 WrapEx trailer length %d, want %d", len(trailer), HdrLen+expectedBodyLen,
+		)
 	}
 	if _, err := resolveWrapExRotation(rrc, ec, hmacLen); err != nil {
-		return err
+		return wrapExTrailerParts{}, err
 	}
 
 	// Trailer body layout after rotation by (ec + HdrLen + hmacLen):
 	// encTail (ec + HdrLen) || receivedTag (hmacLen) || encConfounder (confounderLen).
 	tailLen := ec + HdrLen
-	encTailSlice := trailerBody[:tailLen]
-	receivedTag := trailerBody[tailLen : tailLen+hmacLen]
-	encConfounderSlice := trailerBody[tailLen+hmacLen:]
+	return wrapExTrailerParts{
+		header:        header,
+		ec:            ec,
+		encTail:       trailerBody[:tailLen],
+		receivedTag:   trailerBody[tailLen : tailLen+hmacLen],
+		encConfounder: trailerBody[tailLen+hmacLen:],
+	}, nil
+}
 
-	ciphertext := make([]byte, confounderLen+sealedLen+tailLen)
-	copy(ciphertext[:confounderLen], encConfounderSlice)
-	offset := confounderLen
+func assembleWrapExCiphertext(encConfounder []byte, buffers []IOVBuffer, sealedLen int, encTail []byte) []byte {
+	ciphertext := make([]byte, len(encConfounder)+sealedLen+len(encTail))
+	offset := copy(ciphertext, encConfounder)
 	for _, buf := range buffers {
 		if buf.Type == IOVBufferData {
 			offset += copy(ciphertext[offset:], buf.Data)
 		}
 	}
-	copy(ciphertext[offset:], encTailSlice)
+	copy(ciphertext[offset:], encTail)
+	return ciphertext
+}
 
-	encConfounder := ciphertext[:confounderLen]
-	encSealed := ciphertext[confounderLen : confounderLen+sealedLen]
-	encTail := ciphertext[confounderLen+sealedLen:]
-
-	usage := context.receiveSealUsage()
-	var tagBuf [maxMACDigestSize]byte
-	if isRFC8009EType(context.key.KeyType) {
-		expectedTag, macErr := context.computeWrapExMACRFC8009(
-			enctype, usage, encConfounder, buffers, encSealed, encTail, &tagBuf,
-		)
-		if macErr != nil {
-			return macErr
-		}
-		if !hmac.Equal(receivedTag, expectedTag) {
-			return errors.New("invalid RFC 4121 WrapEx integrity tag")
-		}
-	}
-
+func (context *SecurityContext) decryptWrapExCiphertext(
+	enctype etype.EType, usage uint32, ciphertext []byte,
+) ([]byte, error) {
 	var encUsage [keyUsageByteSize + 1]byte
 	fillKeyUsageBytes(&encUsage, usage, encryptionKeyMarker)
 	ke, err := enctype.DeriveKey(context.key.KeyValue, encUsage[:])
 	if err != nil {
-		return fmt.Errorf("derive RFC 4121 UnwrapEx decryption key: %w", err)
+		return nil, fmt.Errorf("derive RFC 4121 UnwrapEx decryption key: %w", err)
 	}
 	defer clear(ke)
 
 	plaintext, err := enctype.DecryptData(ke, ciphertext)
 	if err != nil {
-		return fmt.Errorf("decrypt RFC 4121 WrapEx buffers: %w", err)
+		return nil, fmt.Errorf("decrypt RFC 4121 WrapEx buffers: %w", err)
 	}
-	defer clear(plaintext)
 	if len(plaintext) != len(ciphertext) {
-		return fmt.Errorf("unexpected RFC 4121 WrapEx plaintext length %d, want %d", len(plaintext), len(ciphertext))
-	}
-	confounder := plaintext[:confounderLen]
-	plainSealed := plaintext[confounderLen : confounderLen+sealedLen]
-	plainEC := plaintext[confounderLen+sealedLen : confounderLen+sealedLen+ec]
-	plainHeader := plaintext[confounderLen+sealedLen+ec:]
-
-	if !isRFC8009EType(context.key.KeyType) {
-		expectedTag, macErr := context.computeWrapExMACRFC3962(
-			enctype, usage, confounder, buffers, plainSealed, plainEC, plainHeader, &tagBuf,
+		clear(plaintext)
+		return nil, fmt.Errorf(
+			"unexpected RFC 4121 WrapEx plaintext length %d, want %d", len(plaintext), len(ciphertext),
 		)
-		if macErr != nil {
-			return macErr
-		}
-		if !hmac.Equal(receivedTag, expectedTag) {
-			return errors.New("invalid RFC 4121 WrapEx integrity tag")
-		}
 	}
+	return plaintext, nil
+}
 
+func (context *SecurityContext) verifyWrapExMACRFC8009(
+	enctype etype.EType,
+	usage uint32,
+	encConfounder []byte,
+	buffers []IOVBuffer,
+	encSealed, encTail, receivedTag []byte,
+	tagBuf *[maxMACDigestSize]byte,
+) error {
+	expectedTag, err := context.computeWrapExMACRFC8009(
+		enctype, usage, encConfounder, buffers, encSealed, encTail, tagBuf,
+	)
+	if err != nil {
+		return err
+	}
+	if !hmac.Equal(receivedTag, expectedTag) {
+		return errors.New("invalid RFC 4121 WrapEx integrity tag")
+	}
+	return nil
+}
+
+func (context *SecurityContext) verifyWrapExMACRFC3962(
+	enctype etype.EType,
+	usage uint32,
+	confounder []byte,
+	buffers []IOVBuffer,
+	plainSealed, plainEC, plainHeader, receivedTag []byte,
+	tagBuf *[maxMACDigestSize]byte,
+) error {
+	expectedTag, err := context.computeWrapExMACRFC3962(
+		enctype, usage, confounder, buffers, plainSealed, plainEC, plainHeader, tagBuf,
+	)
+	if err != nil {
+		return err
+	}
+	if !hmac.Equal(receivedTag, expectedTag) {
+		return errors.New("invalid RFC 4121 WrapEx integrity tag")
+	}
+	return nil
+}
+
+func verifyWrapExEncryptedHeader(header, plainHeader []byte) error {
 	var expectedHeader [HdrLen]byte
 	copy(expectedHeader[:], header)
 	expectedHeader[6], expectedHeader[7] = 0, 0
 	if !hmac.Equal(plainHeader, expectedHeader[:]) {
 		return errors.New("RFC 4121 encrypted header mismatch")
 	}
-
-	scatterIOVData(buffers, plainSealed)
-	context.receiveSequence++
 	return nil
 }
 
@@ -555,6 +625,7 @@ func (context *SecurityContext) computeWrapExMACRFC8009(
 	}
 	defer clear(ki)
 
+	var zeroIV [16]byte
 	mac := hmac.New(enctype.GetHashFunc(), ki)
 	mac.Write(zeroIV[:enctype.GetConfounderByteSize()])
 	mac.Write(encConfounder)
