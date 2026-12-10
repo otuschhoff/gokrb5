@@ -277,7 +277,7 @@ jobs:
           sudo docker run -d -h kdc.test.gokrb5 -v /etc/localtime:/etc/localtime:ro -p 98:88 -p 98:88/udp --name krb5kdc-latest jcmturner/gokrb5@sha256:0df1171d24e0bf4ac6add6ca6f4a604f69e5d8c0891f01e158d7ad870cde95a7
           sudo docker run -d -h kdc.resdom.gokrb5 -v /etc/localtime:/etc/localtime:ro -p 188:88 -p 188:88/udp --name krb5kdc-resdom jcmturner/gokrb5@sha256:31bd0837cf3a77ab1d3ede7548d6cd168a5afbee7a6a01f970cd4a841d42cefa
           sudo docker run -d -h kdc.test.gokrb5 -v /etc/localtime:/etc/localtime:ro -p 58:88 -p 58:88/udp --name krb5kdc-shorttickets jcmturner/gokrb5@sha256:caafd05390d6e52ba1ef88580b124f3073e6d332037d75dcd67ffd7f4d5b817e
-          sudo docker run -d --add-host host.test.gokrb5:127.0.0.88 -v /etc/localtime:/etc/localtime:ro -p 80:80 -p 443:443 --name gokrb5-http jcmturner/gokrb5@sha256:372dfb026206560ac7be571e2b1b176eb2acc7996267024a22a7977a089d0a4e
+          sudo docker run -d --add-host host.test.gokrb5:127.0.0.88 -v /etc/localtime:/etc/localtime:ro -p 127.0.0.1:80:80 --name gokrb5-http jcmturner/gokrb5@sha256:372dfb026206560ac7be571e2b1b176eb2acc7996267024a22a7977a089d0a4e
           dig @"$DNS_IP" _kerberos._udp.TEST.GOKRB5 SRV
         id: intgTestDeps
 
