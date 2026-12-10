@@ -298,6 +298,122 @@ func (l LibDefaults) DefaultCCacheNameExplicit() bool {
 	return l.defaultCCacheNameExplicit
 }
 
+// Clone returns a deep copy of c so callers can apply policies such as
+// [Config.EnforceAESOnly] without mutating a shared configuration.
+func (c *Config) Clone() *Config {
+	if c == nil {
+		return nil
+	}
+	cp := *c
+	cp.LibDefaults = cloneLibDefaults(c.LibDefaults)
+	if c.Realms != nil {
+		cp.Realms = make([]Realm, len(c.Realms))
+		for i, r := range c.Realms {
+			cp.Realms[i] = Realm{
+				Realm:         r.Realm,
+				AdminServer:   slices.Clone(r.AdminServer),
+				DefaultDomain: r.DefaultDomain,
+				KDC:           slices.Clone(r.KDC),
+				KPasswdServer: slices.Clone(r.KPasswdServer),
+				MasterKDC:     slices.Clone(r.MasterKDC),
+			}
+		}
+	}
+	if c.DomainRealm != nil {
+		cp.DomainRealm = make(DomainRealm, len(c.DomainRealm))
+		for k, v := range c.DomainRealm {
+			cp.DomainRealm[k] = v
+		}
+	}
+	cp.unresolvedDirectives = slices.Clone(c.unresolvedDirectives)
+	cp.warnings = slices.Clone(c.warnings)
+	return &cp
+}
+
+func cloneLibDefaults(l LibDefaults) LibDefaults {
+	l.DefaultTGSEnctypes = slices.Clone(l.DefaultTGSEnctypes)
+	l.DefaultTktEnctypes = slices.Clone(l.DefaultTktEnctypes)
+	l.DefaultTGSEnctypeIDs = slices.Clone(l.DefaultTGSEnctypeIDs)
+	l.DefaultTktEnctypeIDs = slices.Clone(l.DefaultTktEnctypeIDs)
+	if l.ExtraAddresses != nil {
+		ips := make([]net.IP, len(l.ExtraAddresses))
+		for i, ip := range l.ExtraAddresses {
+			ips[i] = slices.Clone(ip)
+		}
+		l.ExtraAddresses = ips
+	}
+	l.KDCDefaultOptions.Bytes = slices.Clone(l.KDCDefaultOptions.Bytes)
+	l.PermittedEnctypes = slices.Clone(l.PermittedEnctypes)
+	l.PermittedEnctypeIDs = slices.Clone(l.PermittedEnctypeIDs)
+	l.PreferredPreauthTypes = slices.Clone(l.PreferredPreauthTypes)
+	l.PKINITAnchors = slices.Clone(l.PKINITAnchors)
+	l.PKINITIdentities = slices.Clone(l.PKINITIdentities)
+	l.PKINITPool = slices.Clone(l.PKINITPool)
+	return l
+}
+
+// EnforceAESOnly disables weak cryptography and restricts DefaultTktEnctypes,
+// DefaultTGSEnctypes, PermittedEnctypes, and their ID slices to AES enctypes.
+func (c *Config) EnforceAESOnly() {
+	if c == nil {
+		return
+	}
+	c.LibDefaults.AllowWeakCrypto = false
+	c.EnforcePermittedEnctypes(etypeid.AESEnctypeIDs())
+}
+
+// EnforcePermittedEnctypes restricts DefaultTktEnctypes, DefaultTGSEnctypes,
+// PermittedEnctypes, and their ID slices to the provided permitted enctype IDs.
+// Existing preference order is preserved; if no existing entries remain in a
+// list, the deduplicated permitted list is used instead.
+func (c *Config) EnforcePermittedEnctypes(permitted []int32) {
+	if c == nil || len(permitted) == 0 {
+		return
+	}
+	unique := make([]int32, 0, len(permitted))
+	for _, id := range permitted {
+		if !slices.Contains(unique, id) {
+			unique = append(unique, id)
+		}
+	}
+	allAES := true
+	for _, id := range unique {
+		if !etypeid.IsAES(id) {
+			allAES = false
+			break
+		}
+	}
+	if allAES {
+		c.LibDefaults.AllowWeakCrypto = false
+	}
+	c.LibDefaults.DefaultTktEnctypeIDs, c.LibDefaults.DefaultTktEnctypes = filterConfigEnctypes(
+		c.LibDefaults.DefaultTktEnctypeIDs, unique,
+	)
+	c.LibDefaults.DefaultTGSEnctypeIDs, c.LibDefaults.DefaultTGSEnctypes = filterConfigEnctypes(
+		c.LibDefaults.DefaultTGSEnctypeIDs, unique,
+	)
+	c.LibDefaults.PermittedEnctypeIDs, c.LibDefaults.PermittedEnctypes = filterConfigEnctypes(
+		c.LibDefaults.PermittedEnctypeIDs, unique,
+	)
+}
+
+func filterConfigEnctypes(existing, permitted []int32) ([]int32, []string) {
+	filtered := make([]int32, 0, len(existing))
+	for _, id := range existing {
+		if slices.Contains(permitted, id) && !slices.Contains(filtered, id) {
+			filtered = append(filtered, id)
+		}
+	}
+	if len(filtered) == 0 {
+		filtered = slices.Clone(permitted)
+	}
+	names := make([]string, len(filtered))
+	for i, id := range filtered {
+		names[i] = etypeid.ETypeToString(id)
+	}
+	return filtered, names
+}
+
 // Create a new LibDefaults struct.
 func newLibDefaults() LibDefaults {
 	var l LibDefaults

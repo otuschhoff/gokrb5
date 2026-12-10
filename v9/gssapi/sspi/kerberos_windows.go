@@ -1,0 +1,357 @@
+//go:build windows
+
+package sspi
+
+import (
+	"encoding/asn1"
+	"errors"
+	"fmt"
+	"io"
+	"math"
+	"sync"
+
+	winsspi "github.com/alexbrainman/sspi"
+	"github.com/alexbrainman/sspi/kerberos"
+
+	"github.com/otuschhoff/gokrb5/v9/gssapi"
+	"github.com/otuschhoff/gokrb5/v9/types"
+)
+
+var (
+	_ gssapi.ContextMechanism      = (*KerberosMechanism)(nil)
+	_ gssapi.Context               = (*SecurityContext)(nil)
+	_ gssapi.SplitMessageProtector = (*SecurityContext)(nil)
+	_ io.Closer                    = (*SecurityContext)(nil)
+)
+
+// KerberosMechanism implements [gssapi.ContextMechanism] using the current
+// Windows user's Kerberos credentials via SSPI.
+type KerberosMechanism struct {
+	mu    sync.Mutex
+	flags uint32
+	cred  *winsspi.Credentials
+	ctx   *kerberos.ClientContext
+	done  bool
+}
+
+// NewKerberosMechanism creates a new Windows SSPI Kerberos mechanism for a
+// single context establishment exchange.
+func NewKerberosMechanism(opts ...Option) (*KerberosMechanism, error) {
+	cfg := resolveConfig(opts)
+	return &KerberosMechanism{flags: cfg.flags}, nil
+}
+
+// OID returns the Kerberos 5 GSS-API mechanism OID.
+func (m *KerberosMechanism) OID() asn1.ObjectIdentifier {
+	return gssapi.OIDKRB5.OID()
+}
+
+// InitSecContext advances the Windows SSPI Kerberos client context exchange.
+//
+//nolint:ireturn // Implements gssapi.ContextMechanism.
+func (m *KerberosMechanism) InitSecContext(
+	target string,
+	input []byte,
+	_ ...gssapi.MechanismOption,
+) ([]byte, gssapi.Context, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.done {
+		return nil, nil, true, errors.New("sspi Kerberos context is already established")
+	}
+
+	completed, outToken, err := m.advanceLocked(target, input)
+	if err != nil {
+		_ = m.releaseLocked()
+		return nil, nil, false, err
+	}
+	if !completed {
+		return outToken, nil, false, nil
+	}
+	secCtx, err := m.finalizeLocked()
+	if err != nil {
+		_ = m.releaseLocked()
+		return nil, nil, false, err
+	}
+	return outToken, secCtx, true, nil
+}
+
+func (m *KerberosMechanism) advanceLocked(target string, input []byte) (bool, []byte, error) {
+	if m.ctx != nil {
+		completed, outToken, err := m.ctx.Update(input)
+		if err != nil {
+			return false, nil, fmt.Errorf("update windows SSPI Kerberos context: %w", err)
+		}
+		return completed, outToken, nil
+	}
+	cred, err := kerberos.AcquireCurrentUserCredentials()
+	if err != nil {
+		return false, nil, fmt.Errorf("acquire windows SSPI current-user Kerberos credentials: %w", err)
+	}
+	clientCtx, done, tok, err := kerberos.NewClientContextWithFlags(cred, target, m.flags)
+	if err != nil {
+		_ = cred.Release()
+		return false, nil, fmt.Errorf("initialize windows SSPI Kerberos context for %q: %w", target, err)
+	}
+	m.cred = cred
+	m.ctx = clientCtx
+	return done, tok, nil
+}
+
+func (m *KerberosMechanism) finalizeLocked() (*SecurityContext, error) {
+	if err := m.ctx.VerifyFlags(); err != nil {
+		return nil, fmt.Errorf("verify windows SSPI Kerberos context flags: %w", err)
+	}
+	_, _, _, securityTrailer, err := m.ctx.Sizes()
+	if err != nil {
+		return nil, fmt.Errorf("query windows SSPI Kerberos context sizes: %w", err)
+	}
+	if securityTrailer == 0 || uint64(securityTrailer) > math.MaxInt {
+		return nil, fmt.Errorf("invalid windows SSPI Kerberos security trailer size %d", securityTrailer)
+	}
+	secCtx := &SecurityContext{
+		cred:            m.cred,
+		ctx:             m.ctx,
+		securityTrailer: int(securityTrailer),
+	}
+	// Transfer ownership of SSPI handles to SecurityContext.
+	m.cred = nil
+	m.ctx = nil
+	m.done = true
+	return secCtx, nil
+}
+
+// AcceptSecContext is not supported by the current-user client SSPI mechanism.
+//
+//nolint:ireturn // Implements gssapi.ContextMechanism.
+func (m *KerberosMechanism) AcceptSecContext(
+	_ []byte,
+	_ ...gssapi.MechanismOption,
+) ([]byte, gssapi.Context, bool, error) {
+	return nil, nil, false, errors.New("windows SSPI KerberosMechanism does not support AcceptSecContext")
+}
+
+// Close releases any SSPI handles still owned by m if context establishment
+// was abandoned before completion.
+func (m *KerberosMechanism) Close() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.releaseLocked()
+}
+
+func (m *KerberosMechanism) releaseLocked() error {
+	var errs []error
+	if m.ctx != nil {
+		if err := m.ctx.Release(); err != nil {
+			errs = append(errs, fmt.Errorf("release SSPI context: %w", err))
+		}
+		m.ctx = nil
+	}
+	if m.cred != nil {
+		if err := m.cred.Release(); err != nil {
+			errs = append(errs, fmt.Errorf("release SSPI credentials: %w", err))
+		}
+		m.cred = nil
+	}
+	return errors.Join(errs...)
+}
+
+// SecurityContext wraps an established Windows SSPI Kerberos context and
+// implements [gssapi.Context], [gssapi.SplitMessageProtector], and [io.Closer].
+type SecurityContext struct {
+	mu              sync.Mutex
+	cred            *winsspi.Credentials
+	ctx             *kerberos.ClientContext
+	securityTrailer int
+	sendSeq         uint32
+	recvSeq         uint32
+	closed          bool
+}
+
+// WrapOverhead returns the SSPI security trailer length in bytes, or 0 if c is nil.
+func (c *SecurityContext) WrapOverhead() int {
+	if c == nil {
+		return 0
+	}
+	return c.securityTrailer
+}
+
+// WrapSplit encrypts message via Windows SSPI EncryptMessage and splits the
+// resulting buffer into a security header and encrypted payload of equal length
+// to message.
+func (c *SecurityContext) WrapSplit(message []byte, confidential bool) ([]byte, []byte, error) {
+	if c == nil {
+		return nil, nil, errors.New("windows SSPI security context is nil")
+	}
+	if !confidential {
+		return nil, nil, errors.New("windows SSPI WrapSplit requires confidential=true")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.ctx == nil {
+		return nil, nil, errors.New("windows SSPI security context is closed")
+	}
+
+	msgCopy := make([]byte, len(message))
+	copy(msgCopy, message)
+	defer clear(msgCopy)
+
+	wrapped, err := c.ctx.EncryptMessage(msgCopy, 0, c.sendSeq)
+	if err != nil {
+		return nil, nil, fmt.Errorf("sspi EncryptMessage: %w", err)
+	}
+	hdrLen := len(wrapped) - len(message)
+	if hdrLen <= 0 || hdrLen > c.securityTrailer {
+		return nil, nil, fmt.Errorf(
+			"sspi EncryptMessage produced header length %d (max security trailer %d)",
+			hdrLen, c.securityTrailer,
+		)
+	}
+	header := make([]byte, hdrLen)
+	copy(header, wrapped[:hdrLen])
+	payload := make([]byte, len(message))
+	copy(payload, wrapped[hdrLen:])
+
+	c.sendSeq++
+	return header, payload, nil
+}
+
+// UnwrapSplit validates header length, decrypts header || payload via Windows
+// SSPI DecryptMessage, rejects non-zero QOP, and returns the plaintext.
+func (c *SecurityContext) UnwrapSplit(header, payload []byte) ([]byte, bool, error) {
+	if c == nil {
+		return nil, false, errors.New("windows SSPI security context is nil")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.ctx == nil {
+		return nil, false, errors.New("windows SSPI security context is closed")
+	}
+	if len(header) == 0 || len(header) > c.securityTrailer {
+		return nil, false, fmt.Errorf(
+			"invalid SSPI wrap header length %d (max %d)", len(header), c.securityTrailer,
+		)
+	}
+
+	stream := make([]byte, len(header)+len(payload))
+	copy(stream, header)
+	copy(stream[len(header):], payload)
+	defer clear(stream)
+
+	qop, plaintext, err := c.ctx.DecryptMessage(stream, c.recvSeq)
+	if err != nil {
+		return nil, false, fmt.Errorf("sspi DecryptMessage: %w", err)
+	}
+	if qop != 0 {
+		return nil, false, fmt.Errorf("unexpected SSPI DecryptMessage QOP %d, want 0", qop)
+	}
+
+	out := make([]byte, len(plaintext))
+	copy(out, plaintext)
+	c.recvSeq++
+	return out, true, nil
+}
+
+// Wrap protects message and returns the concatenated header || payload token.
+func (c *SecurityContext) Wrap(message []byte, confidential bool) ([]byte, error) {
+	header, payload, err := c.WrapSplit(message, confidential)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]byte, len(header)+len(payload))
+	copy(out, header)
+	copy(out[len(header):], payload)
+	return out, nil
+}
+
+// Unwrap verifies and decrypts a concatenated header || payload token.
+func (c *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
+	if c == nil {
+		return nil, false, errors.New("windows SSPI security context is nil")
+	}
+	if len(token) < c.securityTrailer {
+		return nil, false, fmt.Errorf(
+			"sspi wrap token length %d is shorter than security trailer %d",
+			len(token), c.securityTrailer,
+		)
+	}
+	return c.UnwrapSplit(token[:c.securityTrailer], token[c.securityTrailer:])
+}
+
+// GetMIC computes a Kerberos MIC signature via Windows SSPI MakeSignature.
+func (c *SecurityContext) GetMIC(message []byte) ([]byte, error) {
+	if c == nil {
+		return nil, errors.New("windows SSPI security context is nil")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.ctx == nil {
+		return nil, errors.New("windows SSPI security context is closed")
+	}
+	sig, err := c.ctx.MakeSignature(message, 0, c.sendSeq)
+	if err != nil {
+		return nil, fmt.Errorf("sspi MakeSignature: %w", err)
+	}
+	c.sendSeq++
+	return sig, nil
+}
+
+// VerifyMIC verifies a Kerberos MIC signature via Windows SSPI VerifySignature.
+func (c *SecurityContext) VerifyMIC(message, token []byte) error {
+	if c == nil {
+		return errors.New("windows SSPI security context is nil")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.ctx == nil {
+		return errors.New("windows SSPI security context is closed")
+	}
+	qop, err := c.ctx.VerifySignature(message, token, c.recvSeq)
+	if err != nil {
+		return fmt.Errorf("sspi VerifySignature: %w", err)
+	}
+	if qop != 0 {
+		return fmt.Errorf("unexpected SSPI VerifySignature QOP %d, want 0", qop)
+	}
+	c.recvSeq++
+	return nil
+}
+
+// NegoExKey returns false because Windows SSPI does not export raw NEGOEX keys.
+func (c *SecurityContext) NegoExKey() (types.EncryptionKey, bool) {
+	return types.EncryptionKey{}, false
+}
+
+// NegoExVerifyKey returns false because Windows SSPI does not export raw NEGOEX keys.
+func (c *SecurityContext) NegoExVerifyKey() (types.EncryptionKey, bool) {
+	return types.EncryptionKey{}, false
+}
+
+// Close deterministically releases both the SSPI security context and
+// credentials handles.
+func (c *SecurityContext) Close() error {
+	if c == nil {
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return nil
+	}
+	c.closed = true
+	var errs []error
+	if c.ctx != nil {
+		if err := c.ctx.Release(); err != nil {
+			errs = append(errs, fmt.Errorf("release SSPI security context: %w", err))
+		}
+		c.ctx = nil
+	}
+	if c.cred != nil {
+		if err := c.cred.Release(); err != nil {
+			errs = append(errs, fmt.Errorf("release SSPI credentials: %w", err))
+		}
+		c.cred = nil
+	}
+	return errors.Join(errs...)
+}

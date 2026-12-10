@@ -50,3 +50,28 @@ func FuzzSecurityContextVerifyMIC(f *testing.F) {
 		}
 	})
 }
+
+func FuzzSecurityContextUnwrapSplit(f *testing.F) {
+	key := types.EncryptionKey{
+		KeyType:  etypeid.AES256_CTS_HMAC_SHA384_192,
+		KeyValue: []byte("0123456789abcdef0123456789abcdef"),
+	}
+	for _, confidential := range []bool{false, true} {
+		initiator := mustSecurityContext(f, key, true, 0, 0, true)
+		hdr, payload, err := initiator.WrapSplit([]byte("seed split message"), confidential)
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(hdr, payload)
+	}
+	f.Fuzz(func(t *testing.T, header, payload []byte) {
+		acceptor, err := NewSecurityContext(key, false, 0, 0, true)
+		if err != nil {
+			t.Fatal(err)
+		}
+		message, confidential, err := acceptor.UnwrapSplit(header, payload)
+		if err != nil && (message != nil || confidential || acceptor.receiveSequence != 0) {
+			t.Fatal("split unwrap failure released plaintext or advanced the receive sequence")
+		}
+	})
+}

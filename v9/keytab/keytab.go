@@ -526,6 +526,34 @@ func (kt *Keytab) RemovePrincipal(p Principal) int {
 	})
 }
 
+// FilterEnctypes returns a new [*Keytab] containing deep copies of entries
+// whose encryption type is in permitted. The receiver is not mutated.
+func (kt *Keytab) FilterEnctypes(permitted []int32) *Keytab {
+	if kt == nil {
+		return nil
+	}
+	filtered := &Keytab{
+		version:   kt.version,
+		byteOrder: kt.byteOrder,
+		name:      kt.name,
+	}
+	for _, entry := range kt.Entries {
+		if !slices.Contains(permitted, entry.Key.KeyType) {
+			continue
+		}
+		entry.Principal.Components = slices.Clone(entry.Principal.Components)
+		entry.Key.KeyValue = slices.Clone(entry.Key.KeyValue)
+		filtered.Entries = append(filtered.Entries, entry)
+	}
+	return filtered
+}
+
+// FilterAESOnly returns a new [*Keytab] containing only entries with supported
+// AES encryption types. The receiver is not mutated.
+func (kt *Keytab) FilterAESOnly() *Keytab {
+	return kt.FilterEnctypes(etypeid.AESEnctypeIDs())
+}
+
 // RemoveOldKVNO retains entries for the newest keep distinct KVNOs matching p and removes older generations.
 func (kt *Keytab) RemoveOldKVNO(p Principal, keep int) int {
 	if keep <= 0 {

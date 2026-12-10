@@ -51,6 +51,17 @@ type ExtendedMessageProtector interface {
 	WrapExSize() int
 }
 
+// SplitMessageProtector provides RFC 4121 split per-message protection where
+// a fixed-size security header (with EC = 0 and RRC = HdrLen + hmacLen for
+// sealed tokens) is returned separately from the encrypted payload of equal
+// length to the plaintext, as used by HTTP-SPNEGO-session-encrypted and
+// Windows SSPI EncryptMessage(SECBUFFER_TOKEN + SECBUFFER_DATA).
+type SplitMessageProtector interface {
+	WrapSplit(message []byte, confidential bool) (header, payload []byte, err error)
+	UnwrapSplit(header, payload []byte) (message []byte, confidential bool, err error)
+	WrapOverhead() int
+}
+
 // SessionKeyProvider exposes the negotiated session key of an established
 // security context.
 type SessionKeyProvider interface {

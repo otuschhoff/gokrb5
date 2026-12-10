@@ -1,5 +1,60 @@
 # Changelog
 
+## [v9.2.0] - 2026-12-10
+
+### Added
+
+- **RFC 4121 Split / RRC-Rotated Wrap & Unwrap (`EC = 0`)** (`v9/gssapi`):
+  - Added `SplitMessageProtector` (`WrapSplit`, `UnwrapSplit`, `WrapOverhead`)
+    and implemented it on `*gssapi.SecurityContext` for all four AES enctypes
+    (`17`, `18`, `19`, `20`), producing 60/64/72-byte security headers with
+    `EC = 0`, `RRC = HdrLen + hmacLen`, and `len(payload) == len(message)`,
+    zeroing intermediate plaintext/body buffers and leaving sequence numbers
+    untouched on error.
+- **First-class AES-only & permitted-enctype policy** (`v9/iana/etypeid`,
+  `v9/config`, `v9/credentials`, `v9/keytab`, `v9/client`):
+  - Added `etypeid.AESEnctypeIDs()`, `etypeid.AESEnctypeNames()`, and
+    `etypeid.IsAES(id)`.
+  - Added `(*config.Config).Clone()`, `(*config.Config).EnforceAESOnly()`,
+    `(*config.Config).EnforcePermittedEnctypes(permitted)`, and
+    `config.WithAESOnly()` `LoadOption`.
+  - Added `(*credentials.CCache).ValidateEnctypes(permitted)` and
+    `(*credentials.CCache).ValidateAESOnly()`.
+  - Added non-mutating `(*keytab.Keytab).FilterEnctypes(permitted)` and
+    `(*keytab.Keytab).FilterAESOnly()`.
+  - Added `client.RequireAESOnly(bool)` and `client.PermittedEnctypes(...int32)`
+    enforced across `NewWithPassword`, `NewWithKeytab`, `NewFromPrincipalName`,
+    `NewFromPrincipalString`, and `NewFromCCache` without mutating caller-shared
+    `*config.Config`.
+- **Connection-bound HTTP SPNEGO session & `Transport.Context()`** (`v9/spnego`):
+  - Added thread-safe `(*Transport).Context() gssapi.Context`.
+  - Updated `NewClientWithOptions` to shallow-copy caller `*http.Client` so
+    `Jar` and `CheckRedirect` are not mutated in place.
+  - Added `HTTPSession`, `BootstrapHTTPSession`, `BootstrapKerberosHTTPSession`,
+    and options (`WithMaxBootstrapExchanges`, `WithMaxBootstrapBodyBytes`,
+    `WithRequireMutualAuth`, `WithKerberosOptions`) with `httptrace.GotConn`
+    connection tracking, mid-handshake reset/retry within budget, fail-closed
+    `ErrConnectionChanged` post-bootstrap, and `ErrMutualAuthRequired`
+    enforcement.
+- **`application/HTTP-SPNEGO-session-encrypted` (`multipart/encrypted`) framing**
+  (`v9/spnego`):
+  - Added `SessionEncryptedProtocol`, `SessionMessageFramer`,
+    `NewSessionMessageFramer`, `SealHTTPMessage`, and `OpenHTTPMessage` over
+    `gssapi.SplitMessageProtector` with strict MIME, boundary, size,
+    `OriginalContent`, and pre-unwrap length validation.
+- **Windows SSPI Kerberos mechanism (`v9/gssapi/sspi`)**:
+  - Added `gssapi/sspi` (`NewKerberosMechanism`, `WithFlags`, `DefaultFlags`,
+    `ErrUnsupportedPlatform`) backed by `github.com/alexbrainman/sspi/kerberos`
+    on Windows (and returning `ErrUnsupportedPlatform` on non-Windows),
+    implementing `gssapi.ContextMechanism`, `gssapi.Context`,
+    `gssapi.SplitMessageProtector`, and `io.Closer`.
+- **Local CCache identity & TGT validity inspection** (`v9/credentials`):
+  - Added `CCacheInspection`, `InspectCCache`, `(*CCache).Inspect`, sentinel
+    errors (`ErrNoValidTGT`, `ErrCCachePrincipalMismatch`,
+    `ErrCCacheRealmMismatch`), and `InspectOption` helpers (`InspectWithUsername`,
+    `InspectWithRealm`, `InspectWithPermittedEnctypes`, `InspectWithAESOnly`,
+    `InspectWithClockSkew`, `InspectWithNow`, `InspectRequireValidTGT`).
+
 ## [v9.1.3] - 2026-12-10
 
 ### Added

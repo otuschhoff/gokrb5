@@ -8,8 +8,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"time"
 
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/pkinit"
@@ -47,6 +49,7 @@ type Settings struct {
 	dialer                  *net.Dialer
 	cnameResolver           CNAMEResolver
 	attemptTimeout          time.Duration
+	permittedEnctypes       []int32
 	pkinitOptions           *pkinit.ExchangeOptions
 	kdcTimeOffset           time.Duration
 	logger                  *slog.Logger
@@ -236,6 +239,30 @@ func WithDialer(dialer *net.Dialer) Option {
 func WithCNAMEResolver(resolver CNAMEResolver) Option {
 	return func(s *Settings) {
 		s.cnameResolver = resolver
+	}
+}
+
+// RequireAESOnly restricts the client to supported AES encryption types
+// (RFC 3962 and RFC 8009), cloning the provided [*config.Config] so the
+// caller's configuration is not mutated, filtering keytab entries, and
+// validating credential cache entries.
+func RequireAESOnly(required bool) Option {
+	return func(s *Settings) {
+		if required {
+			s.permittedEnctypes = etypeid.AESEnctypeIDs()
+		} else {
+			s.permittedEnctypes = nil
+		}
+	}
+}
+
+// PermittedEnctypes restricts the client to the specified IANA encryption type
+// IDs, cloning the provided [*config.Config] so the caller's configuration is
+// not mutated, filtering keytab entries, and validating credential cache entries.
+func PermittedEnctypes(ids ...int32) Option {
+	cloned := slices.Clone(ids)
+	return func(s *Settings) {
+		s.permittedEnctypes = slices.Clone(cloned)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"sync"
 
 	"github.com/otuschhoff/gokrb5/v9/client"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
@@ -24,6 +25,27 @@ type Transport struct {
 	// MechanismFactory, when non-nil, drives a generic multi-round SPNEGO
 	// Negotiator exchange (such as PKU2U or NEGOEX) instead of single-leg KRB5.
 	MechanismFactory ContextMechanismFactory
+
+	contextMu sync.RWMutex
+	context   gssapi.Context
+}
+
+// Context returns the most recently established GSS security context.
+//
+//nolint:ireturn // Matches Client.Context and NegotiatingClient.Context.
+func (t *Transport) Context() gssapi.Context {
+	if t == nil {
+		return nil
+	}
+	t.contextMu.RLock()
+	defer t.contextMu.RUnlock()
+	return t.context
+}
+
+func (t *Transport) setContext(ctx gssapi.Context) {
+	t.contextMu.Lock()
+	t.context = ctx
+	t.contextMu.Unlock()
 }
 
 // NewTransport returns a Kerberos SPNEGO [http.RoundTripper] wrapping base.
@@ -102,6 +124,9 @@ func (t *Transport) roundTripKerberos(req *http.Request) (*http.Response, error)
 			return nil, errors.Join(err, authResp.Body.Close())
 		}
 	}
+	if secCtx := spnegoCtx.SecurityContext(); secCtx != nil {
+		t.setContext(secCtx)
+	}
 	return authResp, nil
 }
 
@@ -143,14 +168,25 @@ func (t *Transport) roundTripNegotiating(req *http.Request) (*http.Response, err
 			return nil, errors.Join(err, resp.Body.Close())
 		}
 		if resp.StatusCode != http.StatusUnauthorized {
-			if verifyErr := exchange.verifyFinalChallenge(t.SPN, challenge); verifyErr != nil {
-				return nil, errors.Join(verifyErr, resp.Body.Close())
-			}
-			return resp, nil
+			return t.completeNegotiatingResponse(resp, &exchange, challenge)
 		}
 		if stepErr := exchange.continueNegotiation(t.SPN, resp.Body, challenge, challengePresent); stepErr != nil {
 			return nil, stepErr
 		}
 	}
 	return nil, errors.New("HTTP SPNEGO authentication exceeded 10 round trips")
+}
+
+func (t *Transport) completeNegotiatingResponse(
+	resp *http.Response,
+	exchange *httpNegotiation,
+	challenge []byte,
+) (*http.Response, error) {
+	if verifyErr := exchange.verifyFinalChallenge(t.SPN, challenge); verifyErr != nil {
+		return nil, errors.Join(verifyErr, resp.Body.Close())
+	}
+	if exchange.context != nil {
+		t.setContext(exchange.context)
+	}
+	return resp, nil
 }

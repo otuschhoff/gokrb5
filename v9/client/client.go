@@ -74,12 +74,13 @@ func NewWithPassword(
 	if krb5conf == nil {
 		return nil, errors.New("kerberos configuration is nil")
 	}
+	clientSettings := NewSettings(settings...)
+	effectiveConf := applyClientConfigPolicy(krb5conf, clientSettings)
 	if realm == "" {
-		realm = krb5conf.LibDefaults.DefaultRealm
+		realm = effectiveConf.LibDefaults.DefaultRealm
 	}
 	creds := credentials.New(username, realm)
-	clientSettings := NewSettings(settings...)
-	return newClient(creds.WithPassword(password), krb5conf, clientSettings), nil
+	return newClient(creds.WithPassword(password), effectiveConf, clientSettings), nil
 }
 
 // NewWithKeytab creates a new client from a keytab credential.
@@ -92,12 +93,20 @@ func NewWithKeytab(
 	if kt == nil {
 		return nil, errors.New("keytab is nil")
 	}
+	clientSettings := NewSettings(settings...)
+	effectiveConf := applyClientConfigPolicy(krb5conf, clientSettings)
+	effectiveKT := kt
+	if len(clientSettings.permittedEnctypes) > 0 {
+		effectiveKT = kt.FilterEnctypes(clientSettings.permittedEnctypes)
+		if effectiveKT == nil || len(effectiveKT.Entries) == 0 {
+			return nil, errors.New("keytab contains no entries matching permitted encryption types")
+		}
+	}
 	if realm == "" {
-		realm = krb5conf.LibDefaults.DefaultRealm
+		realm = effectiveConf.LibDefaults.DefaultRealm
 	}
 	creds := credentials.New(username, realm)
-	clientSettings := NewSettings(settings...)
-	return newClient(creds.WithKeytab(kt), krb5conf, clientSettings), nil
+	return newClient(creds.WithKeytab(effectiveKT), effectiveConf, clientSettings), nil
 }
 
 // NewFromPrincipalString creates a client from an MIT-style principal string.
@@ -129,11 +138,13 @@ func NewFromPrincipalName(
 	if krb5conf == nil {
 		return nil, errors.New("kerberos configuration is nil")
 	}
+	clientSettings := NewSettings(settings...)
+	effectiveConf := applyClientConfigPolicy(krb5conf, clientSettings)
 	if realm == "" {
-		realm = krb5conf.LibDefaults.DefaultRealm
+		realm = effectiveConf.LibDefaults.DefaultRealm
 	}
 	creds := credentials.NewFromPrincipalName(princ, realm)
-	return newClient(creds, krb5conf, NewSettings(settings...)), nil
+	return newClient(creds, effectiveConf, clientSettings), nil
 }
 
 // NewFromCCache create a client from a populated client cache.
@@ -148,8 +159,26 @@ func NewFromCCache(c *credentials.CCache, krb5conf *config.Config, settings ...O
 		return nil, errors.New("kerberos configuration is nil")
 	}
 	clientSettings := NewSettings(settings...)
-	cl := newClient(c.GetClientCredentials(), krb5conf, clientSettings)
+	if len(clientSettings.permittedEnctypes) > 0 {
+		if err := c.ValidateEnctypes(clientSettings.permittedEnctypes); err != nil {
+			return nil, fmt.Errorf("validate credential cache enctypes: %w", err)
+		}
+	}
+	effectiveConf := applyClientConfigPolicy(krb5conf, clientSettings)
+	cl := newClient(c.GetClientCredentials(), effectiveConf, clientSettings)
 	return cl, cl.importCCache(c)
+}
+
+func applyClientConfigPolicy(krb5conf *config.Config, settings *Settings) *config.Config {
+	if settings == nil || len(settings.permittedEnctypes) == 0 {
+		return krb5conf
+	}
+	cloned := krb5conf.Clone()
+	if cloned == nil {
+		return krb5conf
+	}
+	cloned.EnforcePermittedEnctypes(settings.permittedEnctypes)
+	return cloned
 }
 
 // PKINITCredentials returns credentials recovered from PAC_CREDENTIAL_INFO

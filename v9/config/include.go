@@ -21,6 +21,7 @@ const (
 
 type loadOptions struct {
 	disableIncludes  bool
+	aesOnly          bool
 	maxFileSize      int64
 	maxTotalSize     int64
 	maxIncludeDepth  int
@@ -29,6 +30,14 @@ type loadOptions struct {
 
 // LoadOption configures filesystem Kerberos configuration loading in [LoadWithOptions].
 type LoadOption func(*loadOptions)
+
+// WithAESOnly enforces AES-only encryption types on the loaded configuration
+// by calling [Config.EnforceAESOnly] after parsing completes.
+func WithAESOnly() LoadOption {
+	return func(o *loadOptions) {
+		o.aesOnly = true
+	}
+}
 
 // WithDisableIncludes disables filesystem resolution of include and includedir
 // directives so encountering them fails closed with [ErrUnsupportedDirective].
@@ -123,6 +132,9 @@ func LoadWithWarnings(cfgPath string, opts ...LoadOption) (*Config, []Warning, e
 	}
 	if err := loader.loadFile(cfgPath, 0); err != nil {
 		return nil, nil, err
+	}
+	if resolvedOpts.aesOnly {
+		loader.cfg.EnforceAESOnly()
 	}
 	return loader.cfg, loader.cfg.Warnings(), nil
 }

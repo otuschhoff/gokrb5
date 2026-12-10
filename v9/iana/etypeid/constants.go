@@ -156,3 +156,38 @@ func EtypeSupported(etype string) int32 {
 	}
 	return 0
 }
+
+// AESEnctypeIDs returns the IANA encryption type IDs for all supported AES
+// Kerberos encryption types (RFC 3962 and RFC 8009).
+func AESEnctypeIDs() []int32 {
+	return []int32{
+		AES128_CTS_HMAC_SHA1_96,
+		AES256_CTS_HMAC_SHA1_96,
+		AES128_CTS_HMAC_SHA256_128,
+		AES256_CTS_HMAC_SHA384_192,
+	}
+}
+
+// AESEnctypeNames returns the canonical MIT Kerberos names for all supported
+// AES encryption types (RFC 3962 and RFC 8009).
+func AESEnctypeNames() []string {
+	return []string{
+		"aes128-cts-hmac-sha1-96",
+		"aes256-cts-hmac-sha1-96",
+		"aes128-cts-hmac-sha256-128",
+		"aes256-cts-hmac-sha384-192",
+	}
+}
+
+// IsAES reports whether id is one of the supported AES Kerberos encryption types.
+func IsAES(id int32) bool {
+	switch id {
+	case AES128_CTS_HMAC_SHA1_96,
+		AES256_CTS_HMAC_SHA1_96,
+		AES128_CTS_HMAC_SHA256_128,
+		AES256_CTS_HMAC_SHA384_192:
+		return true
+	default:
+		return false
+	}
+}

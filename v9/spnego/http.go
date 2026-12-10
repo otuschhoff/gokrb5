@@ -268,22 +268,25 @@ func NewClient(krb5Cl *client.Client, httpCl *http.Client, spn string) *Client {
 }
 
 // NewClientWithOptions returns an SPNEGO HTTP client with explicit GSS options.
+// The caller's *http.Client is shallow-copied so its Jar and CheckRedirect are
+// not mutated in place.
 func NewClientWithOptions(
 	krb5Cl *client.Client,
 	httpCl *http.Client,
 	spn string,
 	options KRB5TokenAPREQOptions,
 ) *Client {
-	if httpCl == nil {
-		httpCl = new(http.Client)
+	var cloned http.Client
+	if httpCl != nil {
+		cloned = *httpCl
 	}
 	// Add a cookie jar if there isn't one
-	if httpCl.Jar == nil {
-		httpCl.Jar, _ = cookiejar.New(nil)
+	if cloned.Jar == nil {
+		cloned.Jar, _ = cookiejar.New(nil)
 	}
-	// Add a CheckRedirect function that will execute any functional already defined and then error with a redirectErr
-	f := httpCl.CheckRedirect
-	httpCl.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+	// Add a CheckRedirect function that will execute any function already defined and then error with a redirectErr
+	f := cloned.CheckRedirect
+	cloned.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if f != nil {
 			err := f(req, via)
 			if err != nil {
@@ -293,7 +296,7 @@ func NewClientWithOptions(
 		return redirectErr{reqTarget: req}
 	}
 	var result Client
-	result.Client = httpCl
+	result.Client = &cloned
 	result.krb5Client = krb5Cl
 	result.spn = spn
 	result.options = options

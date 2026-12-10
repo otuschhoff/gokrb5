@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
@@ -376,6 +378,40 @@ func (c *CCache) GetEntries() []*Credential {
 		creds = append(creds, cred)
 	}
 	return creds
+}
+
+// ValidateEnctypes verifies that c is non-nil, contains no nil credential
+// entries, and that every non-configuration credential uses an encryption type
+// listed in permitted.
+func (c *CCache) ValidateEnctypes(permitted []int32) error {
+	if c == nil {
+		return errors.New("credential cache is nil")
+	}
+	if len(permitted) == 0 {
+		return errors.New("permitted encryption type list is empty")
+	}
+	for i, cred := range c.Credentials {
+		if cred == nil {
+			return fmt.Errorf("credential cache entry %d is nil", i)
+		}
+		if strings.HasPrefix(cred.Server.Realm, "X-CACHECONF") {
+			continue
+		}
+		if !slices.Contains(permitted, cred.Key.KeyType) {
+			return fmt.Errorf(
+				"credential cache entry for %s uses disallowed enctype %s (%d)",
+				cred.Server.PrincipalName.PrincipalNameString(),
+				etypeid.ETypeToString(cred.Key.KeyType),
+				cred.Key.KeyType,
+			)
+		}
+	}
+	return nil
+}
+
+// ValidateAESOnly verifies that c contains only AES-encrypted credentials.
+func (c *CCache) ValidateAESOnly() error {
+	return c.ValidateEnctypes(etypeid.AESEnctypeIDs())
 }
 
 func (c *CCache) parseVersion(b []byte) (binary.ByteOrder, error) {
