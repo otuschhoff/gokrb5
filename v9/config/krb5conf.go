@@ -222,7 +222,74 @@ type LibDefaults struct {
 	UDPPreferenceLimit int
 	VerifyAPReqNofail  bool // default false
 
-	defaultCCacheNameExplicit bool
+	defaultCCacheNameExplicit   bool
+	dnsCanonicalizeHostnameMode DNSCanonicalizeMode
+}
+
+// DNSCanonicalizeMode controls how host-based service principal names are
+// canonicalized via DNS CNAME records (MIT Kerberos 1.18+
+// dns_canonicalize_hostname).
+type DNSCanonicalizeMode string
+
+const (
+	// DNSCanonicalizeFalse disables DNS CNAME canonicalization and fallback.
+	DNSCanonicalizeFalse DNSCanonicalizeMode = "false"
+	// DNSCanonicalizeTrue enables eager HTTP SPN DNS CNAME canonicalization
+	// and bounded CNAME fallback on KDC_ERR_S_PRINCIPAL_UNKNOWN.
+	DNSCanonicalizeTrue DNSCanonicalizeMode = "true"
+	// DNSCanonicalizeFallback tries the original SPN first and only follows
+	// DNS CNAME records if the KDC returns KDC_ERR_S_PRINCIPAL_UNKNOWN.
+	// This is the default effective mode when DNSCanonicalizeHostname is true
+	// and dns_canonicalize_hostname was not explicitly set to true.
+	DNSCanonicalizeFallback DNSCanonicalizeMode = "fallback"
+)
+
+// ParseDNSCanonicalizeMode parses a krb5.conf dns_canonicalize_hostname value
+// ("fallback" or any boolean literal accepted by krb5.conf).
+func ParseDNSCanonicalizeMode(value string) (DNSCanonicalizeMode, error) {
+	trimmed := strings.TrimSpace(value)
+	if strings.EqualFold(trimmed, string(DNSCanonicalizeFallback)) {
+		return DNSCanonicalizeFallback, nil
+	}
+	v, err := parseBoolean(trimmed)
+	if err != nil {
+		return "", err
+	}
+	if v {
+		return DNSCanonicalizeTrue, nil
+	}
+	return DNSCanonicalizeFalse, nil
+}
+
+// DNSCanonicalizeHostnameMode returns the effective dns_canonicalize_hostname
+// mode. When DNSCanonicalizeHostname is false it returns DNSCanonicalizeFalse.
+// When DNSCanonicalizeHostname is true and no explicit mode was parsed or set,
+// it defaults to DNSCanonicalizeFallback.
+func (l LibDefaults) DNSCanonicalizeHostnameMode() DNSCanonicalizeMode {
+	if !l.DNSCanonicalizeHostname {
+		return DNSCanonicalizeFalse
+	}
+	if l.dnsCanonicalizeHostnameMode == DNSCanonicalizeTrue {
+		return DNSCanonicalizeTrue
+	}
+	return DNSCanonicalizeFallback
+}
+
+// SetDNSCanonicalizeHostnameMode sets both the effective
+// dns_canonicalize_hostname mode and the boolean DNSCanonicalizeHostname field.
+// Unrecognized mode values are ignored.
+func (l *LibDefaults) SetDNSCanonicalizeHostnameMode(mode DNSCanonicalizeMode) {
+	switch mode {
+	case DNSCanonicalizeFalse:
+		l.DNSCanonicalizeHostname = false
+		l.dnsCanonicalizeHostnameMode = DNSCanonicalizeFalse
+	case DNSCanonicalizeTrue:
+		l.DNSCanonicalizeHostname = true
+		l.dnsCanonicalizeHostnameMode = DNSCanonicalizeTrue
+	case DNSCanonicalizeFallback:
+		l.DNSCanonicalizeHostname = true
+		l.dnsCanonicalizeHostnameMode = DNSCanonicalizeFallback
+	}
 }
 
 // DefaultCCacheNameExplicit reports whether default_ccache_name was explicitly

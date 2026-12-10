@@ -16,6 +16,9 @@ const (
 )
 
 func (l *LibDefaults) parseOption(key, value, line string) error {
+	if key == "dns_canonicalize_hostname" {
+		return l.parseDNSCanonicalizeHostname(value, line)
+	}
 	if target := l.booleanOption(key); target != nil {
 		v, err := parseBoolean(value)
 		if err != nil {
@@ -67,8 +70,6 @@ func (l *LibDefaults) booleanOption(key string) *bool {
 
 func (l *LibDefaults) networkBooleanOption(key string) *bool {
 	switch key {
-	case "dns_canonicalize_hostname":
-		return &l.DNSCanonicalizeHostname
 	case "dns_lookup_kdc":
 		return &l.DNSLookupKDC
 	case "dns_lookup_realm":
@@ -82,6 +83,15 @@ func (l *LibDefaults) networkBooleanOption(key string) *bool {
 	default:
 		return nil
 	}
+}
+
+func (l *LibDefaults) parseDNSCanonicalizeHostname(value, line string) error {
+	mode, err := ParseDNSCanonicalizeMode(value)
+	if err != nil {
+		return InvalidErrorf("libdefaults section line (%s): %v", line, err)
+	}
+	l.SetDNSCanonicalizeHostnameMode(mode)
+	return nil
 }
 
 func (l *LibDefaults) durationOption(key string) *time.Duration {

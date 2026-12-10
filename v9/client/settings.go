@@ -28,6 +28,12 @@ type fastArmorCredentials struct {
 
 const defaultKKDCPTimeout = 5 * time.Second
 
+// CNAMEResolver resolves a DNS CNAME record for a hostname.
+// [*net.Resolver] satisfies this interface.
+type CNAMEResolver interface {
+	LookupCNAME(ctx context.Context, host string) (string, error)
+}
+
 // Settings holds optional client settings.
 type Settings struct {
 	disablePAFXFast         bool
@@ -39,6 +45,7 @@ type Settings struct {
 	requireFAST             bool
 	kkdcpClient             *http.Client
 	dialer                  *net.Dialer
+	cnameResolver           CNAMEResolver
 	attemptTimeout          time.Duration
 	pkinitOptions           *pkinit.ExchangeOptions
 	kdcTimeOffset           time.Duration
@@ -223,6 +230,15 @@ func WithDialer(dialer *net.Dialer) Option {
 	}
 }
 
+// WithCNAMEResolver configures the DNS CNAME resolver used when
+// dns_canonicalize_hostname fallback is active. If not configured,
+// [net.DefaultResolver] is used.
+func WithCNAMEResolver(resolver CNAMEResolver) Option {
+	return func(s *Settings) {
+		s.cnameResolver = resolver
+	}
+}
+
 // WithAttemptTimeout configures the per-attempt network timeout for KDC and
 // KKDCP requests. Values <= 0 use the default timeout (5s).
 func WithAttemptTimeout(d time.Duration) Option {
@@ -243,6 +259,14 @@ func (s *Settings) netDialer() *net.Dialer {
 		return s.dialer
 	}
 	return &net.Dialer{Timeout: s.attemptTimeoutDuration()}
+}
+
+//nolint:ireturn // Returns the configured CNAMEResolver or net.DefaultResolver.
+func (s *Settings) resolverForCNAME() CNAMEResolver {
+	if s != nil && s.cnameResolver != nil {
+		return s.cnameResolver
+	}
+	return net.DefaultResolver
 }
 
 // Logger configures the client with a structured [*slog.Logger].

@@ -1,5 +1,30 @@
 # Changelog
 
+## [v9.1.3] - 2026-12-10
+
+### Added
+
+- **MIT Kerberos-style `dns_canonicalize_hostname = fallback` & bounded CNAME SPN fallback**
+  (`v9/config`, `v9/client`, `v9/spnego`):
+  - Added `config.DNSCanonicalizeMode` (`DNSCanonicalizeFalse`,
+    `DNSCanonicalizeTrue`, `DNSCanonicalizeFallback`),
+    `config.ParseDNSCanonicalizeMode`,
+    `LibDefaults.DNSCanonicalizeHostnameMode()`, and
+    `(*LibDefaults).SetDNSCanonicalizeHostnameMode(mode)` while preserving
+    `LibDefaults.DNSCanonicalizeHostname` boolean compatibility.
+  - Updated `[libdefaults]` parsing for `dns_canonicalize_hostname` to accept
+    `"fallback"` (case-insensitive) in addition to boolean values, with
+    `fallback` as the default effective mode.
+  - Added `client.CNAMEResolver` and `client.WithCNAMEResolver` option for
+    injectable DNS CNAME resolution (defaulting to `net.DefaultResolver`).
+  - Implemented bounded iterative CNAME SPN fallback (max 5 hops, cycle
+    detection, hostname/label/IP validation, context cancellation, and
+    per-attempt timeout bounding) in `(*Client).GetServiceTicketContext` when
+    a host-based 2-component SPN fails with `KDC_ERR_S_PRINCIPAL_UNKNOWN` (7).
+  - Added `(*SPNEGO).AcquireCredContext` and `(*SPNEGO).InitSecContextContext`
+    so HTTP SPNEGO propagates `r.Context()` and only eagerly canonicalizes HTTP
+    SPNs when `dns_canonicalize_hostname = true`.
+
 ## [v9.1.2] - 2026-12-10
 
 ### Fixed

@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/client"
+	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
@@ -486,6 +487,10 @@ func respUnauthorizedNegotiate(resp *http.Response) bool {
 }
 
 func setRequestSPN(r *http.Request) (types.PrincipalName, error) {
+	return setRequestSPNWithCanonicalize(r, true)
+}
+
+func setRequestSPNWithCanonicalize(r *http.Request, canonicalize bool) (types.PrincipalName, error) {
 	if r == nil || r.URL == nil {
 		return types.PrincipalName{}, errors.New("HTTP request or URL is nil")
 	}
@@ -498,9 +503,14 @@ func setRequestSPN(r *http.Request) (types.PrincipalName, error) {
 			return types.PrincipalName{}, fmt.Errorf("split HTTP host and port: %w", err)
 		}
 	}
-	if name, err := net.DefaultResolver.LookupCNAME(r.Context(), host); name != "" && err == nil {
-		// Underlying canonical name should be used for SPN
-		host = strings.ToLower(name)
+	if canonicalize && net.ParseIP(host) == nil {
+		if name, err := net.DefaultResolver.LookupCNAME(r.Context(), host); err == nil {
+			if candidate := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(name)), "."); candidate != "" &&
+				net.ParseIP(candidate) == nil {
+				// Underlying canonical name should be used for SPN
+				host = candidate
+			}
+		}
 	}
 	host = strings.TrimSuffix(host, ".")
 	if port != "" {
@@ -545,7 +555,9 @@ func setSPNEGOHeaderWithOptions(
 		return nil, errors.New("DCE-style context exchange is not supported over HTTP")
 	}
 	if spn == "" {
-		pn, err := setRequestSPN(r)
+		eagerCanonicalize := cl.Config() != nil &&
+			cl.Config().LibDefaults.DNSCanonicalizeHostnameMode() == config.DNSCanonicalizeTrue
+		pn, err := setRequestSPNWithCanonicalize(r, eagerCanonicalize)
 		if err != nil {
 			return nil, err
 		}
@@ -553,11 +565,11 @@ func setSPNEGOHeaderWithOptions(
 	}
 	cl.Log("using SPN %s", spn)
 	s := NewInitiatorWithOptions(cl, spn, options)
-	err := s.AcquireCred()
+	err := s.AcquireCredContext(r.Context())
 	if err != nil {
 		return nil, fmt.Errorf("could not acquire client credential: %w", err)
 	}
-	st, err := s.InitSecContext()
+	st, err := s.InitSecContextContext(r.Context())
 	if err != nil {
 		return nil, fmt.Errorf("could not initialize context: %w", err)
 	}

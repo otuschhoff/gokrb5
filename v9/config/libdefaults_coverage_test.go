@@ -154,3 +154,57 @@ func TestParseDurationRejectsInvalidVariants(t *testing.T) {
 		})
 	}
 }
+
+func TestLibDefaultsDNSCanonicalizeHostnameModes(t *testing.T) {
+	t.Parallel()
+
+	t.Run("default config uses fallback mode", func(t *testing.T) {
+		t.Parallel()
+		cfg := New()
+		assert.True(t, cfg.LibDefaults.DNSCanonicalizeHostname)
+		assert.Equal(t, DNSCanonicalizeFallback, cfg.LibDefaults.DNSCanonicalizeHostnameMode())
+
+		// Direct boolean mutation disables canonicalization.
+		cfg.LibDefaults.DNSCanonicalizeHostname = false
+		assert.Equal(t, DNSCanonicalizeFalse, cfg.LibDefaults.DNSCanonicalizeHostnameMode())
+
+		// Unrecognized mode passed to SetDNSCanonicalizeHostnameMode is a no-op.
+		cfg.LibDefaults.SetDNSCanonicalizeHostnameMode(DNSCanonicalizeMode("bogus"))
+		assert.False(t, cfg.LibDefaults.DNSCanonicalizeHostname)
+		assert.Equal(t, DNSCanonicalizeFalse, cfg.LibDefaults.DNSCanonicalizeHostnameMode())
+	})
+
+	cases := []struct {
+		name     string
+		value    string
+		wantBool bool
+		wantMode DNSCanonicalizeMode
+	}{
+		{name: "true", value: "true", wantBool: true, wantMode: DNSCanonicalizeTrue},
+		{name: "yes", value: "yes", wantBool: true, wantMode: DNSCanonicalizeTrue},
+		{name: "one", value: "1", wantBool: true, wantMode: DNSCanonicalizeTrue},
+		{name: "false", value: "false", wantBool: false, wantMode: DNSCanonicalizeFalse},
+		{name: "no", value: "no", wantBool: false, wantMode: DNSCanonicalizeFalse},
+		{name: "zero", value: "0", wantBool: false, wantMode: DNSCanonicalizeFalse},
+		{name: "fallback lowercase", value: "fallback", wantBool: true, wantMode: DNSCanonicalizeFallback},
+		{name: "fallback mixed case", value: "FallBack", wantBool: true, wantMode: DNSCanonicalizeFallback},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			cfg, err := NewFromString("[libdefaults]\ndns_canonicalize_hostname = " + tc.value + "\n")
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantBool, cfg.LibDefaults.DNSCanonicalizeHostname)
+			assert.Equal(t, tc.wantMode, cfg.LibDefaults.DNSCanonicalizeHostnameMode())
+		})
+	}
+
+	for _, invalid := range []string{"maybe", "fallbacks", "always", ""} {
+		t.Run("invalid_"+invalid, func(t *testing.T) {
+			t.Parallel()
+			_, err := NewFromString("[libdefaults]\ndns_canonicalize_hostname = " + invalid + "\n")
+			require.Error(t, err)
+		})
+	}
+}

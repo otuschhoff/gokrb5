@@ -534,6 +534,16 @@ func TestRequestSPNRetainsInvalidHostError(t *testing.T) {
 	require.ErrorAs(t, err, new(*net.AddrError))
 }
 
+func TestRequestSPNWithoutCanonicalizePreservesHost(t *testing.T) {
+	t.Parallel()
+
+	request := httptest.NewRequest(http.MethodGet, "http://alias.example.test.:8443/path", nil)
+	principal, err := setRequestSPNWithCanonicalize(request, false)
+	require.NoError(t, err)
+	require.Equal(t, "HTTP/alias.example.test", principal.PrincipalNameString())
+	require.Equal(t, "alias.example.test:8443", request.Host)
+}
+
 func TestLegacyHTTPSessionFailureContexts(t *testing.T) {
 	t.Parallel()
 

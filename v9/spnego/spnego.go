@@ -99,18 +99,33 @@ func (s *SPNEGO) OID() asn1.ObjectIdentifier {
 
 // AcquireCred is the GSS-API method to acquire a client credential via Kerberos for SPNEGO.
 func (s *SPNEGO) AcquireCred() error {
-	if err := s.client.AffirmLogin(); err != nil {
+	return s.AcquireCredContext(context.Background())
+}
+
+// AcquireCredContext acquires client credentials via Kerberos using ctx for
+// cancellation and deadline propagation.
+func (s *SPNEGO) AcquireCredContext(ctx context.Context) error {
+	if err := s.client.AffirmLoginContext(ctx); err != nil {
 		return fmt.Errorf("acquire SPNEGO initiator credentials: %w", err)
 	}
 	return nil
 }
 
-// InitSecContext is the GSS-API method for the client to a generate a context token to the service via Kerberos.
+// InitSecContext is the GSS-API method for the client to generate a context token to the service via Kerberos.
 //
 //nolint:ireturn // Implements gssapi.Mechanism and returns either a SPNEGO token or a raw Kerberos token.
 func (s *SPNEGO) InitSecContext() (gssapi.ContextToken, error) {
+	return s.InitSecContextContext(context.Background())
+}
+
+// InitSecContextContext generates an initial context token using ctx for
+// cancellation and deadline propagation (including service ticket acquisition
+// and any DNS CNAME fallback).
+//
+//nolint:ireturn // Returns either a SPNEGO token or a raw Kerberos token.
+func (s *SPNEGO) InitSecContextContext(ctx context.Context) (gssapi.ContextToken, error) {
 	s.securityContext = nil
-	tkt, key, err := s.client.GetServiceTicket(s.spn)
+	tkt, key, err := s.client.GetServiceTicketContext(ctx, s.spn)
 	if err != nil {
 		return &SPNEGOToken{}, fmt.Errorf("obtain SPNEGO service ticket: %w", err)
 	}

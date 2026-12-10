@@ -266,15 +266,37 @@ func (cl *Client) GetServiceTicket(spn string) (messages.Ticket, types.Encryptio
 
 // GetServiceTicketContext requests a service ticket for spn using ctx for
 // cancellation and deadline propagation.
+//
+// When dns_canonicalize_hostname is enabled (including "fallback" mode, the
+// default) and the KDC responds with KDC_ERR_S_PRINCIPAL_UNKNOWN for a
+// host-based 2-component SPN, bounded DNS CNAME fallback is attempted.
 func (cl *Client) GetServiceTicketContext(ctx context.Context, spn string) (messages.Ticket, types.EncryptionKey, error) {
+	princ, explicitRealm := types.ParseSPNString(spn)
+	tkt, skey, err := cl.getServiceTicketDirect(ctx, princ, explicitRealm)
+	if err == nil {
+		return tkt, skey, nil
+	}
+	if !cl.shouldAttemptCNAMEFallback(err) {
+		return tkt, skey, err
+	}
+	return cl.getServiceTicketCNAMEFallback(ctx, spn, princ, explicitRealm, err)
+}
+
+func (cl *Client) getServiceTicketDirect(
+	ctx context.Context,
+	princ types.PrincipalName,
+	explicitRealm string,
+) (messages.Ticket, types.EncryptionKey, error) {
 	var tkt messages.Ticket
 	var skey types.EncryptionKey
-	if cachedTkt, cachedSkey, ok := cl.GetCachedTicket(spn); ok {
+	if cachedTkt, cachedSkey, ok := cl.GetCachedTicket(princ.PrincipalNameString()); ok {
 		// Already a valid ticket in the cache
 		return cachedTkt, cachedSkey, nil
 	}
-	princ := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, spn)
-	realm := cl.spnRealm(princ)
+	realm := explicitRealm
+	if realm == "" {
+		realm = cl.spnRealm(princ)
+	}
 
 	// if we don't know the SPN's realm, ask the client realm's KDC
 	if realm == "" {
