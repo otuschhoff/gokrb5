@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"time"
 
@@ -838,10 +839,10 @@ func contextKRB5Token(token gssapi.ContextToken, settings *service.Settings) (*K
 	return negotiationKRB5Token(spnegoToken)
 }
 
-const maxGSSSequence = 0x3fffffff
+const maxGeneratedSequence = 0x3fffffff
 
 func sequenceNumberUint64(sequence int64) (uint64, error) {
-	if sequence < 0 || sequence > maxGSSSequence {
+	if sequence < 0 || sequence > math.MaxUint32 {
 		return 0, fmt.Errorf("invalid GSSAPI sequence number %d", sequence)
 	}
 	return uint64(sequence), nil
@@ -871,7 +872,7 @@ func randomSequenceNumber() (int64, error) {
 	if _, err := rand.Read(encoded[:]); err != nil {
 		return 0, fmt.Errorf("generate SPNEGO sequence number: %w", err)
 	}
-	return int64(binary.BigEndian.Uint32(encoded[:]) & maxGSSSequence), nil
+	return int64(binary.BigEndian.Uint32(encoded[:]) & maxGeneratedSequence), nil
 }
 
 func microseconds(t time.Time) int {

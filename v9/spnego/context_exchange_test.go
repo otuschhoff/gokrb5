@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"fmt"
+	"math"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -264,15 +265,18 @@ func TestMutualContextExchangeWithMechListMIC(t *testing.T) {
 }
 
 func TestSequenceNumberRange(t *testing.T) {
-	for _, value := range []int64{-1, 0x40000000} {
+	for _, value := range []int64{-1, math.MaxUint32 + 1} {
 		if _, err := sequenceNumberUint64(value); err == nil {
 			t.Fatalf("sequence number %d was accepted", value)
 		}
 	}
-	for _, value := range []int64{0, 0x3fffffff} {
-		if _, err := sequenceNumberUint64(value); err != nil {
+	for _, value := range []int64{0, 0x3fffffff, 0x47d200dc, 0x7fffffff, 0x80000000, math.MaxUint32} {
+		got, err := sequenceNumberUint64(value)
+		if err != nil {
 			t.Fatalf("sequence number %d rejected: %v", value, err)
 		}
+		// #nosec G115 -- value is verified non-negative and <= math.MaxUint32 above.
+		require.Equal(t, uint64(value), got)
 	}
 }
 
@@ -620,6 +624,80 @@ func TestSPNEGOFramedDCERejectsNonResponseContinuation(t *testing.T) {
 	authenticated, _, status := initiator.ContinueSecContext(initToken)
 	require.False(t, authenticated)
 	require.Equal(t, gssapi.StatusDefectiveToken, status.Code)
+}
+
+func TestDCEContextExchangeHighUint32AcceptorSequence(t *testing.T) {
+	initiator, _, _ := newContextExchange(
+		t,
+		[]int{gssapi.ContextFlagDCEStyle, gssapi.ContextFlagInteg, gssapi.ContextFlagConf},
+	)
+
+	acceptorSubkey := types.EncryptionKey{
+		KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
+		KeyValue: []byte("0123456789abcdef0123456789abcdef"),
+	}
+	const acceptorSequence int64 = 0x87d200dc
+	serverTime := time.Now().UTC().Truncate(time.Second)
+	const serverUsec = 123456
+
+	leg2Reply, err := messages.NewAPRep(messages.EncAPRepPart{
+		CTime:          serverTime,
+		Cusec:          serverUsec,
+		Subkey:         acceptorSubkey,
+		SequenceNumber: acceptorSequence,
+	}, initiator.ticketKey)
+	require.NoError(t, err)
+	leg2Token := NewKRB5TokenAPREP(leg2Reply, true)
+
+	authenticated, _, status := initiator.ContinueSecContext(&leg2Token)
+	require.True(t, authenticated, status.Error())
+	require.Equal(t, gssapi.StatusComplete, status.Code)
+	require.Equal(t, acceptorSequence, initiator.sequenceNumber)
+
+	initiatorSeq, err := sequenceNumberUint64(initiator.authenticator.SeqNumber)
+	require.NoError(t, err)
+	acceptorCtx, err := gssapi.NewSecurityContext(
+		acceptorSubkey, false, uint64(acceptorSequence), initiatorSeq, true,
+	)
+	require.NoError(t, err)
+
+	// Verify GetMIC / VerifyMIC in both directions.
+	initMIC, err := initiator.SecurityContext().GetMIC([]byte("initiator-mic"))
+	require.NoError(t, err)
+	require.NoError(t, acceptorCtx.VerifyMIC([]byte("initiator-mic"), initMIC))
+
+	accMIC, err := acceptorCtx.GetMIC([]byte("acceptor-mic"))
+	require.NoError(t, err)
+	require.NoError(t, initiator.SecurityContext().VerifyMIC([]byte("acceptor-mic"), accMIC))
+
+	// Verify WrapEx / UnwrapEx in both directions.
+	initiatorExt := mustSPNEGOTestType[gssapi.ExtendedMessageProtector](t, initiator.SecurityContext())
+	aad := []byte("RPC-HDR")
+	stubPlain := []byte("high-seq-payload")
+
+	stub := append([]byte(nil), stubPlain...)
+	initTrailer, err := initiatorExt.WrapEx([]gssapi.IOVBuffer{
+		{Type: gssapi.IOVBufferSignOnly, Data: aad},
+		{Type: gssapi.IOVBufferData, Data: stub},
+	})
+	require.NoError(t, err)
+	require.NoError(t, acceptorCtx.UnwrapEx([]gssapi.IOVBuffer{
+		{Type: gssapi.IOVBufferSignOnly, Data: aad},
+		{Type: gssapi.IOVBufferData, Data: stub},
+	}, initTrailer))
+	require.Equal(t, stubPlain, stub)
+
+	respStub := append([]byte(nil), stubPlain...)
+	accTrailer, err := acceptorCtx.WrapEx([]gssapi.IOVBuffer{
+		{Type: gssapi.IOVBufferSignOnly, Data: aad},
+		{Type: gssapi.IOVBufferData, Data: respStub},
+	})
+	require.NoError(t, err)
+	require.NoError(t, initiatorExt.UnwrapEx([]gssapi.IOVBuffer{
+		{Type: gssapi.IOVBufferSignOnly, Data: aad},
+		{Type: gssapi.IOVBufferData, Data: respStub},
+	}, accTrailer))
+	require.Equal(t, stubPlain, respStub)
 }
 
 func TestSPNEGOInvalidAcceptorTokens(t *testing.T) {

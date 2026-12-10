@@ -1,5 +1,25 @@
 # Changelog
 
+## [v9.1.2] - 2026-12-10
+
+### Fixed
+
+- **Full 32-bit `UInt32` GSSAPI sequence number acceptance**
+  (`v9/spnego/spnego.go`):
+  - Updated `sequenceNumberUint64` to accept the full RFC 4120 §5.2.4 `UInt32`
+    range (`0 .. math.MaxUint32` / `0xffffffff`) instead of rejecting peer
+    sequence numbers above `0x3fffffff`. Previously, Windows AD acceptors
+    returning sequence numbers in `0x40000000 .. 0xffffffff` caused ~75% of
+    real Windows DCE-RPC / SPNEGO handshakes to fail with
+    `invalid GSSAPI sequence number`.
+  - Kept `randomSequenceNumber` generating non-negative 30-bit values
+    (`maxGeneratedSequence = 0x3fffffff`) for locally generated sequence
+    numbers.
+- **CI lint compliance** (`v9/gssapi/security_context.go`,
+  `v9/gssapi/wrap_ex_test.go`, `v9/spnego/spnego.go`):
+  - Resolved `gochecknoglobals`, `gocognit`, `govet` (`shadow`), and `gosec`
+    (`G115`) findings reported by the GitHub Actions Lint workflow.
+
 ## [v9.1.1] - 2026-12-09
 
 ### Security & Performance Improvements
