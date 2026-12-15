@@ -57,7 +57,9 @@ func (m *KerberosMechanism) AcceptSecContext(
 func (m *KerberosMechanism) Close() error { return nil }
 
 // NegotiateMechanism is a non-Windows stub implementing [gssapi.ContextMechanism].
-type NegotiateMechanism struct{}
+type NegotiateMechanism struct {
+	KerberosMechanism
+}
 
 // NewNegotiateMechanism returns [ErrUnsupportedPlatform] on non-Windows platforms.
 func NewNegotiateMechanism(_ ...Option) (*NegotiateMechanism, error) {
@@ -68,30 +70,6 @@ func NewNegotiateMechanism(_ ...Option) (*NegotiateMechanism, error) {
 func (m *NegotiateMechanism) OID() asn1.ObjectIdentifier {
 	return gssapi.OIDSPNEGO.OID()
 }
-
-// InitSecContext returns [ErrUnsupportedPlatform] on non-Windows platforms.
-//
-//nolint:ireturn // Implements gssapi.ContextMechanism.
-func (m *NegotiateMechanism) InitSecContext(
-	_ string,
-	_ []byte,
-	_ ...gssapi.MechanismOption,
-) ([]byte, gssapi.Context, bool, error) {
-	return nil, nil, false, ErrUnsupportedPlatform
-}
-
-// AcceptSecContext returns [ErrUnsupportedPlatform] on non-Windows platforms.
-//
-//nolint:ireturn // Implements gssapi.ContextMechanism.
-func (m *NegotiateMechanism) AcceptSecContext(
-	_ []byte,
-	_ ...gssapi.MechanismOption,
-) ([]byte, gssapi.Context, bool, error) {
-	return nil, nil, false, ErrUnsupportedPlatform
-}
-
-// Close is a no-op on non-Windows platforms.
-func (m *NegotiateMechanism) Close() error { return nil }
 
 // SecurityContext is a non-Windows stub implementing [gssapi.Context],
 // [gssapi.SplitMessageProtector], and [io.Closer].

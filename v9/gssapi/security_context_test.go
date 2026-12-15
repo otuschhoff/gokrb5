@@ -249,9 +249,17 @@ func TestSecurityContextReplayWindowAndLifecycle(t *testing.T) {
 
 	require.NoError(t, initiator.Close())
 	cleared, ok := initiator.SessionKey()
-	require.True(t, ok)
+	assert.False(t, ok)
 	assert.Empty(t, cleared.KeyValue)
 	assert.Zero(t, cleared.KeyType)
+	_, err = initiator.Wrap([]byte("after close"), true)
+	assert.ErrorIs(t, err, errSecurityContextClosed)
+	_, _, err = initiator.WrapSplit([]byte("after close"), true)
+	assert.ErrorIs(t, err, errSecurityContextClosed)
+	_, err = initiator.WrapEx([]IOVBuffer{{Type: IOVBufferData, Data: []byte("x")}})
+	assert.ErrorIs(t, err, errSecurityContextClosed)
+	_, err = initiator.GetMIC([]byte("after close"))
+	assert.ErrorIs(t, err, errSecurityContextClosed)
 }
 
 func TestNilSecurityContextOperationsReturnErrors(t *testing.T) {

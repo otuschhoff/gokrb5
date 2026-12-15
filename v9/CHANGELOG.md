@@ -1,5 +1,38 @@
 # Changelog
 
+## [v9.5.1] - 2026-12-15
+
+### Security & Correctness Fixes
+
+- **Fail-closed `SecurityContext.Close()` & 64-bit replay window** (`v9/gssapi`):
+  - Marked `SecurityContext` closed in `Close()` so subsequent `Wrap`, `Unwrap`,
+    `WrapSplit`, `UnwrapSplit`, `WrapEx`, `UnwrapEx`, `GetMIC`, `VerifyMIC`,
+    and `SessionKey` calls fail closed instead of operating on a zeroed key.
+  - Switched `checkReceiveSequence` / `commitReceiveSequence` to full 64-bit
+    RFC 4121 `SndSeqNum` arithmetic (eliminating 32-bit wraparound replay
+    bypass) and clamped `offset >= 64` before shifting `receiveMask`.
+  - Replaced heap-allocated `encryptedHeader` in `unwrapSealed` with a stack
+    `[HdrLen]byte` and cleared `plaintext` on error paths.
+  - Removed low-value `verifyWrapExMACRFC8009`/`verifyWrapExMACRFC3962`
+    wrappers and replaced magic RFC 4121 header offsets with named constants.
+- **Accurate ticket `EndTime` propagation** (`v9/client`, `v9/spnego`):
+  - Added `(*client.Client).CachedTicketEndTime(spn)` and updated
+    `(*spnego.SPNEGO).InitSecContextContext` to derive context `Expiry()` from
+    the actual service ticket `EndTime` rather than fabricating `now + TicketLifetime`.
+- **Windows SSPI `Unwrap` & stub cleanup** (`v9/gssapi/sspi`):
+  - Updated Windows `(*SecurityContext).Unwrap` to decrypt `token` directly via
+    `DecryptMessage` instead of slicing at `cbSecurityTrailer` and
+    re-concatenating.
+  - Collapsed redundant internal SSPI sub-interfaces, removed duplicate
+    `NegotiateMechanism.OID()`, and embedded `KerberosMechanism` in the
+    non-Windows `NegotiateMechanism` stub.
+- **Config loading & realm validation** (`v9/config`):
+  - Updated `LoadDefault` to fall through to subsequent `KRB5_CONFIG` entries
+    only on `fs.ErrNotExist`, preserving parse/read errors on existing files.
+  - Hardened `NewDNSAutoDiscovery` to reject all whitespace and ASCII control
+    characters in realm names, and switched `DefaultPaths` to `strings.SplitSeq`
+    with named path/env constants.
+
 ## [v9.5.0] - 2026-12-15
 
 ### Added

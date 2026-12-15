@@ -164,6 +164,19 @@ func (cl *Client) GetCachedTicket(spn string) (messages.Ticket, types.Encryption
 	return tkt, key, false
 }
 
+// CachedTicketEndTime returns the expiration time of a cached service ticket
+// for spn, if present.
+func (cl *Client) CachedTicketEndTime(spn string) (time.Time, bool) {
+	if cl == nil || cl.cache == nil {
+		return time.Time{}, false
+	}
+	e, ok := cl.cache.getEntry(spn)
+	if !ok || e.EndTime.IsZero() {
+		return time.Time{}, false
+	}
+	return e.EndTime, true
+}
+
 // GetCachedServiceTicketForUser returns a valid S4U ticket for a user and SPN.
 func (cl *Client) GetCachedServiceTicketForUser(
 	user types.PrincipalName, userRealm, spn string,

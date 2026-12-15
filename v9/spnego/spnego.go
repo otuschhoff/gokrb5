@@ -126,12 +126,15 @@ func (s *SPNEGO) InitSecContext() (gssapi.ContextToken, error) {
 //nolint:ireturn // Returns either a SPNEGO token or a raw Kerberos token.
 func (s *SPNEGO) InitSecContextContext(ctx context.Context) (gssapi.ContextToken, error) {
 	s.securityContext = nil
-	if s.client != nil && s.client.Config() != nil {
-		s.expiry = time.Now().Add(s.client.Config().LibDefaults.TicketLifetime)
-	}
+	s.expiry = time.Time{}
 	tkt, key, err := s.client.GetServiceTicketContext(ctx, s.spn)
 	if err != nil {
 		return &SPNEGOToken{}, fmt.Errorf("obtain SPNEGO service ticket: %w", err)
+	}
+	if endTime, ok := s.client.CachedTicketEndTime(tkt.SName.PrincipalNameString()); ok {
+		s.expiry = endTime
+	} else if s.client != nil && s.client.Config() != nil {
+		s.expiry = time.Now().UTC().Add(s.client.Config().LibDefaults.TicketLifetime)
 	}
 	negTokenInit, err := NewNegTokenInitKRB5WithOptions(s.client, tkt, key, s.initiatorOptions)
 	if err != nil {

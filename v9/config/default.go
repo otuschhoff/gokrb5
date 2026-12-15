@@ -3,15 +3,21 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"unicode"
 )
 
 const (
-	krb5ConfigEnv  = "KRB5_CONFIG"
-	krb5FilePrefix = "FILE:"
+	krb5ConfigEnv            = "KRB5_CONFIG"
+	krb5FilePrefix           = "FILE:"
+	windowsOS                = "windows"
+	windowsProgramDataEnv    = "ProgramData"
+	defaultUnixConfigPath    = "/etc/krb5.conf"
+	defaultWindowsConfigPath = `C:\ProgramData\MIT\Kerberos5\krb5.ini`
 )
 
 // DefaultPaths returns the candidate Kerberos configuration paths from
@@ -20,9 +26,8 @@ const (
 // %ProgramData%\MIT\Kerberos5\krb5.ini on Windows).
 func DefaultPaths() []string {
 	if value := os.Getenv(krb5ConfigEnv); value != "" {
-		raw := strings.Split(value, string(os.PathListSeparator))
-		paths := make([]string, 0, len(raw))
-		for _, candidate := range raw {
+		var paths []string
+		for candidate := range strings.SplitSeq(value, string(os.PathListSeparator)) {
 			candidate = strings.TrimSpace(candidate)
 			candidate = strings.TrimPrefix(candidate, krb5FilePrefix)
 			if candidate != "" {
@@ -33,29 +38,30 @@ func DefaultPaths() []string {
 			return paths
 		}
 	}
-	if runtime.GOOS == "windows" {
-		if root := os.Getenv("ProgramData"); root != "" {
+	if runtime.GOOS == windowsOS {
+		if root := os.Getenv(windowsProgramDataEnv); root != "" {
 			return []string{filepath.Join(root, "MIT", "Kerberos5", "krb5.ini")}
 		}
-		return []string{`C:\ProgramData\MIT\Kerberos5\krb5.ini`}
+		return []string{defaultWindowsConfigPath}
 	}
-	return []string{"/etc/krb5.conf"}
+	return []string{defaultUnixConfigPath}
 }
 
-// LoadDefault loads the first readable Kerberos configuration from
-// [DefaultPaths].
+// LoadDefault loads the first existing Kerberos configuration from
+// [DefaultPaths]. Missing files ([fs.ErrNotExist]) fall through to the next
+// candidate path; parse or read errors on an existing file are returned
+// immediately.
 func LoadDefault(opts ...LoadOption) (*Config, error) {
-	paths := DefaultPaths()
-	var lastErr error
-	for _, path := range paths {
+	lastErr := errors.New("no Kerberos configuration path configured")
+	for _, path := range DefaultPaths() {
 		cfg, err := LoadWithOptions(path, opts...)
 		if err == nil {
 			return cfg, nil
 		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
 		lastErr = err
-	}
-	if lastErr == nil {
-		return nil, errors.New("no Kerberos configuration path configured")
 	}
 	return nil, lastErr
 }
@@ -68,8 +74,10 @@ func NewDNSAutoDiscovery(realm string) (*Config, error) {
 	if normalized == "" {
 		return nil, errors.New("kerberos realm must not be empty")
 	}
-	if strings.ContainsAny(normalized, "\r\n") {
-		return nil, fmt.Errorf("kerberos realm %q must not contain newlines", normalized)
+	for _, r := range normalized {
+		if unicode.IsSpace(r) || r < 0x20 || r == 0x7f {
+			return nil, fmt.Errorf("kerberos realm %q must not contain whitespace or control characters", normalized)
+		}
 	}
 	dnsDomain := strings.ToLower(normalized)
 	cfg := New()

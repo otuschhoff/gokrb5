@@ -27,24 +27,16 @@ var (
 	_ io.Closer                    = (*SecurityContext)(nil)
 )
 
-type sspiContextLifecycle interface {
+type sspiClientContext interface {
 	Update(token []byte) (bool, []byte, error)
 	VerifyFlags() error
 	Sizes() (uint32, uint32, uint32, uint32, error)
 	Expiry() time.Time
 	Release() error
-}
-
-type sspiMessageCoder interface {
 	EncryptMessage(msg []byte, qop, seqno uint32) ([]byte, error)
 	DecryptMessage(msg []byte, seqno uint32) (uint32, []byte, error)
 	MakeSignature(msg []byte, qop, seqno uint32) ([]byte, error)
 	VerifySignature(msg, token []byte, seqno uint32) (uint32, error)
-}
-
-type sspiClientContext interface {
-	sspiContextLifecycle
-	sspiMessageCoder
 }
 
 // KerberosMechanism implements [gssapi.ContextMechanism] using Windows SSPI
@@ -81,12 +73,7 @@ func NewNegotiateMechanism(opts ...Option) (*NegotiateMechanism, error) {
 	}, nil
 }
 
-// OID returns the SPNEGO GSS-API mechanism OID.
-func (m *NegotiateMechanism) OID() asn1.ObjectIdentifier {
-	return gssapi.OIDSPNEGO.OID()
-}
-
-// OID returns the Kerberos 5 GSS-API mechanism OID.
+// OID returns the Kerberos 5 or SPNEGO GSS-API mechanism OID.
 func (m *KerberosMechanism) OID() asn1.ObjectIdentifier {
 	if m.useSPNEGO {
 		return gssapi.OIDSPNEGO.OID()
@@ -375,18 +362,37 @@ func (c *SecurityContext) Wrap(message []byte, confidential bool) ([]byte, error
 	return out, nil
 }
 
-// Unwrap verifies and decrypts a concatenated header || payload token.
+// Unwrap verifies and decrypts a concatenated header || payload token directly
+// via Windows SSPI DecryptMessage without assuming a fixed header split offset.
 func (c *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	if c == nil {
 		return nil, false, errors.New("windows SSPI security context is nil")
 	}
-	if len(token) < c.securityTrailer {
-		return nil, false, fmt.Errorf(
-			"sspi wrap token length %d is shorter than security trailer %d",
-			len(token), c.securityTrailer,
-		)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.ctx == nil {
+		return nil, false, errors.New("windows SSPI security context is closed")
 	}
-	return c.UnwrapSplit(token[:c.securityTrailer], token[c.securityTrailer:])
+	if len(token) == 0 {
+		return nil, false, errors.New("sspi wrap token is empty")
+	}
+
+	stream := make([]byte, len(token))
+	copy(stream, token)
+	defer clear(stream)
+
+	qop, plaintext, err := c.ctx.DecryptMessage(stream, c.recvSeq)
+	if err != nil {
+		return nil, false, fmt.Errorf("sspi DecryptMessage: %w", err)
+	}
+	if qop != 0 {
+		return nil, false, fmt.Errorf("unexpected SSPI DecryptMessage QOP %d, want 0", qop)
+	}
+
+	out := make([]byte, len(plaintext))
+	copy(out, plaintext)
+	c.recvSeq++
+	return out, true, nil
 }
 
 // GetMIC computes a Kerberos MIC signature via Windows SSPI MakeSignature.

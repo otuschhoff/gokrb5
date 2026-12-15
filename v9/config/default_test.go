@@ -51,4 +51,23 @@ func TestNewDNSAutoDiscovery(t *testing.T) {
 
 	_, err = NewDNSAutoDiscovery("EXAMPLE.COM\n[other]")
 	assert.Error(t, err)
+
+	_, err = NewDNSAutoDiscovery("EXAMPLE COM")
+	assert.Error(t, err)
+
+	_, err = NewDNSAutoDiscovery("EXAMPLE\x00COM")
+	assert.Error(t, err)
+}
+
+func TestLoadDefaultDoesNotMaskParseError(t *testing.T) {
+	dir := t.TempDir()
+	malformed := filepath.Join(dir, "malformed.conf")
+	missing := filepath.Join(dir, "missing.conf")
+	require.NoError(t, os.WriteFile(malformed, []byte("[libdefaults]\nnot a valid line\n"), 0o600))
+
+	t.Setenv("KRB5_CONFIG", malformed+string(os.PathListSeparator)+missing)
+
+	_, err := LoadDefault()
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, os.ErrNotExist)
 }

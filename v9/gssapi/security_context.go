@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"math"
 	"slices"
 	"sync"
 	"time"
@@ -66,6 +65,7 @@ type SecurityContext struct {
 	acceptorSubkey  bool
 	expiry          time.Time
 	mu              sync.Mutex
+	closed          bool
 	sendSequence    uint64
 	receiveSequence uint64
 	replayWindow    bool
@@ -74,7 +74,6 @@ type SecurityContext struct {
 	baseSequence    uint64
 	nextRelative    uint64
 	receiveMask     uint64
-	sequenceMask    uint64
 }
 
 // NewSecurityContext creates an established RFC 4121 security context with
@@ -122,7 +121,6 @@ func NewSecurityContextWithOptions(
 	result.sendSequence = sendSequence
 	result.receiveSequence = receiveSequence
 	result.baseSequence = receiveSequence
-	result.sequenceMask = math.MaxUint32
 	for _, opt := range opts {
 		if opt != nil {
 			opt(result)
@@ -140,13 +138,15 @@ func (context *SecurityContext) Expiry() time.Time {
 	return context.expiry
 }
 
-// Close zeroes the context session key material in place.
+// Close zeroes the context session key material in place and marks the context
+// closed so subsequent protection operations fail closed.
 func (context *SecurityContext) Close() error {
 	if context == nil {
 		return nil
 	}
 	context.mu.Lock()
 	defer context.mu.Unlock()
+	context.closed = true
 	context.key.Clear()
 	return nil
 }
@@ -160,7 +160,27 @@ const (
 	integrityKeyMarker  = 0x55
 	maxMACDigestSize    = 64
 	replayWindowBits    = 64
+
+	wrapFlagsOffset  = 2
+	wrapFillerOffset = 3
+	wrapECOffset     = 4
+	wrapRRCOffset    = 6
+	wrapSeqOffset    = 8
 )
+
+var errSecurityContextClosed = errors.New("RFC 4121 security context is closed")
+
+//nolint:ireturn // Returns the resolved etype.EType for the active context.
+func (context *SecurityContext) activeEtype(op string) (etype.EType, error) {
+	if context.closed {
+		return nil, errSecurityContextClosed
+	}
+	enctype, err := crypto.GetEtype(context.key.KeyType)
+	if err != nil {
+		return nil, fmt.Errorf("select RFC 4121 %s enctype: %w", op, err)
+	}
+	return enctype, nil
+}
 
 // Wrap protects a message with integrity and optional confidentiality.
 func (context *SecurityContext) Wrap(message []byte, confidential bool) ([]byte, error) {
@@ -172,13 +192,13 @@ func (context *SecurityContext) Wrap(message []byte, confidential bool) ([]byte,
 
 	flags := context.senderFlags(confidential)
 	header := wrapHeader(flags, 0, 0, context.sendSequence)
-	etype, err := crypto.GetEtype(context.key.KeyType)
+	enctype, err := context.activeEtype("wrap")
 	if err != nil {
-		return nil, fmt.Errorf("select RFC 4121 wrap enctype: %w", err)
+		return nil, err
 	}
 	if confidential {
 		plaintext := append(append([]byte(nil), message...), header...)
-		_, ciphertext, cerr := etype.EncryptMessage(context.key.KeyValue, plaintext, context.sendSealUsage())
+		_, ciphertext, cerr := enctype.EncryptMessage(context.key.KeyValue, plaintext, context.sendSealUsage())
 		if cerr != nil {
 			return nil, fmt.Errorf("encrypt RFC 4121 wrap token: %w", cerr)
 		}
@@ -186,13 +206,13 @@ func (context *SecurityContext) Wrap(message []byte, confidential bool) ([]byte,
 		return append(header, ciphertext...), nil
 	}
 
-	checksumLength, err := gssUint16Length("checksum", etype.GetHMACBitLength()/bitsPerByte)
+	checksumLength, err := gssUint16Length("checksum", enctype.GetHMACBitLength()/bitsPerByte)
 	if err != nil {
 		return nil, err
 	}
 	header = wrapHeader(flags, checksumLength, 0, context.sendSequence)
 	checksumInput := append(append([]byte(nil), message...), checksumWrapHeader(header)...)
-	checksum, err := etype.GetChecksumHash(context.key.KeyValue, checksumInput, context.sendSealUsage())
+	checksum, err := enctype.GetChecksumHash(context.key.KeyValue, checksumInput, context.sendSealUsage())
 	if err != nil {
 		return nil, fmt.Errorf("compute RFC 4121 wrap checksum: %w", err)
 	}
@@ -208,6 +228,9 @@ func (context *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	}
 	context.mu.Lock()
 	defer context.mu.Unlock()
+	if context.closed {
+		return nil, false, errSecurityContextClosed
+	}
 
 	if len(token) < HdrLen {
 		return nil, false, errors.New("RFC 4121 wrap token is shorter than its header")
@@ -220,13 +243,13 @@ func (context *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	if len(body) == 0 {
 		return nil, false, errors.New("invalid RFC 4121 wrap body")
 	}
-	rotateLeft(body, int(binary.BigEndian.Uint16(header[6:8])))
+	rotateLeft(body, int(binary.BigEndian.Uint16(header[wrapRRCOffset:wrapSeqOffset])))
 
 	enctype, err := crypto.GetEtype(context.key.KeyType)
 	if err != nil {
 		return nil, false, fmt.Errorf("select RFC 4121 unwrap enctype: %w", err)
 	}
-	confidential := header[2]&MICTokenFlagSealed != 0
+	confidential := header[wrapFlagsOffset]&MICTokenFlagSealed != 0
 	var message []byte
 	if confidential {
 		message, err = context.unwrapSealed(header, body, enctype)
@@ -236,7 +259,7 @@ func (context *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	context.commitReceiveSequence(binary.BigEndian.Uint64(header[8:16]))
+	context.commitReceiveSequence(binary.BigEndian.Uint64(header[wrapSeqOffset:HdrLen]))
 	return append([]byte(nil), message...), confidential, nil
 }
 
@@ -247,6 +270,9 @@ func (context *SecurityContext) GetMIC(message []byte) ([]byte, error) {
 	}
 	context.mu.Lock()
 	defer context.mu.Unlock()
+	if context.closed {
+		return nil, errSecurityContextClosed
+	}
 	token := MICToken{
 		Flags: context.senderFlags(false), SndSeqNum: context.sendSequence, Payload: message, Checksum: nil,
 	}
@@ -267,6 +293,9 @@ func (context *SecurityContext) VerifyMIC(message, encoded []byte) error {
 	}
 	context.mu.Lock()
 	defer context.mu.Unlock()
+	if context.closed {
+		return errSecurityContextClosed
+	}
 	var token MICToken
 	if err := token.Unmarshal(encoded, context.initiator); err != nil {
 		return err
@@ -286,9 +315,16 @@ func (context *SecurityContext) VerifyMIC(message, encoded []byte) error {
 	return nil
 }
 
-// SessionKey returns a copy of the negotiated context session key.
+// SessionKey returns a copy of the negotiated context session key, or false if
+// context is nil or closed.
 func (context *SecurityContext) SessionKey() (types.EncryptionKey, bool) {
 	if context == nil {
+		var key types.EncryptionKey
+		return key, false
+	}
+	context.mu.Lock()
+	defer context.mu.Unlock()
+	if context.closed {
 		var key types.EncryptionKey
 		return key, false
 	}
@@ -361,9 +397,9 @@ func (context *SecurityContext) WrapSplit(message []byte, confidential bool) ([]
 	context.mu.Lock()
 	defer context.mu.Unlock()
 
-	enctype, err := crypto.GetEtype(context.key.KeyType)
+	enctype, err := context.activeEtype("split wrap")
 	if err != nil {
-		return nil, nil, fmt.Errorf("select RFC 4121 split wrap enctype: %w", err)
+		return nil, nil, err
 	}
 	if confidential {
 		return context.wrapSplitSealed(message, enctype)
@@ -446,6 +482,9 @@ func (context *SecurityContext) UnwrapSplit(header, payload []byte) ([]byte, boo
 	}
 	context.mu.Lock()
 	defer context.mu.Unlock()
+	if context.closed {
+		return nil, false, errSecurityContextClosed
+	}
 
 	if len(header) < HdrLen {
 		return nil, false, errors.New("RFC 4121 split wrap header is shorter than 16 bytes")
@@ -459,9 +498,9 @@ func (context *SecurityContext) UnwrapSplit(header, payload []byte) ([]byte, boo
 		return nil, false, fmt.Errorf("select RFC 4121 split unwrap enctype: %w", err)
 	}
 
-	confidential := wireHeader[2]&MICTokenFlagSealed != 0
-	ec := int(binary.BigEndian.Uint16(wireHeader[4:6]))
-	rrc := int(binary.BigEndian.Uint16(wireHeader[6:8]))
+	confidential := wireHeader[wrapFlagsOffset]&MICTokenFlagSealed != 0
+	ec := int(binary.BigEndian.Uint16(wireHeader[wrapECOffset:wrapRRCOffset]))
+	rrc := int(binary.BigEndian.Uint16(wireHeader[wrapRRCOffset:wrapSeqOffset]))
 	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
 
 	if lenErr := validateSplitWrapHeaderLen(
@@ -486,7 +525,7 @@ func (context *SecurityContext) UnwrapSplit(header, payload []byte) ([]byte, boo
 		return nil, false, err
 	}
 	defer clear(message)
-	context.commitReceiveSequence(binary.BigEndian.Uint64(wireHeader[8:16]))
+	context.commitReceiveSequence(binary.BigEndian.Uint64(wireHeader[wrapSeqOffset:HdrLen]))
 	out := make([]byte, len(message))
 	copy(out, message)
 	return out, confidential, nil
@@ -516,13 +555,13 @@ func (context *SecurityContext) WrapEx(buffers []IOVBuffer) ([]byte, error) {
 	context.mu.Lock()
 	defer context.mu.Unlock()
 
-	sealedLen, err := validateIOVBuffers(buffers)
+	enctype, err := context.activeEtype("WrapEx")
 	if err != nil {
 		return nil, err
 	}
-	enctype, err := crypto.GetEtype(context.key.KeyType)
+	sealedLen, err := validateIOVBuffers(buffers)
 	if err != nil {
-		return nil, fmt.Errorf("select RFC 4121 WrapEx enctype: %w", err)
+		return nil, err
 	}
 
 	confounderLen := enctype.GetConfounderByteSize()
@@ -611,13 +650,13 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 	context.mu.Lock()
 	defer context.mu.Unlock()
 
-	sealedLen, err := validateIOVBuffers(buffers)
+	enctype, err := context.activeEtype("UnwrapEx")
 	if err != nil {
 		return err
 	}
-	enctype, err := crypto.GetEtype(context.key.KeyType)
+	sealedLen, err := validateIOVBuffers(buffers)
 	if err != nil {
-		return fmt.Errorf("select RFC 4121 UnwrapEx enctype: %w", err)
+		return err
 	}
 	parts, err := context.parseWrapExTrailer(trailer, enctype)
 	if err != nil {
@@ -633,10 +672,13 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 	usage := context.receiveSealUsage()
 	var tagBuf [maxMACDigestSize]byte
 	if isRFC8009EType(context.key.KeyType) {
-		if macErr := context.verifyWrapExMACRFC8009(
-			enctype, usage, encConfounder, buffers, encSealed, encTail, parts.receivedTag, &tagBuf,
-		); macErr != nil {
+		expectedTag, macErr := context.computeWrapExMACRFC8009(
+			enctype, usage, encConfounder, buffers, encSealed, encTail, &tagBuf,
+		)
+		if macErr != nil {
 			return macErr
+		} else if !hmac.Equal(parts.receivedTag, expectedTag) {
+			return errors.New("invalid RFC 4121 WrapEx integrity tag")
 		}
 	}
 
@@ -652,10 +694,13 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 	plainHeader := plaintext[confounderLen+sealedLen+parts.ec:]
 
 	if !isRFC8009EType(context.key.KeyType) {
-		if macErr := context.verifyWrapExMACRFC3962(
-			enctype, usage, confounder, buffers, plainSealed, plainEC, plainHeader, parts.receivedTag, &tagBuf,
-		); macErr != nil {
+		expectedTag, macErr := context.computeWrapExMACRFC3962(
+			enctype, usage, confounder, buffers, plainSealed, plainEC, plainHeader, &tagBuf,
+		)
+		if macErr != nil {
 			return macErr
+		} else if !hmac.Equal(parts.receivedTag, expectedTag) {
+			return errors.New("invalid RFC 4121 WrapEx integrity tag")
 		}
 	}
 	if headerErr := verifyWrapExEncryptedHeader(parts.header, plainHeader); headerErr != nil {
@@ -663,7 +708,7 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 	}
 
 	scatterIOVData(buffers, plainSealed)
-	context.commitReceiveSequence(binary.BigEndian.Uint64(parts.header[8:16]))
+	context.commitReceiveSequence(binary.BigEndian.Uint64(parts.header[wrapSeqOffset:HdrLen]))
 	return nil
 }
 
@@ -752,50 +797,10 @@ func (context *SecurityContext) decryptWrapExCiphertext(
 	return plaintext, nil
 }
 
-func (context *SecurityContext) verifyWrapExMACRFC8009(
-	enctype etype.EType,
-	usage uint32,
-	encConfounder []byte,
-	buffers []IOVBuffer,
-	encSealed, encTail, receivedTag []byte,
-	tagBuf *[maxMACDigestSize]byte,
-) error {
-	expectedTag, err := context.computeWrapExMACRFC8009(
-		enctype, usage, encConfounder, buffers, encSealed, encTail, tagBuf,
-	)
-	if err != nil {
-		return err
-	}
-	if !hmac.Equal(receivedTag, expectedTag) {
-		return errors.New("invalid RFC 4121 WrapEx integrity tag")
-	}
-	return nil
-}
-
-func (context *SecurityContext) verifyWrapExMACRFC3962(
-	enctype etype.EType,
-	usage uint32,
-	confounder []byte,
-	buffers []IOVBuffer,
-	plainSealed, plainEC, plainHeader, receivedTag []byte,
-	tagBuf *[maxMACDigestSize]byte,
-) error {
-	expectedTag, err := context.computeWrapExMACRFC3962(
-		enctype, usage, confounder, buffers, plainSealed, plainEC, plainHeader, tagBuf,
-	)
-	if err != nil {
-		return err
-	}
-	if !hmac.Equal(receivedTag, expectedTag) {
-		return errors.New("invalid RFC 4121 WrapEx integrity tag")
-	}
-	return nil
-}
-
 func verifyWrapExEncryptedHeader(header, plainHeader []byte) error {
 	var expectedHeader [HdrLen]byte
 	copy(expectedHeader[:], header)
-	expectedHeader[6], expectedHeader[7] = 0, 0
+	expectedHeader[wrapRRCOffset], expectedHeader[wrapRRCOffset+1] = 0, 0
 	if !hmac.Equal(plainHeader, expectedHeader[:]) {
 		return errors.New("RFC 4121 encrypted header mismatch")
 	}
@@ -914,13 +919,13 @@ func isRFC8009EType(keyType int32) bool {
 }
 
 func (context *SecurityContext) validateWrapHeader(header []byte) error {
-	if !bytes.Equal(header[:2], wrapTokenID()[:]) || header[3] != FillerByte {
+	if !bytes.Equal(header[:wrapFlagsOffset], wrapTokenID()[:]) || header[wrapFillerOffset] != FillerByte {
 		return errors.New("invalid RFC 4121 wrap token header")
 	}
-	if err := context.validatePeerFlags(header[2], true); err != nil {
+	if err := context.validatePeerFlags(header[wrapFlagsOffset], true); err != nil {
 		return err
 	}
-	sequence := binary.BigEndian.Uint64(header[8:16])
+	sequence := binary.BigEndian.Uint64(header[wrapSeqOffset:HdrLen])
 	return context.checkReceiveSequence(sequence, "wrap")
 }
 
@@ -934,7 +939,7 @@ func (context *SecurityContext) checkReceiveSequence(sequence uint64, kind strin
 	if !context.replayDetect && !context.sequenceDetect {
 		return nil
 	}
-	relative := (sequence - context.baseSequence) & context.sequenceMask
+	relative := sequence - context.baseSequence
 	if relative >= context.nextRelative {
 		if relative > context.nextRelative && context.sequenceDetect {
 			return ErrGapToken
@@ -966,11 +971,15 @@ func (context *SecurityContext) commitReceiveSequence(sequence uint64) {
 	if !context.replayDetect && !context.sequenceDetect {
 		return
 	}
-	relative := (sequence - context.baseSequence) & context.sequenceMask
+	relative := sequence - context.baseSequence
 	if relative >= context.nextRelative {
 		offset := relative - context.nextRelative
-		context.receiveMask = context.receiveMask<<(offset+1) | 1
-		context.nextRelative = (relative + 1) & context.sequenceMask
+		if offset >= replayWindowBits {
+			context.receiveMask = 1
+		} else {
+			context.receiveMask = (context.receiveMask << (offset + 1)) | 1
+		}
+		context.nextRelative = relative + 1
 		return
 	}
 	offset := context.nextRelative - relative
@@ -988,13 +997,16 @@ func (context *SecurityContext) unwrapSealed(header, body []byte, enctype etype.
 	if err != nil {
 		return nil, fmt.Errorf("decrypt RFC 4121 wrap token: %w", err)
 	}
-	ec := int(binary.BigEndian.Uint16(header[4:6]))
+	ec := int(binary.BigEndian.Uint16(header[wrapECOffset:wrapRRCOffset]))
 	if len(plaintext) < HdrLen+ec {
+		clear(plaintext)
 		return nil, errors.New("invalid RFC 4121 wrap extra count")
 	}
-	encryptedHeader := append([]byte(nil), header...)
-	encryptedHeader[6], encryptedHeader[7] = 0, 0
-	if !hmac.Equal(plaintext[len(plaintext)-HdrLen:], encryptedHeader) {
+	var expectedHeader [HdrLen]byte
+	copy(expectedHeader[:], header)
+	expectedHeader[wrapRRCOffset], expectedHeader[wrapRRCOffset+1] = 0, 0
+	if !hmac.Equal(plaintext[len(plaintext)-HdrLen:], expectedHeader[:]) {
+		clear(plaintext)
 		return nil, errors.New("RFC 4121 encrypted header mismatch")
 	}
 	return plaintext[:len(plaintext)-HdrLen-ec], nil
