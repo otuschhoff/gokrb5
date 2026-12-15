@@ -57,6 +57,7 @@ type SPNEGO struct {
 	contextSend      int64
 	contextReceive   int64
 	acceptorSubkey   bool
+	expiry           time.Time
 }
 
 // NewInitiator configures the SPNEGO mechanism suitable for client side use.
@@ -125,6 +126,9 @@ func (s *SPNEGO) InitSecContext() (gssapi.ContextToken, error) {
 //nolint:ireturn // Returns either a SPNEGO token or a raw Kerberos token.
 func (s *SPNEGO) InitSecContextContext(ctx context.Context) (gssapi.ContextToken, error) {
 	s.securityContext = nil
+	if s.client != nil && s.client.Config() != nil {
+		s.expiry = time.Now().Add(s.client.Config().LibDefaults.TicketLifetime)
+	}
 	tkt, key, err := s.client.GetServiceTicketContext(ctx, s.spn)
 	if err != nil {
 		return &SPNEGOToken{}, fmt.Errorf("obtain SPNEGO service ticket: %w", err)
@@ -530,12 +534,19 @@ func (s *SPNEGO) completeSecurityContext(initiator bool) error {
 	if err != nil {
 		return err
 	}
-	securityContext, err := gssapi.NewSecurityContext(
+	opts := []gssapi.SecurityContextOption{gssapi.WithExpiry(s.expiry)}
+	if initiator &&
+		contextFlagSet(s.initiatorOptions.GSSAPIFlags, gssapi.ContextFlagReplay) &&
+		!contextFlagSet(s.initiatorOptions.GSSAPIFlags, gssapi.ContextFlagSequence) {
+		opts = append(opts, gssapi.WithReplayDetection(true, false))
+	}
+	securityContext, err := gssapi.NewSecurityContextWithOptions(
 		s.contextKey,
 		initiator,
 		contextSend,
 		contextReceive,
 		s.acceptorSubkey,
+		opts...,
 	)
 	if err != nil {
 		return fmt.Errorf("create SPNEGO security context: %w", err)

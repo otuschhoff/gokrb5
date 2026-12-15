@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
@@ -23,7 +25,38 @@ var (
 	_ ExtendedMessageProtector = (*SecurityContext)(nil)
 	_ SplitMessageProtector    = (*SecurityContext)(nil)
 	_ SessionKeyProvider       = (*SecurityContext)(nil)
+	_ io.Closer                = (*SecurityContext)(nil)
 )
+
+// Per-message replay and sequence verification errors returned when replay
+// window mode is enabled via [WithReplayDetection].
+var (
+	ErrDuplicateToken = errors.New("duplicate per-message token detected")
+	ErrOldToken       = errors.New("timed-out per-message token detected")
+	ErrUnseqToken     = errors.New("reordered (early) per-message token detected")
+	ErrGapToken       = errors.New("skipped predecessor token(s) detected")
+)
+
+// SecurityContextOption configures optional behavior on a [SecurityContext].
+type SecurityContextOption func(*SecurityContext)
+
+// WithReplayDetection configures RFC 2743 / RFC 4121 64-bit sliding-window
+// replay and sequence checking on incoming per-message tokens. When not
+// provided, [SecurityContext] enforces strict sequential numbering.
+func WithReplayDetection(replay, sequence bool) SecurityContextOption {
+	return func(c *SecurityContext) {
+		c.replayWindow = true
+		c.replayDetect = replay
+		c.sequenceDetect = sequence
+	}
+}
+
+// WithExpiry records the expiration time of the established security context.
+func WithExpiry(expiry time.Time) SecurityContextOption {
+	return func(c *SecurityContext) {
+		c.expiry = expiry
+	}
+}
 
 // SecurityContext implements RFC 4121 per-message protection for an
 // established AES Kerberos context.
@@ -31,17 +64,38 @@ type SecurityContext struct {
 	key             types.EncryptionKey
 	initiator       bool
 	acceptorSubkey  bool
+	expiry          time.Time
 	mu              sync.Mutex
 	sendSequence    uint64
 	receiveSequence uint64
+	replayWindow    bool
+	replayDetect    bool
+	sequenceDetect  bool
+	baseSequence    uint64
+	nextRelative    uint64
+	receiveMask     uint64
+	sequenceMask    uint64
 }
 
-// NewSecurityContext creates an established RFC 4121 security context.
+// NewSecurityContext creates an established RFC 4121 security context with
+// strict sequential receive numbering.
 func NewSecurityContext(
 	key types.EncryptionKey,
 	initiator bool,
 	sendSequence, receiveSequence uint64,
 	acceptorSubkey bool,
+) (*SecurityContext, error) {
+	return NewSecurityContextWithOptions(key, initiator, sendSequence, receiveSequence, acceptorSubkey)
+}
+
+// NewSecurityContextWithOptions creates an established RFC 4121 security
+// context configured with opts.
+func NewSecurityContextWithOptions(
+	key types.EncryptionKey,
+	initiator bool,
+	sendSequence, receiveSequence uint64,
+	acceptorSubkey bool,
+	opts ...SecurityContextOption,
 ) (*SecurityContext, error) {
 	etype, err := crypto.GetEtype(key.KeyType)
 	if err != nil {
@@ -67,7 +121,34 @@ func NewSecurityContext(
 	result.acceptorSubkey = acceptorSubkey
 	result.sendSequence = sendSequence
 	result.receiveSequence = receiveSequence
+	result.baseSequence = receiveSequence
+	result.sequenceMask = math.MaxUint32
+	for _, opt := range opts {
+		if opt != nil {
+			opt(result)
+		}
+	}
 	return result, nil
+}
+
+// Expiry returns the context expiration time configured via [WithExpiry], or
+// the zero time if unset or if context is nil.
+func (context *SecurityContext) Expiry() time.Time {
+	if context == nil {
+		return time.Time{}
+	}
+	return context.expiry
+}
+
+// Close zeroes the context session key material in place.
+func (context *SecurityContext) Close() error {
+	if context == nil {
+		return nil
+	}
+	context.mu.Lock()
+	defer context.mu.Unlock()
+	context.key.Clear()
+	return nil
 }
 
 const (
@@ -78,6 +159,7 @@ const (
 	encryptionKeyMarker = 0xAA
 	integrityKeyMarker  = 0x55
 	maxMACDigestSize    = 64
+	replayWindowBits    = 64
 )
 
 // Wrap protects a message with integrity and optional confidentiality.
@@ -154,7 +236,7 @@ func (context *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
-	context.receiveSequence++
+	context.commitReceiveSequence(binary.BigEndian.Uint64(header[8:16]))
 	return append([]byte(nil), message...), confidential, nil
 }
 
@@ -192,15 +274,15 @@ func (context *SecurityContext) VerifyMIC(message, encoded []byte) error {
 	if err := context.validatePeerFlags(token.Flags, false); err != nil {
 		return err
 	}
-	if token.SndSeqNum != context.receiveSequence {
-		return fmt.Errorf("RFC 4121 MIC sequence %d, want %d", token.SndSeqNum, context.receiveSequence)
+	if err := context.checkReceiveSequence(token.SndSeqNum, "MIC"); err != nil {
+		return err
 	}
 	token.Payload = message
 	_, err := token.Verify(context.key, context.receiveSignUsage())
 	if err != nil {
 		return fmt.Errorf("invalid RFC 4121 MIC: %w", err)
 	}
-	context.receiveSequence++
+	context.commitReceiveSequence(token.SndSeqNum)
 	return nil
 }
 
@@ -404,7 +486,7 @@ func (context *SecurityContext) UnwrapSplit(header, payload []byte) ([]byte, boo
 		return nil, false, err
 	}
 	defer clear(message)
-	context.receiveSequence++
+	context.commitReceiveSequence(binary.BigEndian.Uint64(wireHeader[8:16]))
 	out := make([]byte, len(message))
 	copy(out, message)
 	return out, confidential, nil
@@ -581,7 +663,7 @@ func (context *SecurityContext) UnwrapEx(buffers []IOVBuffer, trailer []byte) er
 	}
 
 	scatterIOVData(buffers, plainSealed)
-	context.receiveSequence++
+	context.commitReceiveSequence(binary.BigEndian.Uint64(parts.header[8:16]))
 	return nil
 }
 
@@ -839,10 +921,62 @@ func (context *SecurityContext) validateWrapHeader(header []byte) error {
 		return err
 	}
 	sequence := binary.BigEndian.Uint64(header[8:16])
-	if sequence != context.receiveSequence {
-		return fmt.Errorf("RFC 4121 wrap sequence %d, want %d", sequence, context.receiveSequence)
+	return context.checkReceiveSequence(sequence, "wrap")
+}
+
+func (context *SecurityContext) checkReceiveSequence(sequence uint64, kind string) error {
+	if !context.replayWindow {
+		if sequence != context.receiveSequence {
+			return fmt.Errorf("RFC 4121 %s sequence %d, want %d", kind, sequence, context.receiveSequence)
+		}
+		return nil
+	}
+	if !context.replayDetect && !context.sequenceDetect {
+		return nil
+	}
+	relative := (sequence - context.baseSequence) & context.sequenceMask
+	if relative >= context.nextRelative {
+		if relative > context.nextRelative && context.sequenceDetect {
+			return ErrGapToken
+		}
+		return nil
+	}
+	offset := context.nextRelative - relative
+	if offset > replayWindowBits {
+		if context.sequenceDetect {
+			return ErrUnseqToken
+		}
+		return ErrOldToken
+	}
+	bit := uint64(1) << (offset - 1)
+	if context.replayDetect && context.receiveMask&bit != 0 {
+		return ErrDuplicateToken
+	}
+	if context.sequenceDetect {
+		return ErrUnseqToken
 	}
 	return nil
+}
+
+func (context *SecurityContext) commitReceiveSequence(sequence uint64) {
+	if !context.replayWindow {
+		context.receiveSequence++
+		return
+	}
+	if !context.replayDetect && !context.sequenceDetect {
+		return
+	}
+	relative := (sequence - context.baseSequence) & context.sequenceMask
+	if relative >= context.nextRelative {
+		offset := relative - context.nextRelative
+		context.receiveMask = context.receiveMask<<(offset+1) | 1
+		context.nextRelative = (relative + 1) & context.sequenceMask
+		return
+	}
+	offset := context.nextRelative - relative
+	if offset <= replayWindowBits {
+		context.receiveMask |= uint64(1) << (offset - 1)
+	}
 }
 
 func (context *SecurityContext) unwrapSealed(header, body []byte, enctype etype.EType) ([]byte, error) {

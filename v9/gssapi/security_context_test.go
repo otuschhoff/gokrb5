@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -197,6 +198,60 @@ func TestSecurityContextMICProtection(t *testing.T) {
 	reply, err := acceptor.GetMIC([]byte("reply"))
 	require.NoError(t, err)
 	require.NoError(t, initiator.VerifyMIC([]byte("reply"), reply))
+}
+
+func TestSecurityContextReplayWindowAndLifecycle(t *testing.T) {
+	t.Parallel()
+
+	key := types.EncryptionKey{
+		KeyType:  etypeid.AES256_CTS_HMAC_SHA1_96,
+		KeyValue: []byte("0123456789abcdef0123456789abcdef"),
+	}
+	expiry := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+
+	initiator, err := NewSecurityContextWithOptions(
+		key, true, 10, 100, true,
+		WithReplayDetection(true, false),
+		WithExpiry(expiry),
+	)
+	require.NoError(t, err)
+	assert.Equal(t, expiry, initiator.Expiry())
+
+	acceptor, err := NewSecurityContextWithOptions(
+		key, false, 100, 10, true,
+		WithReplayDetection(true, true),
+	)
+	require.NoError(t, err)
+
+	// Acceptor emits 3 MICs (seq 100, 101, 102); initiator verifies out of order (102, 100, 101).
+	m0, err := acceptor.GetMIC([]byte("m0"))
+	require.NoError(t, err)
+	m1, err := acceptor.GetMIC([]byte("m1"))
+	require.NoError(t, err)
+	m2, err := acceptor.GetMIC([]byte("m2"))
+	require.NoError(t, err)
+
+	require.NoError(t, initiator.VerifyMIC([]byte("m2"), m2))
+	require.NoError(t, initiator.VerifyMIC([]byte("m0"), m0))
+	require.ErrorIs(t, initiator.VerifyMIC([]byte("m0"), m0), ErrDuplicateToken)
+	// Tampered token must not pollute the replay window for m1.
+	assert.Error(t, initiator.VerifyMIC([]byte("wrong"), m1))
+	require.NoError(t, initiator.VerifyMIC([]byte("m1"), m1))
+
+	// Acceptor has sequence detection enabled, so skipping a sequence fails with ErrGapToken.
+	i0, err := initiator.GetMIC([]byte("i0"))
+	require.NoError(t, err)
+	i1, err := initiator.GetMIC([]byte("i1"))
+	require.NoError(t, err)
+	assert.ErrorIs(t, acceptor.VerifyMIC([]byte("i1"), i1), ErrGapToken)
+	require.NoError(t, acceptor.VerifyMIC([]byte("i0"), i0))
+	require.NoError(t, acceptor.VerifyMIC([]byte("i1"), i1))
+
+	require.NoError(t, initiator.Close())
+	cleared, ok := initiator.SessionKey()
+	require.True(t, ok)
+	assert.Empty(t, cleared.KeyValue)
+	assert.Zero(t, cleared.KeyType)
 }
 
 func TestNilSecurityContextOperationsReturnErrors(t *testing.T) {

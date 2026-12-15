@@ -1,5 +1,22 @@
 # Changelog
 
+## [v9.4.0] - 2026-12-15
+
+### Added
+
+- **RFC 4121 replay-window mode, expiry, and lifecycle** (`v9/gssapi`):
+  - Added `NewSecurityContextWithOptions`, `SecurityContextOption`,
+    `WithReplayDetection(replay, sequence bool)`, `WithExpiry(time.Time)`,
+    `(*SecurityContext).Expiry() time.Time`, `(*SecurityContext).Close() error`,
+    and sentinel errors `ErrDuplicateToken`, `ErrOldToken`, `ErrUnseqToken`,
+    and `ErrGapToken`.
+- **Exported client-side Kerberos 5 `ContextMechanism`** (`v9/spnego`):
+  - Added `KerberosMechanism`, `NewKerberosMechanism`, and
+    `NewKerberosMechanismWithContext` implementing `gssapi.ContextMechanism`
+    for raw GSS-API KRB5 AP-REQ/AP-REP exchanges.
+  - Propagated ticket expiry and replay-only flag detection from `SPNEGO` into
+    `gssapi.SecurityContext`.
+
 ## [v9.3.0] - 2026-12-15
 
 ### Added

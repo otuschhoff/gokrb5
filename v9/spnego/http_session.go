@@ -2,7 +2,6 @@ package spnego
 
 import (
 	"context"
-	"encoding/asn1"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -486,69 +485,7 @@ func BootstrapKerberosHTTPSession(
 		krbOpts.GSSAPIFlags = append(append([]int(nil), krbOpts.GSSAPIFlags...), gssapi.ContextFlagMutual)
 	}
 	factory := func() gssapi.ContextMechanism {
-		return &kerberosContextMechanism{
-			ctx:     ctx,
-			client:  krb5Cl,
-			options: krbOpts,
-		}
+		return NewKerberosMechanismWithContext(ctx, krb5Cl, krbOpts)
 	}
 	return bootstrapHTTPSessionWithConfig(ctx, httpClient, reqFactory, spn, factory, cfg)
-}
-
-type kerberosContextMechanism struct {
-	ctx       context.Context
-	client    *client.Client
-	options   KRB5TokenAPREQOptions
-	initiator *SPNEGO
-}
-
-func (m *kerberosContextMechanism) OID() asn1.ObjectIdentifier {
-	if len(m.options.MechTypes) > 0 {
-		return append(asn1.ObjectIdentifier(nil), m.options.MechTypes[0]...)
-	}
-	return gssapi.OIDKRB5.OID()
-}
-
-//nolint:ireturn // Implements gssapi.ContextMechanism.
-func (m *kerberosContextMechanism) InitSecContext(
-	target string,
-	input []byte,
-	_ ...gssapi.MechanismOption,
-) ([]byte, gssapi.Context, bool, error) {
-	if len(input) == 0 {
-		m.initiator = NewInitiatorWithOptions(m.client, target, m.options)
-		if err := m.initiator.AcquireCredContext(m.ctx); err != nil {
-			return nil, nil, false, err
-		}
-		ct, err := m.initiator.InitSecContextContext(m.ctx)
-		if err != nil {
-			return nil, nil, false, err
-		}
-		spnegoTok, ok := ct.(*SPNEGOToken)
-		if !ok || spnegoTok == nil {
-			return nil, nil, false, errors.New("unexpected non-SPNEGO Kerberos initial token")
-		}
-		mechBytes := spnegoTok.NegTokenInit.MechTokenBytes
-		secCtx := m.initiator.SecurityContext()
-		return mechBytes, secCtx, secCtx != nil, nil
-	}
-	if m.initiator == nil {
-		return nil, nil, false, errors.New("kerberos context mechanism not initialized")
-	}
-	var respTok SPNEGOToken
-	respTok.Resp = true
-	respTok.NegTokenResp = mechanismResponse(NegStateAcceptCompleted, m.OID(), input)
-	ok, _, status := m.initiator.ContinueSecContext(&respTok)
-	if !ok || status.Code != gssapi.StatusComplete {
-		return nil, nil, false, fmt.Errorf("verify Kerberos AP-REP: %w", status)
-	}
-	return nil, m.initiator.SecurityContext(), true, nil
-}
-
-//nolint:ireturn // Implements gssapi.ContextMechanism.
-func (m *kerberosContextMechanism) AcceptSecContext(
-	_ []byte,
-	_ ...gssapi.MechanismOption,
-) ([]byte, gssapi.Context, bool, error) {
-	return nil, nil, false, errors.New("kerberosContextMechanism does not implement acceptor")
 }
