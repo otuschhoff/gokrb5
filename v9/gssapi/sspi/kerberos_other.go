@@ -5,6 +5,7 @@ package sspi
 import (
 	"encoding/asn1"
 	"io"
+	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
 	"github.com/otuschhoff/gokrb5/v9/types"
@@ -12,6 +13,7 @@ import (
 
 var (
 	_ gssapi.ContextMechanism      = (*KerberosMechanism)(nil)
+	_ gssapi.ContextMechanism      = (*NegotiateMechanism)(nil)
 	_ gssapi.Context               = (*SecurityContext)(nil)
 	_ gssapi.SplitMessageProtector = (*SecurityContext)(nil)
 	_ io.Closer                    = (*SecurityContext)(nil)
@@ -54,9 +56,49 @@ func (m *KerberosMechanism) AcceptSecContext(
 // Close is a no-op on non-Windows platforms.
 func (m *KerberosMechanism) Close() error { return nil }
 
+// NegotiateMechanism is a non-Windows stub implementing [gssapi.ContextMechanism].
+type NegotiateMechanism struct{}
+
+// NewNegotiateMechanism returns [ErrUnsupportedPlatform] on non-Windows platforms.
+func NewNegotiateMechanism(_ ...Option) (*NegotiateMechanism, error) {
+	return nil, ErrUnsupportedPlatform
+}
+
+// OID returns the SPNEGO GSS-API mechanism OID.
+func (m *NegotiateMechanism) OID() asn1.ObjectIdentifier {
+	return gssapi.OIDSPNEGO.OID()
+}
+
+// InitSecContext returns [ErrUnsupportedPlatform] on non-Windows platforms.
+//
+//nolint:ireturn // Implements gssapi.ContextMechanism.
+func (m *NegotiateMechanism) InitSecContext(
+	_ string,
+	_ []byte,
+	_ ...gssapi.MechanismOption,
+) ([]byte, gssapi.Context, bool, error) {
+	return nil, nil, false, ErrUnsupportedPlatform
+}
+
+// AcceptSecContext returns [ErrUnsupportedPlatform] on non-Windows platforms.
+//
+//nolint:ireturn // Implements gssapi.ContextMechanism.
+func (m *NegotiateMechanism) AcceptSecContext(
+	_ []byte,
+	_ ...gssapi.MechanismOption,
+) ([]byte, gssapi.Context, bool, error) {
+	return nil, nil, false, ErrUnsupportedPlatform
+}
+
+// Close is a no-op on non-Windows platforms.
+func (m *NegotiateMechanism) Close() error { return nil }
+
 // SecurityContext is a non-Windows stub implementing [gssapi.Context],
 // [gssapi.SplitMessageProtector], and [io.Closer].
 type SecurityContext struct{}
+
+// Expiry returns the zero time on non-Windows platforms.
+func (c *SecurityContext) Expiry() time.Time { return time.Time{} }
 
 // WrapOverhead returns 0 on non-Windows platforms.
 func (c *SecurityContext) WrapOverhead() int { return 0 }

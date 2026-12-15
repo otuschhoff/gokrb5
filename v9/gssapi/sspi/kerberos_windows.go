@@ -9,9 +9,11 @@ import (
 	"io"
 	"math"
 	"sync"
+	"time"
 
 	winsspi "github.com/alexbrainman/sspi"
 	"github.com/alexbrainman/sspi/kerberos"
+	"github.com/alexbrainman/sspi/negotiate"
 
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
 	"github.com/otuschhoff/gokrb5/v9/types"
@@ -19,34 +21,80 @@ import (
 
 var (
 	_ gssapi.ContextMechanism      = (*KerberosMechanism)(nil)
+	_ gssapi.ContextMechanism      = (*NegotiateMechanism)(nil)
 	_ gssapi.Context               = (*SecurityContext)(nil)
 	_ gssapi.SplitMessageProtector = (*SecurityContext)(nil)
 	_ io.Closer                    = (*SecurityContext)(nil)
 )
 
-// KerberosMechanism implements [gssapi.ContextMechanism] using the current
-// Windows user's Kerberos credentials via SSPI.
+type sspiContextLifecycle interface {
+	Update(token []byte) (bool, []byte, error)
+	VerifyFlags() error
+	Sizes() (uint32, uint32, uint32, uint32, error)
+	Expiry() time.Time
+	Release() error
+}
+
+type sspiMessageCoder interface {
+	EncryptMessage(msg []byte, qop, seqno uint32) ([]byte, error)
+	DecryptMessage(msg []byte, seqno uint32) (uint32, []byte, error)
+	MakeSignature(msg []byte, qop, seqno uint32) ([]byte, error)
+	VerifySignature(msg, token []byte, seqno uint32) (uint32, error)
+}
+
+type sspiClientContext interface {
+	sspiContextLifecycle
+	sspiMessageCoder
+}
+
+// KerberosMechanism implements [gssapi.ContextMechanism] using Windows SSPI
+// Kerberos credentials.
 type KerberosMechanism struct {
-	mu    sync.Mutex
-	flags uint32
-	cred  *winsspi.Credentials
-	ctx   *kerberos.ClientContext
-	done  bool
+	mu        sync.Mutex
+	cfg       config
+	useSPNEGO bool
+	cred      *winsspi.Credentials
+	ctx       sspiClientContext
+	done      bool
 }
 
 // NewKerberosMechanism creates a new Windows SSPI Kerberos mechanism for a
 // single context establishment exchange.
 func NewKerberosMechanism(opts ...Option) (*KerberosMechanism, error) {
-	cfg := resolveConfig(opts)
-	return &KerberosMechanism{flags: cfg.flags}, nil
+	return &KerberosMechanism{cfg: resolveConfig(opts)}, nil
+}
+
+// NegotiateMechanism implements [gssapi.ContextMechanism] using the Windows
+// SSPI Negotiate (SPNEGO) security package.
+type NegotiateMechanism struct {
+	KerberosMechanism
+}
+
+// NewNegotiateMechanism creates a new Windows SSPI Negotiate mechanism for a
+// single context establishment exchange.
+func NewNegotiateMechanism(opts ...Option) (*NegotiateMechanism, error) {
+	return &NegotiateMechanism{
+		KerberosMechanism: KerberosMechanism{
+			cfg:       resolveConfig(opts),
+			useSPNEGO: true,
+		},
+	}, nil
+}
+
+// OID returns the SPNEGO GSS-API mechanism OID.
+func (m *NegotiateMechanism) OID() asn1.ObjectIdentifier {
+	return gssapi.OIDSPNEGO.OID()
 }
 
 // OID returns the Kerberos 5 GSS-API mechanism OID.
 func (m *KerberosMechanism) OID() asn1.ObjectIdentifier {
+	if m.useSPNEGO {
+		return gssapi.OIDSPNEGO.OID()
+	}
 	return gssapi.OIDKRB5.OID()
 }
 
-// InitSecContext advances the Windows SSPI Kerberos client context exchange.
+// InitSecContext advances the Windows SSPI client context exchange.
 //
 //nolint:ireturn // Implements gssapi.ContextMechanism.
 func (m *KerberosMechanism) InitSecContext(
@@ -58,7 +106,7 @@ func (m *KerberosMechanism) InitSecContext(
 	defer m.mu.Unlock()
 
 	if m.done {
-		return nil, nil, true, errors.New("sspi Kerberos context is already established")
+		return nil, nil, true, errors.New("sspi context is already established")
 	}
 
 	completed, outToken, err := m.advanceLocked(target, input)
@@ -77,19 +125,63 @@ func (m *KerberosMechanism) InitSecContext(
 	return outToken, secCtx, true, nil
 }
 
+func (m *KerberosMechanism) acquireCredentialsLocked() (*winsspi.Credentials, error) {
+	defer clear(m.cfg.password)
+
+	switch {
+	case m.useSPNEGO && m.cfg.useExplicitCreds:
+		cred, err := negotiate.AcquireUserCredentials(m.cfg.domain, m.cfg.username, string(m.cfg.password))
+		if err != nil {
+			return nil, fmt.Errorf("acquire windows SSPI Negotiate user credentials: %w", err)
+		}
+		return cred, nil
+	case m.useSPNEGO:
+		cred, err := negotiate.AcquireCurrentUserCredentials()
+		if err != nil {
+			return nil, fmt.Errorf("acquire windows SSPI current-user Negotiate credentials: %w", err)
+		}
+		return cred, nil
+	case m.cfg.useExplicitCreds:
+		cred, err := kerberos.AcquireUserCredentials(m.cfg.domain, m.cfg.username, string(m.cfg.password))
+		if err != nil {
+			return nil, fmt.Errorf("acquire windows SSPI Kerberos user credentials: %w", err)
+		}
+		return cred, nil
+	default:
+		cred, err := kerberos.AcquireCurrentUserCredentials()
+		if err != nil {
+			return nil, fmt.Errorf("acquire windows SSPI current-user Kerberos credentials: %w", err)
+		}
+		return cred, nil
+	}
+}
+
 func (m *KerberosMechanism) advanceLocked(target string, input []byte) (bool, []byte, error) {
 	if m.ctx != nil {
 		completed, outToken, err := m.ctx.Update(input)
 		if err != nil {
-			return false, nil, fmt.Errorf("update windows SSPI Kerberos context: %w", err)
+			return false, nil, fmt.Errorf("update windows SSPI context: %w", err)
 		}
 		return completed, outToken, nil
 	}
-	cred, err := kerberos.AcquireCurrentUserCredentials()
+
+	cred, err := m.acquireCredentialsLocked()
 	if err != nil {
-		return false, nil, fmt.Errorf("acquire windows SSPI current-user Kerberos credentials: %w", err)
+		return false, nil, err
 	}
-	clientCtx, done, tok, err := kerberos.NewClientContextWithFlags(cred, target, m.flags)
+
+	if m.useSPNEGO {
+		clientCtx, tok, ctxErr := negotiate.NewClientContextWithFlags(cred, target, m.cfg.flags)
+		if ctxErr != nil {
+			_ = cred.Release()
+			return false, nil, fmt.Errorf("initialize windows SSPI Negotiate context for %q: %w", target, ctxErr)
+		}
+		m.cred = cred
+		m.ctx = clientCtx
+		return false, tok, nil
+	}
+
+	clientCtx, done, tok, err := kerberos.NewClientContextWithFlags(cred, target, m.cfg.flags)
 	if err != nil {
 		_ = cred.Release()
 		return false, nil, fmt.Errorf("initialize windows SSPI Kerberos context for %q: %w", target, err)
@@ -100,15 +192,17 @@ func (m *KerberosMechanism) advanceLocked(target string, input []byte) (bool, []
 }
 
 func (m *KerberosMechanism) finalizeLocked() (*SecurityContext, error) {
-	if err := m.ctx.VerifyFlags(); err != nil {
-		return nil, fmt.Errorf("verify windows SSPI Kerberos context flags: %w", err)
+	if m.cfg.verifyFlags {
+		if err := m.ctx.VerifyFlags(); err != nil {
+			return nil, fmt.Errorf("verify windows SSPI context flags: %w", err)
+		}
 	}
 	_, _, _, securityTrailer, err := m.ctx.Sizes()
 	if err != nil {
-		return nil, fmt.Errorf("query windows SSPI Kerberos context sizes: %w", err)
+		return nil, fmt.Errorf("query windows SSPI context sizes: %w", err)
 	}
 	if securityTrailer == 0 || uint64(securityTrailer) > math.MaxInt {
-		return nil, fmt.Errorf("invalid windows SSPI Kerberos security trailer size %d", securityTrailer)
+		return nil, fmt.Errorf("invalid windows SSPI security trailer size %d", securityTrailer)
 	}
 	secCtx := &SecurityContext{
 		cred:            m.cred,
@@ -122,14 +216,14 @@ func (m *KerberosMechanism) finalizeLocked() (*SecurityContext, error) {
 	return secCtx, nil
 }
 
-// AcceptSecContext is not supported by the current-user client SSPI mechanism.
+// AcceptSecContext is not supported by the client SSPI mechanism.
 //
 //nolint:ireturn // Implements gssapi.ContextMechanism.
 func (m *KerberosMechanism) AcceptSecContext(
 	_ []byte,
 	_ ...gssapi.MechanismOption,
 ) ([]byte, gssapi.Context, bool, error) {
-	return nil, nil, false, errors.New("windows SSPI KerberosMechanism does not support AcceptSecContext")
+	return nil, nil, false, errors.New("windows SSPI client mechanism does not support AcceptSecContext")
 }
 
 // Close releases any SSPI handles still owned by m if context establishment
@@ -141,6 +235,8 @@ func (m *KerberosMechanism) Close() error {
 }
 
 func (m *KerberosMechanism) releaseLocked() error {
+	clear(m.cfg.password)
+
 	var errs []error
 	if m.ctx != nil {
 		if err := m.ctx.Release(); err != nil {
@@ -157,16 +253,30 @@ func (m *KerberosMechanism) releaseLocked() error {
 	return errors.Join(errs...)
 }
 
-// SecurityContext wraps an established Windows SSPI Kerberos context and
+// SecurityContext wraps an established Windows SSPI context and
 // implements [gssapi.Context], [gssapi.SplitMessageProtector], and [io.Closer].
 type SecurityContext struct {
 	mu              sync.Mutex
 	cred            *winsspi.Credentials
-	ctx             *kerberos.ClientContext
+	ctx             sspiClientContext
 	securityTrailer int
 	sendSeq         uint32
 	recvSeq         uint32
 	closed          bool
+}
+
+// Expiry returns the expiration time of the established SSPI context, or the
+// zero time if c is nil or closed.
+func (c *SecurityContext) Expiry() time.Time {
+	if c == nil {
+		return time.Time{}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.ctx == nil {
+		return time.Time{}
+	}
+	return c.ctx.Expiry()
 }
 
 // WrapOverhead returns the SSPI security trailer length in bytes, or 0 if c is nil.

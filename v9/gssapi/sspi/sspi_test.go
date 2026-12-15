@@ -15,10 +15,21 @@ func TestDefaultFlagsAndOptions(t *testing.T) {
 
 	cfg := resolveConfig(nil)
 	assert.Equal(t, DefaultFlags, cfg.flags)
+	assert.True(t, cfg.verifyFlags)
+	assert.False(t, cfg.useExplicitCreds)
 
 	custom := ISCReqMutualAuth | ISCReqConfidentiality
-	cfg = resolveConfig([]Option{WithFlags(custom)})
+	cfg = resolveConfig([]Option{
+		WithFlags(custom),
+		WithVerifyFlags(false),
+		WithUserCredentials("EXAMPLE.COM", "alice", "secret"),
+	})
 	assert.Equal(t, custom, cfg.flags)
+	assert.False(t, cfg.verifyFlags)
+	assert.True(t, cfg.useExplicitCreds)
+	assert.Equal(t, "EXAMPLE.COM", cfg.domain)
+	assert.Equal(t, "alice", cfg.username)
+	assert.Equal(t, []byte("secret"), cfg.password)
 
 	cfg = resolveConfig([]Option{WithFlags(0)})
 	assert.Equal(t, DefaultFlags, cfg.flags)
@@ -34,6 +45,10 @@ func TestNonWindowsStubBehavior(t *testing.T) {
 	require.ErrorIs(t, err, ErrUnsupportedPlatform)
 	assert.Nil(t, mech)
 
+	negMech, err := NewNegotiateMechanism()
+	require.ErrorIs(t, err, ErrUnsupportedPlatform)
+	assert.Nil(t, negMech)
+
 	var stubMech KerberosMechanism
 	assert.True(t, stubMech.OID().Equal(gssapi.OIDKRB5.OID()))
 	_, _, _, err = stubMech.InitSecContext("HTTP/example.test", nil)
@@ -42,7 +57,16 @@ func TestNonWindowsStubBehavior(t *testing.T) {
 	assert.ErrorIs(t, err, ErrUnsupportedPlatform)
 	assert.NoError(t, stubMech.Close())
 
+	var stubNeg NegotiateMechanism
+	assert.True(t, stubNeg.OID().Equal(gssapi.OIDSPNEGO.OID()))
+	_, _, _, err = stubNeg.InitSecContext("DNS/ns.example.test", nil)
+	assert.ErrorIs(t, err, ErrUnsupportedPlatform)
+	_, _, _, err = stubNeg.AcceptSecContext(nil)
+	assert.ErrorIs(t, err, ErrUnsupportedPlatform)
+	assert.NoError(t, stubNeg.Close())
+
 	var stubCtx SecurityContext
+	assert.True(t, stubCtx.Expiry().IsZero())
 	assert.Zero(t, stubCtx.WrapOverhead())
 	_, _, err = stubCtx.WrapSplit([]byte("hello"), true)
 	assert.ErrorIs(t, err, ErrUnsupportedPlatform)

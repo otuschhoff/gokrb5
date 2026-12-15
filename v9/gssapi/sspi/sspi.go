@@ -1,6 +1,7 @@
-// Package sspi provides a Windows SSPI Kerberos [gssapi.ContextMechanism] and
-// [gssapi.SplitMessageProtector] implementation backed by the current Windows
-// user's credentials. On non-Windows platforms, constructors return
+// Package sspi provides Windows SSPI Kerberos and Negotiate
+// [gssapi.ContextMechanism] and [gssapi.SplitMessageProtector] implementations
+// backed by either the current Windows user's credentials or explicit user
+// credentials. On non-Windows platforms, constructors return
 // [ErrUnsupportedPlatform].
 package sspi
 
@@ -8,7 +9,7 @@ import "errors"
 
 // ErrUnsupportedPlatform is returned when Windows SSPI is invoked on a
 // non-Windows operating system.
-var ErrUnsupportedPlatform = errors.New("windows SSPI Kerberos is only supported on Windows")
+var ErrUnsupportedPlatform = errors.New("windows SSPI is only supported on Windows")
 
 // Windows SSPI ISC_REQ_* context request flags (defined here as platform-independent
 // constants so callers can configure flags in cross-platform code).
@@ -31,11 +32,16 @@ const (
 )
 
 type config struct {
-	flags uint32
+	flags            uint32
+	verifyFlags      bool
+	useExplicitCreds bool
+	domain           string
+	username         string
+	password         []byte
 }
 
-// Option configures a Windows SSPI Kerberos mechanism created by
-// [NewKerberosMechanism].
+// Option configures a Windows SSPI mechanism created by
+// [NewKerberosMechanism] or [NewNegotiateMechanism].
 type Option func(*config)
 
 // WithFlags overrides the SSPI ISC_REQ_* context request flags.
@@ -48,8 +54,30 @@ func WithFlags(flags uint32) Option {
 	}
 }
 
+// WithUserCredentials configures explicit Windows user credentials instead of
+// acquiring the current Windows user's credentials.
+func WithUserCredentials(domain, username, password string) Option {
+	return func(c *config) {
+		c.useExplicitCreds = true
+		c.domain = domain
+		c.username = username
+		c.password = []byte(password)
+	}
+}
+
+// WithVerifyFlags controls whether negotiated SSPI context flags are verified
+// against the requested flags when the context completes. Defaults to true.
+func WithVerifyFlags(verify bool) Option {
+	return func(c *config) {
+		c.verifyFlags = verify
+	}
+}
+
 func resolveConfig(opts []Option) config {
-	cfg := config{flags: DefaultFlags}
+	cfg := config{
+		flags:       DefaultFlags,
+		verifyFlags: true,
+	}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(&cfg)

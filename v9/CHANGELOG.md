@@ -1,5 +1,16 @@
 # Changelog
 
+## [v9.3.0] - 2026-12-15
+
+### Added
+
+- **Windows SSPI Negotiate, explicit credentials, and expiry** (`v9/gssapi/sspi`):
+  - Added `NewNegotiateMechanism` / `NegotiateMechanism` supporting the Windows
+    SSPI Negotiate (SPNEGO) package alongside `KerberosMechanism`.
+  - Added `WithUserCredentials(domain, username, password)` (zeroing password
+    bytes after credential acquisition and on close) and `WithVerifyFlags(bool)`.
+  - Added `(*SecurityContext).Expiry() time.Time`.
+
 ## [v9.2.0] - 2026-12-10
 
 ### Added
