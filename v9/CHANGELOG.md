@@ -1,5 +1,28 @@
 # Changelog
 
+## [v9.5.4] - 2026-12-16
+
+### Refactoring & Project Structure
+
+- **Split large multi-concern source files** (no API or import-path changes):
+  - `v9/gssapi`: extracted `SplitMessageProtector` methods into `wrap_split.go`
+    and `ExtendedMessageProtector` (RFC 4121 IOV AEAD) methods into `wrap_ex.go`
+    from `security_context.go`; reused `activeEtype("split unwrap")` in
+    `UnwrapSplit`.
+  - `v9/spnego`: split `http.go` into `http_client.go` (client transport and
+    header negotiation) and `http_server.go` (server authentication middleware
+    and session helpers).
+  - `v9/keytab`: extracted principal parsing/escaping into `principal.go` and
+    binary wire marshaling/unmarshaling into `marshal.go` from `keytab.go`.
+  - `v9/config`: extracted DNS canonicalization mode helpers, `(*Config).Clone`,
+    and enctype policy enforcement (`EnforceAESOnly`, `EnforcePermittedEnctypes`)
+    into `policy.go` from `krb5conf.go`.
+- **File naming cleanup**:
+  - Renamed `v9/gssapi/sspi/kerberos_{windows,other}.go` to
+    `mechanism_{windows,other}.go`.
+  - Renamed `v9/client/tgsexchange_coverage_test.go` to
+    `tgs_exchange_coverage_test.go`.
+
 ## [v9.5.3] - 2026-12-16
 
 ### Correctness Fixes
