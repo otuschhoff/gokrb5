@@ -88,6 +88,77 @@ func startTCPResponseServer(t *testing.T, response []byte) (*net.TCPAddr, <-chan
 	return mustClientTCPAddr(t, listener.Addr()), serverErr
 }
 
+func startSilentKDCServer(
+	t *testing.T,
+	network string,
+) (string, func(net.Conn, []byte) ([]byte, error), <-chan struct{}) {
+	t.Helper()
+	requestReceived := make(chan struct{})
+	if network == "tcp" {
+		release := make(chan struct{})
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		t.Cleanup(func() { close(release); _ = listener.Close() })
+		go serveSilentTCPKDC(listener, requestReceived, release)
+		return listener.Addr().String(), sendTCP, requestReceived
+	}
+	listener, err := net.ListenPacket("udp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		buf := make([]byte, 32)
+		if _, _, readErr := listener.ReadFrom(buf); readErr == nil {
+			close(requestReceived)
+		}
+	}()
+	return listener.LocalAddr().String(), sendUDP, requestReceived
+}
+
+func serveSilentTCPKDC(listener net.Listener, requestReceived chan<- struct{}, release <-chan struct{}) {
+	conn, err := listener.Accept()
+	if err != nil {
+		return
+	}
+	defer func() { _ = conn.Close() }()
+	header := make([]byte, 4)
+	if _, err := io.ReadFull(conn, header); err != nil {
+		return
+	}
+	if _, err := io.CopyN(io.Discard, conn, int64(binary.BigEndian.Uint32(header))); err != nil {
+		return
+	}
+	close(requestReceived)
+	<-release
+}
+
+func TestDialSendContextCancelsActiveRead(t *testing.T) {
+	for _, network := range []string{"tcp", "udp"} {
+		t.Run(network, func(t *testing.T) {
+			address, sendFn, requestReceived := startSilentKDCServer(t, network)
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			result := make(chan error, 1)
+			go func() {
+				_, err := dialSendContext(ctx, &net.Dialer{}, 3*time.Second, network, map[int]string{1: address}, []byte("request"), sendFn)
+				result <- err
+			}()
+			select {
+			case <-requestReceived:
+			case <-time.After(2 * time.Second):
+				t.Fatal("KDC request did not reach server")
+			}
+			cancel()
+			select {
+			case err := <-result:
+				require.ErrorIs(t, err, context.Canceled)
+			case <-time.After(time.Second):
+				t.Fatal("KDC read did not stop after cancellation")
+			}
+		})
+	}
+}
+
 func TestSendTCPResponseFraming(t *testing.T) {
 	tests := []struct {
 		name     string

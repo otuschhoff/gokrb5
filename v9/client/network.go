@@ -157,7 +157,12 @@ func dialSendContext(
 			}
 			continue
 		}
+		stop := context.AfterFunc(attemptCtx, func() { _ = conn.SetDeadline(time.Now()) })
 		rb, err := sendFn(conn, b)
+		stop()
+		if ctxErr := attemptCtx.Err(); ctxErr != nil {
+			err = ctxErr
+		}
 		cancel()
 		if err != nil {
 			errs = append(errs, fmt.Errorf("error sending to %s: %w", kdcs[i], err))

@@ -1,5 +1,12 @@
 # Changelog
 
+## [v9.5.3] - 2026-12-16
+
+### Correctness Fixes
+
+- Cancel active TCP and UDP KDC reads promptly when the request context is
+  cancelled or its deadline expires; preserve the context error for callers.
+
 ## [v9.5.2] - 2026-12-16
 
 ### Security & Performance Improvements
