@@ -1,5 +1,16 @@
 # Changelog
 
+## [v9.5.0] - 2026-12-15
+
+### Added
+
+- **Default config loading & DNS auto-discovery** (`v9/config`):
+  - Added `DefaultPaths()`, `LoadDefault(opts ...LoadOption)`, and
+    `NewDNSAutoDiscovery(realm string)`.
+- **Keytab-file & default-ccache client constructors** (`v9/client`):
+  - Added `NewWithKeytabFile(username, realm, ktPath, cfg, settings...)` and
+    `NewFromDefaultCCache(cfg, settings...)`.
+
 ## [v9.4.0] - 2026-12-15
 
 ### Added

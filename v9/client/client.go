@@ -169,6 +169,48 @@ func NewFromCCache(c *credentials.CCache, krb5conf *config.Config, settings ...O
 	return cl, cl.importCCache(c)
 }
 
+// NewWithKeytabFile loads the keytab at ktPath (or the default client keytab
+// via [keytab.LoadDefaultClient] when ktPath is empty) and creates a new
+// client using [NewWithKeytab].
+func NewWithKeytabFile(
+	username, realm, ktPath string, krb5conf *config.Config, settings ...Option,
+) (*Client, error) {
+	if krb5conf == nil {
+		return nil, errors.New("kerberos configuration is nil")
+	}
+	var (
+		kt  *keytab.Keytab
+		err error
+	)
+	if ktPath != "" {
+		kt, err = keytab.Load(ktPath)
+	} else {
+		kt, err = keytab.LoadDefaultClient(krb5conf)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load keytab: %w", err)
+	}
+	return NewWithKeytab(username, realm, kt, krb5conf, settings...)
+}
+
+// NewFromDefaultCCache resolves the default credential cache via
+// [credentials.DefaultCCacheName], loads it, and creates a client using
+// [NewFromCCache].
+func NewFromDefaultCCache(krb5conf *config.Config, settings ...Option) (*Client, error) {
+	if krb5conf == nil {
+		return nil, errors.New("kerberos configuration is nil")
+	}
+	ccacheName, err := credentials.DefaultCCacheName(krb5conf)
+	if err != nil {
+		return nil, fmt.Errorf("resolve default credential cache: %w", err)
+	}
+	cache, err := credentials.LoadCCache(ccacheName)
+	if err != nil {
+		return nil, fmt.Errorf("load credential cache %s: %w", ccacheName, err)
+	}
+	return NewFromCCache(cache, krb5conf, settings...)
+}
+
 func applyClientConfigPolicy(krb5conf *config.Config, settings *Settings) *config.Config {
 	if settings == nil || len(settings.permittedEnctypes) == 0 {
 		return krb5conf
