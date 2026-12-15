@@ -75,7 +75,7 @@ func NewDNSAutoDiscovery(realm string) (*Config, error) {
 		return nil, errors.New("kerberos realm must not be empty")
 	}
 	for _, r := range normalized {
-		if unicode.IsSpace(r) || r < 0x20 || r == 0x7f {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
 			return nil, fmt.Errorf("kerberos realm %q must not contain whitespace or control characters", normalized)
 		}
 	}

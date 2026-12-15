@@ -190,14 +190,17 @@ func (context *SecurityContext) Wrap(message []byte, confidential bool) ([]byte,
 	context.mu.Lock()
 	defer context.mu.Unlock()
 
-	flags := context.senderFlags(confidential)
-	header := wrapHeader(flags, 0, 0, context.sendSequence)
 	enctype, err := context.activeEtype("wrap")
 	if err != nil {
 		return nil, err
 	}
+	flags := context.senderFlags(confidential)
 	if confidential {
-		plaintext := append(append([]byte(nil), message...), header...)
+		header := wrapHeader(flags, 0, 0, context.sendSequence)
+		plaintext := make([]byte, len(message)+HdrLen)
+		defer clear(plaintext)
+		copy(plaintext, message)
+		copy(plaintext[len(message):], header)
 		_, ciphertext, cerr := enctype.EncryptMessage(context.key.KeyValue, plaintext, context.sendSealUsage())
 		if cerr != nil {
 			return nil, fmt.Errorf("encrypt RFC 4121 wrap token: %w", cerr)
@@ -210,15 +213,19 @@ func (context *SecurityContext) Wrap(message []byte, confidential bool) ([]byte,
 	if err != nil {
 		return nil, err
 	}
-	header = wrapHeader(flags, checksumLength, 0, context.sendSequence)
-	checksumInput := append(append([]byte(nil), message...), checksumWrapHeader(header)...)
+	checksumInput := make([]byte, len(message)+HdrLen)
+	copy(checksumInput, message)
+	writeWrapHeader(checksumInput[len(message):], flags, 0, 0, context.sendSequence)
 	checksum, err := enctype.GetChecksumHash(context.key.KeyValue, checksumInput, context.sendSealUsage())
 	if err != nil {
 		return nil, fmt.Errorf("compute RFC 4121 wrap checksum: %w", err)
 	}
+	out := make([]byte, HdrLen+len(message)+len(checksum))
+	writeWrapHeader(out[:HdrLen], flags, checksumLength, 0, context.sendSequence)
+	copy(out[HdrLen:], message)
+	copy(out[HdrLen+len(message):], checksum)
 	context.sendSequence++
-	header = append(header, message...)
-	return append(header, checksum...), nil
+	return out, nil
 }
 
 // Unwrap verifies and optionally decrypts a peer RFC 4121 wrap token.
@@ -228,27 +235,25 @@ func (context *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	}
 	context.mu.Lock()
 	defer context.mu.Unlock()
-	if context.closed {
-		return nil, false, errSecurityContextClosed
-	}
 
+	enctype, err := context.activeEtype("unwrap")
+	if err != nil {
+		return nil, false, err
+	}
 	if len(token) < HdrLen {
 		return nil, false, errors.New("RFC 4121 wrap token is shorter than its header")
 	}
 	header := token[:HdrLen]
-	if err := context.validateWrapHeader(header); err != nil {
-		return nil, false, err
+	if hdrErr := context.validateWrapHeader(header); hdrErr != nil {
+		return nil, false, hdrErr
 	}
 	body := append([]byte(nil), token[HdrLen:]...)
+	defer clear(body)
 	if len(body) == 0 {
 		return nil, false, errors.New("invalid RFC 4121 wrap body")
 	}
 	rotateLeft(body, int(binary.BigEndian.Uint16(header[wrapRRCOffset:wrapSeqOffset])))
 
-	enctype, err := crypto.GetEtype(context.key.KeyType)
-	if err != nil {
-		return nil, false, fmt.Errorf("select RFC 4121 unwrap enctype: %w", err)
-	}
 	confidential := header[wrapFlagsOffset]&MICTokenFlagSealed != 0
 	var message []byte
 	if confidential {
@@ -259,6 +264,7 @@ func (context *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	if err != nil {
 		return nil, false, err
 	}
+	defer clear(message)
 	context.commitReceiveSequence(binary.BigEndian.Uint64(header[wrapSeqOffset:HdrLen]))
 	return append([]byte(nil), message...), confidential, nil
 }
@@ -730,13 +736,13 @@ func (context *SecurityContext) parseWrapExTrailer(
 	if err := context.validateWrapHeader(header); err != nil {
 		return wrapExTrailerParts{}, err
 	}
-	if header[2]&MICTokenFlagSealed == 0 {
+	if header[wrapFlagsOffset]&MICTokenFlagSealed == 0 {
 		return wrapExTrailerParts{}, errors.New("RFC 4121 WrapEx token is not sealed")
 	}
 	confounderLen := enctype.GetConfounderByteSize()
 	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
-	ec := int(binary.BigEndian.Uint16(header[4:6]))
-	rrc := int(binary.BigEndian.Uint16(header[6:8]))
+	ec := int(binary.BigEndian.Uint16(header[wrapECOffset:wrapRRCOffset]))
+	rrc := int(binary.BigEndian.Uint16(header[wrapRRCOffset:wrapSeqOffset]))
 
 	trailerBody := trailer[HdrLen:]
 	expectedBodyLen := confounderLen + ec + HdrLen + hmacLen

@@ -1,5 +1,29 @@
 # Changelog
 
+## [v9.5.2] - 2026-12-16
+
+### Security & Performance Improvements
+
+- **RFC 4121 `Wrap` / `Unwrap` secret zeroing & allocation reductions**
+  (`v9/gssapi`):
+  - Zeroed intermediate `plaintext`, `body`, and `message` buffers via
+    `defer clear(...)` in `(*SecurityContext).Wrap` and `Unwrap`.
+  - Eliminated wasted `wrapHeader` / `checksumWrapHeader` temporary allocations
+    on the non-confidential `Wrap` path using direct `writeWrapHeader` writes,
+    reused `activeEtype("unwrap")` in `Unwrap`, and replaced remaining literal
+    header offsets in `parseWrapExTrailer` with named constants.
+- **Windows SSPI `Wrap` / `Unwrap` deduplication & allocation cleanup**
+  (`v9/gssapi/sspi`):
+  - Called `EncryptMessage` directly in Windows `(*SecurityContext).Wrap`
+    instead of splitting and re-concatenating `WrapSplit` output.
+  - Shared `decryptStreamLocked` between `Unwrap` and `UnwrapSplit` and
+    consolidated repeated nil/closed error literals into sentinel errors.
+- **Realm control-character validation & error casing** (`v9/config`,
+  `v9/spnego`):
+  - Replaced ASCII control-character bounds in `config.NewDNSAutoDiscovery`
+    with `unicode.IsControl`.
+  - Normalized error string casing in `(*spnego.KerberosMechanism).AcceptSecContext`.
+
 ## [v9.5.1] - 2026-12-15
 
 ### Security & Correctness Fixes

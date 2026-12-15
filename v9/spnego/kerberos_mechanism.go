@@ -105,5 +105,5 @@ func (m *KerberosMechanism) AcceptSecContext(
 	_ []byte,
 	_ ...gssapi.MechanismOption,
 ) ([]byte, gssapi.Context, bool, error) {
-	return nil, nil, false, errors.New("KerberosMechanism does not implement acceptor")
+	return nil, nil, false, errors.New("kerberos mechanism does not implement acceptor")
 }

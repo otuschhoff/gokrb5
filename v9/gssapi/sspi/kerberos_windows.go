@@ -274,12 +274,17 @@ func (c *SecurityContext) WrapOverhead() int {
 	return c.securityTrailer
 }
 
+var (
+	errSSPIContextNil    = errors.New("windows SSPI security context is nil")
+	errSSPIContextClosed = errors.New("windows SSPI security context is closed")
+)
+
 // WrapSplit encrypts message via Windows SSPI EncryptMessage and splits the
 // resulting buffer into a security header and encrypted payload of equal length
 // to message.
 func (c *SecurityContext) WrapSplit(message []byte, confidential bool) ([]byte, []byte, error) {
 	if c == nil {
-		return nil, nil, errors.New("windows SSPI security context is nil")
+		return nil, nil, errSSPIContextNil
 	}
 	if !confidential {
 		return nil, nil, errors.New("windows SSPI WrapSplit requires confidential=true")
@@ -287,7 +292,7 @@ func (c *SecurityContext) WrapSplit(message []byte, confidential bool) ([]byte, 
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed || c.ctx == nil {
-		return nil, nil, errors.New("windows SSPI security context is closed")
+		return nil, nil, errSSPIContextClosed
 	}
 
 	msgCopy := make([]byte, len(message))
@@ -318,12 +323,12 @@ func (c *SecurityContext) WrapSplit(message []byte, confidential bool) ([]byte, 
 // SSPI DecryptMessage, rejects non-zero QOP, and returns the plaintext.
 func (c *SecurityContext) UnwrapSplit(header, payload []byte) ([]byte, bool, error) {
 	if c == nil {
-		return nil, false, errors.New("windows SSPI security context is nil")
+		return nil, false, errSSPIContextNil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed || c.ctx == nil {
-		return nil, false, errors.New("windows SSPI security context is closed")
+		return nil, false, errSSPIContextClosed
 	}
 	if len(header) == 0 || len(header) > c.securityTrailer {
 		return nil, false, fmt.Errorf(
@@ -335,43 +340,46 @@ func (c *SecurityContext) UnwrapSplit(header, payload []byte) ([]byte, bool, err
 	copy(stream, header)
 	copy(stream[len(header):], payload)
 	defer clear(stream)
-
-	qop, plaintext, err := c.ctx.DecryptMessage(stream, c.recvSeq)
-	if err != nil {
-		return nil, false, fmt.Errorf("sspi DecryptMessage: %w", err)
-	}
-	if qop != 0 {
-		return nil, false, fmt.Errorf("unexpected SSPI DecryptMessage QOP %d, want 0", qop)
-	}
-
-	out := make([]byte, len(plaintext))
-	copy(out, plaintext)
-	c.recvSeq++
-	return out, true, nil
+	return c.decryptStreamLocked(stream)
 }
 
-// Wrap protects message and returns the concatenated header || payload token.
+// Wrap protects message via Windows SSPI EncryptMessage and returns the
+// contiguous security-header || encrypted-payload token.
 func (c *SecurityContext) Wrap(message []byte, confidential bool) ([]byte, error) {
-	header, payload, err := c.WrapSplit(message, confidential)
-	if err != nil {
-		return nil, err
+	if c == nil {
+		return nil, errSSPIContextNil
 	}
-	out := make([]byte, len(header)+len(payload))
-	copy(out, header)
-	copy(out[len(header):], payload)
-	return out, nil
+	if !confidential {
+		return nil, errors.New("windows SSPI Wrap requires confidential=true")
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed || c.ctx == nil {
+		return nil, errSSPIContextClosed
+	}
+
+	msgCopy := make([]byte, len(message))
+	copy(msgCopy, message)
+	defer clear(msgCopy)
+
+	wrapped, err := c.ctx.EncryptMessage(msgCopy, 0, c.sendSeq)
+	if err != nil {
+		return nil, fmt.Errorf("sspi EncryptMessage: %w", err)
+	}
+	c.sendSeq++
+	return wrapped, nil
 }
 
 // Unwrap verifies and decrypts a concatenated header || payload token directly
 // via Windows SSPI DecryptMessage without assuming a fixed header split offset.
 func (c *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	if c == nil {
-		return nil, false, errors.New("windows SSPI security context is nil")
+		return nil, false, errSSPIContextNil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed || c.ctx == nil {
-		return nil, false, errors.New("windows SSPI security context is closed")
+		return nil, false, errSSPIContextClosed
 	}
 	if len(token) == 0 {
 		return nil, false, errors.New("sspi wrap token is empty")
@@ -380,7 +388,10 @@ func (c *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	stream := make([]byte, len(token))
 	copy(stream, token)
 	defer clear(stream)
+	return c.decryptStreamLocked(stream)
+}
 
+func (c *SecurityContext) decryptStreamLocked(stream []byte) ([]byte, bool, error) {
 	qop, plaintext, err := c.ctx.DecryptMessage(stream, c.recvSeq)
 	if err != nil {
 		return nil, false, fmt.Errorf("sspi DecryptMessage: %w", err)
@@ -388,7 +399,6 @@ func (c *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	if qop != 0 {
 		return nil, false, fmt.Errorf("unexpected SSPI DecryptMessage QOP %d, want 0", qop)
 	}
-
 	out := make([]byte, len(plaintext))
 	copy(out, plaintext)
 	c.recvSeq++
@@ -398,12 +408,12 @@ func (c *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 // GetMIC computes a Kerberos MIC signature via Windows SSPI MakeSignature.
 func (c *SecurityContext) GetMIC(message []byte) ([]byte, error) {
 	if c == nil {
-		return nil, errors.New("windows SSPI security context is nil")
+		return nil, errSSPIContextNil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed || c.ctx == nil {
-		return nil, errors.New("windows SSPI security context is closed")
+		return nil, errSSPIContextClosed
 	}
 	sig, err := c.ctx.MakeSignature(message, 0, c.sendSeq)
 	if err != nil {
@@ -416,12 +426,12 @@ func (c *SecurityContext) GetMIC(message []byte) ([]byte, error) {
 // VerifyMIC verifies a Kerberos MIC signature via Windows SSPI VerifySignature.
 func (c *SecurityContext) VerifyMIC(message, token []byte) error {
 	if c == nil {
-		return errors.New("windows SSPI security context is nil")
+		return errSSPIContextNil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.closed || c.ctx == nil {
-		return errors.New("windows SSPI security context is closed")
+		return errSSPIContextClosed
 	}
 	qop, err := c.ctx.VerifySignature(message, token, c.recvSeq)
 	if err != nil {
