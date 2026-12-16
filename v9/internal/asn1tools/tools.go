@@ -9,6 +9,8 @@ const (
 	longFormBit         = 0x80
 	shortLengthMask     = longFormBit - 1
 	octetRadix          = 256
+	octetShift          = 8
+	maxLengthOctets     = 8 // An int fits in at most 8 octets.
 	longFormBytesOffset = 2 // After the single identifier octet and the first length octet.
 )
 
@@ -27,19 +29,18 @@ func MarshalLengthBytes(l int) []byte {
 	if l <= shortLengthMask {
 		return []byte{byte(l)} // #nosec G115 -- bounded to [0,127].
 	}
-	var b []byte
-	p := 1
-	for i := 1; i < 127; {
-		value := (l % (p * octetRadix)) / p
-		b = append([]byte{byte(value)}, b...) // #nosec G115 -- value is exactly 0..255.
-		p *= octetRadix
-		l -= l % p
-		if l <= 0 {
-			break
-		}
+	var buf [1 + maxLengthOctets]byte
+	pos := len(buf)
+	for v := uint64(l); v > 0; v >>= octetShift {
+		pos--
+		buf[pos] = byte(v)
 	}
-	first := byte(longFormBit + len(b)) // #nosec G115 -- b is shorter than the ASN.1 limit of 126 octets.
-	return append([]byte{first}, b...)
+	count := len(buf) - pos
+	pos--
+	buf[pos] = byte(longFormBit | count) // #nosec G115 -- count is in [1,8].
+	out := make([]byte, len(buf)-pos)
+	copy(out, buf[pos:])
+	return out
 }
 
 // GetLengthFromASN returns the length of a slice of ASN1 encoded bytes from the ASN1 length header it contains.

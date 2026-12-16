@@ -270,12 +270,20 @@ func readCredentialTimesAndFlags(b []byte, p *int, e binary.ByteOrder, cred *Cre
 	return err
 }
 
-func readAddresses(b []byte, p *int, e binary.ByteOrder) ([]types.HostAddress, error) {
+func readTypedDataCount(b []byte, p *int, e binary.ByteOrder, name string) (int, error) {
 	count, err := readInt32(b, p, e)
 	if err != nil || count < 0 || int64(count) > int64(len(b)-*p)/ccacheTypedDataMinSize {
-		return nil, errors.New("invalid address count")
+		return 0, fmt.Errorf("invalid %s count", name)
 	}
-	addresses := make([]types.HostAddress, int(count))
+	return int(count), nil
+}
+
+func readAddresses(b []byte, p *int, e binary.ByteOrder) ([]types.HostAddress, error) {
+	count, err := readTypedDataCount(b, p, e, "address")
+	if err != nil {
+		return nil, err
+	}
+	addresses := make([]types.HostAddress, count)
 	for i := range addresses {
 		addresses[i], err = readAddress(b, p, e)
 		if err != nil {
@@ -286,11 +294,11 @@ func readAddresses(b []byte, p *int, e binary.ByteOrder) ([]types.HostAddress, e
 }
 
 func readAuthorizationData(b []byte, p *int, e binary.ByteOrder) ([]types.AuthorizationDataEntry, error) {
-	count, err := readInt32(b, p, e)
-	if err != nil || count < 0 || int64(count) > int64(len(b)-*p)/ccacheTypedDataMinSize {
-		return nil, errors.New("invalid authorization data count")
+	count, err := readTypedDataCount(b, p, e, "authorization data")
+	if err != nil {
+		return nil, err
 	}
-	authData := make([]types.AuthorizationDataEntry, int(count))
+	authData := make([]types.AuthorizationDataEntry, count)
 	for i := range authData {
 		authData[i], err = readAuthDataEntry(b, p, e)
 		if err != nil {
@@ -309,7 +317,7 @@ func (c *CCache) GetClientPrincipalName() types.PrincipalName {
 	return c.DefaultPrincipal.PrincipalName
 }
 
-// GetClientRealm returns the reals of the client the credentials cache is for.
+// GetClientRealm returns the realm of the client the credentials cache is for.
 func (c *CCache) GetClientRealm() string {
 	if c == nil {
 		return ""

@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	configRealm    = "X-CACHECONF:"
-	tgtServiceName = "krbtgt"
+	configRealm      = "X-CACHECONF:"
+	configDataPrefix = "krb5_ccache_conf_data"
+	tgtServiceName   = "krbtgt"
 )
 
 // NewCCache creates an empty version 4 credential cache.
@@ -49,7 +50,7 @@ func (c *CCache) SetConfig(key, principalName, value string) error {
 	if key == "" {
 		return errors.New("credential cache config key is empty")
 	}
-	components := []string{"krb5_ccache_conf_data", key}
+	components := []string{configDataPrefix, key}
 	if principalName != "" {
 		components = append(components, principalName)
 	}
@@ -79,7 +80,7 @@ func (c *CCache) SetConfig(key, principalName, value string) error {
 
 // GetConfig retrieves an X-CACHECONF value.
 func (c *CCache) GetConfig(key, principalName string) (string, bool) {
-	components := []string{"krb5_ccache_conf_data", key}
+	components := []string{configDataPrefix, key}
 	if principalName != "" {
 		components = append(components, principalName)
 	}

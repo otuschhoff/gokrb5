@@ -1,5 +1,32 @@
 # Changelog
 
+## [v9.5.6] - 2026-12-16
+
+### Security, Allocation & Code Quality Improvements
+
+- **Plaintext DER & KDF buffer zeroing** (`v9/messages`, `v9/pkinit`):
+  - Zeroed marshaled plaintext DER buffers after encryption in `APRep`,
+    `KRBPriv`, and `KRBCred`, and cleared decrypted DER buffers on unmarshal
+    errors in `APRep`, `APReq`, `ASRep`, `TGSRep`, `KRBCred`, `KRBPriv`, and
+    `Ticket`.
+  - Replaced per-iteration slice allocations in `pkinit.DeriveLegacyReplyKey`
+    with a single preallocated buffer cleared via `defer clear(input)`.
+- **ASN.1 length encoding & slice preallocation** (`v9/internal/asn1tools`,
+  `v9/client`):
+  - Rewrote `asn1tools.MarshalLengthBytes` using a stack `[9]byte` buffer and
+    bit-shifts, eliminating repeated prepend allocations and integer overflow
+    risk.
+  - Preallocated `js` in `(*sessions).JSON()` when sessions are present.
+- **Deduplication & cleanup** (`v9/pkinit`, `v9/cmd`, `v9/credentials`,
+  `v9/types`):
+  - Removed the single-function `v9/pkinit/certpool.go` wrapper in favor of
+    `policy.Intermediates.Clone()`.
+  - Deduplicated `displayCacheName` into `krbcli.DisplayCacheName` across
+    `gokinit` and `goklist`.
+  - Extracted `readTypedDataCount` and `configDataPrefix` in `v9/credentials`,
+    and fixed minor error/doc typos in `v9/types/pa_data.go` and
+    `v9/credentials/ccache.go`.
+
 ## [v9.5.5] - 2026-12-16
 
 ### Security, Allocation & Code Quality Improvements

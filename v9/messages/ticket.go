@@ -233,6 +233,7 @@ func (t *Ticket) Decrypt(key types.EncryptionKey) error {
 	var denc EncTicketPart
 	err = denc.Unmarshal(b)
 	if err != nil {
+		clear(b)
 		return fmt.Errorf("error unmarshaling encrypted part: %w", err)
 	}
 	t.DecryptedEncPart = denc

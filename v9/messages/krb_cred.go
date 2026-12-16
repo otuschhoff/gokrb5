@@ -135,6 +135,7 @@ func (k *KRBCred) EncryptEncPart(key types.EncryptionKey) error {
 	if err != nil {
 		return err
 	}
+	defer clear(b)
 	k.EncPart, err = crypto.GetEncryptedData(b, key, keyusage.KRB_CRED_ENCPART, 0)
 	if err != nil {
 		return krberror.Errorf(err, krberror.EncryptingError, "error encrypting KRB_CRED EncPart")
@@ -145,6 +146,7 @@ func (k *KRBCred) EncryptEncPart(key types.EncryptionKey) error {
 // DecryptEncPart decrypts the encrypted part of a KRB_CRED.
 func (k *KRBCred) DecryptEncPart(key types.EncryptionKey) error {
 	var b []byte
+	decrypted := false
 	if k.EncPart.EType == 0 {
 		b = k.EncPart.Cipher
 	} else {
@@ -153,10 +155,14 @@ func (k *KRBCred) DecryptEncPart(key types.EncryptionKey) error {
 		if err != nil {
 			return krberror.Errorf(err, krberror.DecryptingError, "error decrypting KRB_CRED EncPart")
 		}
+		decrypted = true
 	}
 	var denc EncKrbCredPart
 	err := denc.Unmarshal(b)
 	if err != nil {
+		if decrypted {
+			clear(b)
+		}
 		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling encrypted part of KRB_CRED")
 	}
 	k.DecryptedEncPart = denc

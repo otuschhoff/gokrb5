@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/assert"
 
 	"github.com/otuschhoff/gokrb5/v9/client"
+	"github.com/otuschhoff/gokrb5/v9/cmd/internal/krbcli"
 	"github.com/otuschhoff/gokrb5/v9/config"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
@@ -370,8 +371,9 @@ func TestLoadPKINITSettingsRejectsInvalidConfiguration(t *testing.T) {
 }
 
 func TestGokinitPureHelpers(t *testing.T) {
-	if displayCacheName("/tmp/ccache") != "FILE:/tmp/ccache" || displayCacheName("MEMORY:cache") != "MEMORY:cache" {
-		t.Fatal("displayCacheName returned an unexpected value")
+	if krbcli.DisplayCacheName("/tmp/ccache") != "FILE:/tmp/ccache" ||
+		krbcli.DisplayCacheName("MEMORY:cache") != "MEMORY:cache" {
+		t.Fatal("DisplayCacheName returned an unexpected value")
 	}
 	var stderr bytes.Buffer
 	code := fail(&stderr, errors.New("failure"), "testing")
@@ -440,7 +442,7 @@ func TestVerboseCacheOutput(t *testing.T) {
 		t.Fatalf("write cache = %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
 	assert.Contains(t, stdout.String(), "Authenticated to Kerberos v5")
-	assert.Contains(t, stdout.String(), "Using default cache: "+displayCacheName(cachePath))
+	assert.Contains(t, stdout.String(), "Using default cache: "+krbcli.DisplayCacheName(cachePath))
 	if code := writeCache(cl, t.TempDir(), false, io.Discard, &stderr); code != 1 {
 		t.Fatalf("directory cache write = %d", code)
 	}

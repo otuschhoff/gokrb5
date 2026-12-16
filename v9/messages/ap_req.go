@@ -94,6 +94,7 @@ func (a *APReq) DecryptAuthenticatorWithKeyUsage(sessionKey types.EncryptionKey,
 	}
 	err := a.Authenticator.Unmarshal(ab)
 	if err != nil {
+		clear(ab)
 		return fmt.Errorf("error unmarshaling authenticator: %w", err)
 	}
 	return nil

@@ -567,7 +567,7 @@ func writeCache(cl *client.Client, cacheName string, verbose bool, stdout, stder
 		return fail(stderr, err, "while storing credentials")
 	}
 	if verbose {
-		if _, err := fmt.Fprintf(stdout, "Using default cache: %s\n", displayCacheName(cacheName)); err != nil {
+		if _, err := fmt.Fprintf(stdout, "Using default cache: %s\n", krbcli.DisplayCacheName(cacheName)); err != nil {
 			return fail(stderr, err, "while reporting cached credentials")
 		}
 		if _, err := fmt.Fprintf(stdout, "Using principal: %s@%s\n",
@@ -594,14 +594,6 @@ func renewCredentials(cacheName string, cfg *config.Config, verbose bool, stdout
 		return fail(stderr, err, "while renewing credentials")
 	}
 	return writeCache(cl, cacheName, verbose, stdout, stderr)
-}
-
-func displayCacheName(name string) string {
-	prefix, _, _ := strings.Cut(name, "/")
-	if strings.Contains(prefix, ":") {
-		return name
-	}
-	return "FILE:" + name
 }
 
 func fail(stderr io.Writer, err error, context string) int {

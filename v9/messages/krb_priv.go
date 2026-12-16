@@ -94,8 +94,10 @@ func (k *KRBPriv) EncryptEncPart(key types.EncryptionKey) error {
 	if err != nil {
 		return fmt.Errorf("encode KRB-PRIV encrypted part: %w", err)
 	}
-	b = asn1tools.AddASNAppTag(b, asnapptag.EncKrbPrivPart)
-	k.EncPart, err = crypto.GetEncryptedData(b, key, keyusage.KRB_PRIV_ENCPART, 1)
+	defer clear(b)
+	tagged := asn1tools.AddASNAppTag(b, asnapptag.EncKrbPrivPart)
+	defer clear(tagged)
+	k.EncPart, err = crypto.GetEncryptedData(tagged, key, keyusage.KRB_PRIV_ENCPART, 1)
 	if err != nil {
 		return fmt.Errorf("encrypt KRB-PRIV encrypted part: %w", err)
 	}
@@ -110,6 +112,7 @@ func (k *KRBPriv) DecryptEncPart(key types.EncryptionKey) error {
 	}
 	err = k.DecryptedEncPart.Unmarshal(b)
 	if err != nil {
+		clear(b)
 		return fmt.Errorf("error unmarshaling encrypted part: %w", err)
 	}
 	return nil

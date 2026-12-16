@@ -34,6 +34,9 @@ func (s *sessions) JSON() (string, error) {
 	s.mux.RLock()
 	defer s.mux.RUnlock()
 	var js []jsonSession
+	if len(s.Entries) > 0 {
+		js = make([]jsonSession, 0, len(s.Entries))
+	}
 	keys := make([]string, 0, len(s.Entries))
 	for k := range s.Entries {
 		keys = append(keys, k)

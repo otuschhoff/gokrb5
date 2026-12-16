@@ -58,7 +58,7 @@ func GetPAEncTSEncAsnMarshalledAt(t time.Time) ([]byte, error) {
 	}
 	b, err := asn1.Marshal(p)
 	if err != nil {
-		return b, fmt.Errorf("error mashaling PAEncTSEnc: %w", err)
+		return b, fmt.Errorf("error marshaling PAEncTSEnc: %w", err)
 	}
 	return b, nil
 }

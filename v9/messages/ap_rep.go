@@ -115,6 +115,7 @@ func (a *APRep) EncryptEncPart(key types.EncryptionKey) error {
 	if err != nil {
 		return err
 	}
+	defer clear(b)
 	a.EncPart, err = crypto.GetEncryptedData(b, key, keyusage.AP_REP_ENCPART, 0)
 	if err != nil {
 		return krberror.Errorf(err, krberror.EncryptingError, "error encrypting AP_REP encrypted part")
@@ -129,6 +130,7 @@ func (a *APRep) DecryptEncPart(key types.EncryptionKey) error {
 		return krberror.Errorf(err, krberror.DecryptingError, "error decrypting AP_REP encrypted part")
 	}
 	if err := a.DecryptedEncPart.Unmarshal(b); err != nil {
+		clear(b)
 		return err
 	}
 	return nil

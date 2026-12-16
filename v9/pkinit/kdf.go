@@ -116,17 +116,20 @@ func DeriveLegacyReplyKey(sharedSecret, clientNonce, serverNonce []byte, etypeID
 	if seedBits <= 0 || seedBits%bitsPerByte != 0 {
 		return types.EncryptionKey{}, fmt.Errorf("PKINIT enctype %d has invalid key seed length %d", etypeID, seedBits)
 	}
-	input := make([]byte, 0, len(sharedSecret)+len(clientNonce)+len(serverNonce))
-	input = append(input, sharedSecret...)
-	input = append(input, clientNonce...)
-	input = append(input, serverNonce...)
+	input := make([]byte, 1+len(sharedSecret)+len(clientNonce)+len(serverNonce))
+	offset := 1
+	offset += copy(input[offset:], sharedSecret)
+	offset += copy(input[offset:], clientNonce)
+	copy(input[offset:], serverNonce)
+	defer clear(input)
 	seedBytes := seedBits / bitsPerByte
 	seed := make([]byte, 0, seedBytes)
 	for counter := 0; len(seed) < seedBytes; counter++ {
 		if counter > math.MaxUint8 {
 			return types.EncryptionKey{}, errors.New("PKINIT legacy KDF output is too long")
 		}
-		digest := sha1.Sum(append([]byte{byte(counter)}, input...)) // #nosec G401 -- RFC 4556 octetstring2key.
+		input[0] = byte(counter)
+		digest := sha1.Sum(input) // #nosec G401 -- RFC 4556 octetstring2key.
 		seed = append(seed, digest[:]...)
 	}
 	seed = seed[:seedBytes]

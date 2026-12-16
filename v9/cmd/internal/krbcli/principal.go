@@ -13,6 +13,16 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 )
 
+// DisplayCacheName formats a credential cache path with a FILE: prefix when
+// no explicit cache type prefix is present.
+func DisplayCacheName(name string) string {
+	prefix, _, _ := strings.Cut(name, "/")
+	if strings.Contains(prefix, ":") {
+		return name
+	}
+	return "FILE:" + name
+}
+
 // ResolvePrincipal applies kinit's explicit, cache, keytab, and local-user defaults.
 func ResolvePrincipal(
 	value, cacheName string, keytabLogin, enterprise bool, cfg *config.Config,

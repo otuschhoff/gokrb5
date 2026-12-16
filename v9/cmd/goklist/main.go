@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/cmd/internal/krbcli"
@@ -143,7 +142,7 @@ func cacheStatus(entries []*credentials.Credential, now time.Time) int {
 }
 
 func writeCacheHeader(stdout, stderr io.Writer, name string, principal credentials.Principal) int {
-	if _, err := fmt.Fprintf(stdout, "Ticket cache: %s\n", displayCacheName(name)); err != nil {
+	if _, err := fmt.Fprintf(stdout, "Ticket cache: %s\n", krbcli.DisplayCacheName(name)); err != nil {
 		return fail(stderr, err, false)
 	}
 	if _, err := fmt.Fprintf(stdout, "Default principal: %s\n\n", principalString(principal)); err != nil {
@@ -193,14 +192,6 @@ func principalString(principal credentials.Principal) string {
 
 func formatTime(value time.Time) string {
 	return value.Local().Format("01/02/06 15:04:05")
-}
-
-func displayCacheName(name string) string {
-	prefix, _, _ := strings.Cut(name, "/")
-	if strings.Contains(prefix, ":") {
-		return name
-	}
-	return "FILE:" + name
 }
 
 func fail(stderr io.Writer, err error, silent bool) int {

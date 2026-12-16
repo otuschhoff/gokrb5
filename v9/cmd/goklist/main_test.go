@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
+	"github.com/otuschhoff/gokrb5/v9/cmd/internal/krbcli"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/internal/test/testdata"
@@ -140,7 +141,7 @@ func TestListCacheFixtureWithEtypesAndPositionalName(t *testing.T) {
 		t.Fatalf("fixture listing = %d, %q", code, stderr.String())
 	}
 	assert.Contains(t, stdout.String(), "Etype (skey, tkt):")
-	assert.Contains(t, stdout.String(), "Ticket cache: "+displayCacheName(path))
+	assert.Contains(t, stdout.String(), "Ticket cache: "+krbcli.DisplayCacheName(path))
 }
 
 func TestListCacheReportsOutputFailure(t *testing.T) {
@@ -217,10 +218,10 @@ func TestListDefaultCache(t *testing.T) {
 	t.Setenv("KRB5CCNAME", "")
 	var stdout, stderr bytes.Buffer
 	code := run(nil, &stdout, &stderr)
-	if code != 0 || !strings.Contains(stdout.String(), "Ticket cache: "+displayCacheName(cachePath)) {
+	if code != 0 || !strings.Contains(stdout.String(), "Ticket cache: "+krbcli.DisplayCacheName(cachePath)) {
 		t.Fatalf("default cache = %d, %q, %q", code, stdout.String(), stderr.String())
 	}
-	if displayCacheName("MEMORY:cache") != "MEMORY:cache" {
+	if krbcli.DisplayCacheName("MEMORY:cache") != "MEMORY:cache" {
 		t.Fatal("typed cache name was modified")
 	}
 }

@@ -268,6 +268,7 @@ func (k *ASRep) DecryptEncPartWithKey(key types.EncryptionKey) error {
 	var denc EncKDCRepPart
 	err = denc.Unmarshal(b)
 	if err != nil {
+		clear(b)
 		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling decrypted encpart of AS_REP")
 	}
 	k.DecryptedEncPart = denc
@@ -433,6 +434,7 @@ func (k *TGSRep) DecryptEncPartWithKeyUsage(key types.EncryptionKey, usage uint3
 	var denc EncKDCRepPart
 	err = denc.Unmarshal(b)
 	if err != nil {
+		clear(b)
 		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling encrypted part")
 	}
 	k.DecryptedEncPart = denc

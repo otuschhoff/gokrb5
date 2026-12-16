@@ -63,7 +63,7 @@ func ValidateCertificateChain(signed *VerifiedSignedData, policy CertificateChai
 	}
 	intermediates := x509.NewCertPool()
 	if policy.Intermediates != nil {
-		intermediates = cloneCertPool(policy.Intermediates)
+		intermediates = policy.Intermediates.Clone()
 	}
 	for _, certificate := range signed.Certificates {
 		if !bytes.Equal(certificate.Raw, signed.Signer.Raw) {
