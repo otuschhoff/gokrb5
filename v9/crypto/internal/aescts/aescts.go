@@ -32,7 +32,9 @@ func Encrypt(key, iv, plaintext []byte) ([]byte, []byte, error) {
 			out[i] ^= iv[i]
 		}
 		block.Encrypt(out, out)
-		return out, out, nil
+		nextIV := make([]byte, aes.BlockSize)
+		copy(nextIV, out)
+		return nextIV, out, nil
 	}
 
 	paddedLen := ((plainLen + aes.BlockSize - 1) / aes.BlockSize) * aes.BlockSize
@@ -41,16 +43,12 @@ func Encrypt(key, iv, plaintext []byte) ([]byte, []byte, error) {
 	cipher.NewCBCEncrypter(block, iv).CryptBlocks(out, out)
 
 	// Swap the last two ciphertext blocks in-place (CS3).
-	penultStart := paddedLen - 2*aes.BlockSize
-	lastStart := paddedLen - aes.BlockSize
-	var tmp [aes.BlockSize]byte
-	copy(tmp[:], out[penultStart:lastStart])
-	copy(out[penultStart:lastStart], out[lastStart:paddedLen])
-	copy(out[lastStart:paddedLen], tmp[:])
+	swapLastTwoBlocks(out)
 
 	// The next IV is the encrypted form of the last plaintext block (now at penultStart).
+	penultStart := paddedLen - 2*aes.BlockSize
 	nextIV := make([]byte, aes.BlockSize)
-	copy(nextIV, out[penultStart:lastStart])
+	copy(nextIV, out[penultStart:penultStart+aes.BlockSize])
 	return nextIV, out[:plainLen], nil
 }
 
@@ -83,15 +81,19 @@ func decryptAligned(block cipher.Block, iv, ciphertext []byte) []byte {
 	out := make([]byte, ctLen)
 	copy(out, ciphertext)
 	if ctLen > aes.BlockSize {
-		penultStart := ctLen - 2*aes.BlockSize
-		lastStart := ctLen - aes.BlockSize
-		var tmp [aes.BlockSize]byte
-		copy(tmp[:], out[penultStart:lastStart])
-		copy(out[penultStart:lastStart], out[lastStart:ctLen])
-		copy(out[lastStart:ctLen], tmp[:])
+		swapLastTwoBlocks(out)
 	}
 	cipher.NewCBCDecrypter(block, iv).CryptBlocks(out, out)
 	return out
+}
+
+func swapLastTwoBlocks(buf []byte) {
+	penultStart := len(buf) - 2*aes.BlockSize
+	lastStart := len(buf) - aes.BlockSize
+	var tmp [aes.BlockSize]byte
+	copy(tmp[:], buf[penultStart:lastStart])
+	copy(buf[penultStart:lastStart], buf[lastStart:])
+	copy(buf[lastStart:], tmp[:])
 }
 
 func decryptUnaligned(block cipher.Block, iv, ciphertext []byte) []byte {

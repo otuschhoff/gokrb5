@@ -7,7 +7,11 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 )
 
-const prfconstant = "prf"
+const (
+	prfconstant   = "prf"
+	des3KeyBytes  = 24
+	maxDigestSize = 64
+)
 
 // DeriveRandom implements the RFC 3961 function
 // DR(Key, Constant) = k-truncate(E(Key, Constant, initial-cipher-state)).
@@ -61,11 +65,10 @@ func RandomToKey(b []byte) []byte {
 
 // DES3RandomToKey returns a key from the bytes provided according to the definition in RFC 3961 for DES3 etypes.
 func DES3RandomToKey(b []byte) []byte {
-	r := fixWeakKey(stretch56Bits(b[:7]))
-	r2 := fixWeakKey(stretch56Bits(b[7:14]))
-	r = append(r, r2...)
-	r3 := fixWeakKey(stretch56Bits(b[14:21]))
-	r = append(r, r3...)
+	r := make([]byte, 0, des3KeyBytes)
+	r = append(r, fixWeakKey(stretch56Bits(b[:7]))...)
+	r = append(r, fixWeakKey(stretch56Bits(b[7:14]))...)
+	r = append(r, fixWeakKey(stretch56Bits(b[14:21]))...)
 	return r
 }
 
@@ -76,7 +79,9 @@ func DES3StringToKey(secret, salt string, e etype.EType) ([]byte, error) {
 	if len(folded) == 0 {
 		return nil, fmt.Errorf("invalid n-fold input for key seed size %d", e.GetKeySeedBitLength())
 	}
+	defer clear(folded)
 	tkey := e.RandomToKey(folded)
+	defer clear(tkey)
 	key, err := e.DeriveKey(tkey, []byte("kerberos"))
 	if err != nil {
 		return key, fmt.Errorf("derive des3 protocol key: %w", err)
@@ -92,11 +97,13 @@ func PseudoRandom(key, b []byte, e etype.EType) ([]byte, error) {
 	if blockSize <= 0 || blockSize > h.Size() {
 		return nil, fmt.Errorf("invalid pseudo-random block size %d for enctype %d", blockSize, e.GetETypeID())
 	}
-	tmp := h.Sum(nil)[:blockSize]
+	var sumBuf [maxDigestSize]byte
+	tmp := h.Sum(sumBuf[:0])[:blockSize]
 	k, err := e.DeriveKey(key, []byte(prfconstant))
 	if err != nil {
 		return []byte{}, fmt.Errorf("derive prf key: %w", err)
 	}
+	defer clear(k)
 	_, prf, err := e.EncryptData(k, tmp)
 	if err != nil {
 		return []byte{}, fmt.Errorf("encrypt prf block: %w", err)

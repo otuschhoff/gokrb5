@@ -35,6 +35,7 @@ type SessionMessageFramer struct {
 	expectedMediaType   string
 	maxPlaintextSize    int
 	boundary            string
+	contentType         string
 }
 
 // NewSessionMessageFramer creates a framer bound to protector, the expected
@@ -61,6 +62,11 @@ func NewSessionMessageFramer(
 		expectedMediaType:   strings.ToLower(mediaType),
 		maxPlaintextSize:    maxPlaintextSize,
 		boundary:            defaultEncryptedBoundary,
+		contentType: fmt.Sprintf(
+			`multipart/encrypted;protocol=%q;boundary=%q`,
+			SessionEncryptedProtocol,
+			defaultEncryptedBoundary,
+		),
 	}, nil
 }
 
@@ -117,12 +123,6 @@ func (f *SessionMessageFramer) Seal(plaintext []byte) (string, []byte, error) {
 		return "", nil, fmt.Errorf("wrap header length %d exceeds uint32", len(header))
 	}
 
-	contentType := fmt.Sprintf(
-		`multipart/encrypted;protocol=%q;boundary=%q`,
-		SessionEncryptedProtocol,
-		f.boundary,
-	)
-
 	var buf bytes.Buffer
 	buf.Grow(len(header) + len(payload) + estimatedMIMEHeaderBytes)
 	buf.WriteString("--")
@@ -147,7 +147,7 @@ func (f *SessionMessageFramer) Seal(plaintext []byte) (string, []byte, error) {
 	buf.WriteString(f.boundary)
 	buf.WriteString("--\r\n")
 
-	return contentType, buf.Bytes(), nil
+	return f.contentType, buf.Bytes(), nil
 }
 
 // Open validates the multipart/encrypted HTTP Content-Type and body, decrypts

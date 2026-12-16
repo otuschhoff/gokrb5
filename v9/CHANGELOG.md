@@ -1,5 +1,22 @@
 # Changelog
 
+## [v9.5.9] - 2026-12-16
+
+### Security & Allocation Improvements
+
+- **RFC 3961 key zeroing & allocation cleanup** (`v9/crypto/rfc3961`):
+  - Zeroed intermediate n-folded seed and temporary key in `DES3StringToKey`,
+    and zeroed the derived PRF key in `PseudoRandom`.
+  - Preallocated the 24-byte key slice in `DES3RandomToKey` and used a stack
+    digest buffer in `PseudoRandom`.
+- **AES-CTS IV isolation & block-swap deduplication** (`v9/crypto/internal/aescts`):
+  - Returned an independent `nextIV` slice for single-block inputs so `nextIV`
+    and `ciphertext` never alias.
+  - Extracted `swapLastTwoBlocks` shared by `Encrypt` and `decryptAligned`.
+- **HTTP session framing allocation cleanup** (`v9/spnego`):
+  - Precomputed `contentType` once in `NewSessionMessageFramer` instead of
+    formatting it on every `(*SessionMessageFramer).Seal` call.
+
 ## [v9.5.8] - 2026-12-16
 
 ### Security, Allocation & Concurrency Improvements
