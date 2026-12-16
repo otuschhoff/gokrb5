@@ -257,6 +257,7 @@ jobs:
 
       - name: Start integration test dependencies
         run: |
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources
           sudo apt-get update
           if ! apt-cache show krb5-user >/dev/null 2>&1; then
             . /etc/os-release
