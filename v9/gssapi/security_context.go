@@ -223,6 +223,7 @@ func (context *SecurityContext) AppendWrap(dst, message []byte, confidential boo
 		return nil, err
 	}
 	checksumInput := make([]byte, len(message)+HdrLen)
+	defer clear(checksumInput)
 	copy(checksumInput, message)
 	writeWrapHeader(checksumInput[len(message):], flags, 0, 0, context.sendSequence)
 	checksum, err := enctype.GetChecksumHash(context.key.KeyValue, checksumInput, context.sendSealUsage())

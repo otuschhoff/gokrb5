@@ -2,7 +2,7 @@ package rfc4757
 
 import (
 	"encoding/binary"
-	"errors"
+	"unicode/utf16"
 	"unicode/utf8"
 
 	// #nosec G506 -- RFC 4757 specifies MD4 for legacy string-to-key.
@@ -12,17 +12,20 @@ import (
 
 const passwordCodeUnitBytes = 2
 
-// StringToKey returns a key derived from the string provided according to the definition in RFC 4757.
+// StringToKey returns a key derived from the secret provided according to the definition in RFC 4757.
 func StringToKey(secret []byte) ([]byte, error) {
-	b := make([]byte, len(secret)*passwordCodeUnitBytes)
-	defer clear(b)
-	for i := 0; i < len(secret); {
-		r, size := utf8.DecodeRune(secret[i:])
-		if r > 0xffff {
-			return []byte{}, errors.New("character could not be encoded")
+	b := make([]byte, 0, len(secret)*passwordCodeUnitBytes)
+	defer func() { clear(b[:cap(b)]) }()
+	for len(secret) > 0 {
+		r, size := utf8.DecodeRune(secret)
+		secret = secret[size:]
+		if r <= 0xffff {
+			b = binary.LittleEndian.AppendUint16(b, uint16(r)) // #nosec G115 -- r is bounded to [0,0xffff].
+			continue
 		}
-		binary.LittleEndian.PutUint16(b[passwordCodeUnitBytes*i:], uint16(r)) // #nosec G115 -- r is bounded to [0,0xffff].
-		i += size
+		r1, r2 := utf16.EncodeRune(r)
+		b = binary.LittleEndian.AppendUint16(b, uint16(r1)) // #nosec G115 -- UTF-16 surrogate code unit.
+		b = binary.LittleEndian.AppendUint16(b, uint16(r2)) // #nosec G115 -- UTF-16 surrogate code unit.
 	}
 	h := md4.New() // #nosec G406 -- RFC 4757 section 2 fixes the password-to-key digest.
 	h.Write(b)

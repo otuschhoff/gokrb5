@@ -111,7 +111,7 @@ A non-nil configuration must be passed; constructors validate inputs and return 
 ```go
 import "github.com/otuschhoff/gokrb5/v9/client"
 
-cl, err := client.NewWithPassword("username", "REALM.COM", "password", cfg)
+cl, err := client.NewWithPassword("username", "REALM.COM", []byte("password"), cfg)
 cl, err := client.NewWithKeytab("username", "REALM.COM", kt, cfg)
 ```
 Optional settings are typed `client.Option` values defined in `client/settings.go` (including `client.Logger(*slog.Logger)`, `client.WithDialer`, `client.WithHTTPClient`, and `client.WithAttemptTimeout`).
@@ -205,7 +205,7 @@ random HttpOnly cookie for up to two minutes.
 The client can armor AS exchanges with an existing TGT and session key:
 
 ```go
-cl, err := client.NewWithPassword("username", "REALM.COM", "password", cfg,
+cl, err := client.NewWithPassword("username", "REALM.COM", []byte("password"), cfg,
 	client.FASTArmor(armorTGT, armorSessionKey),
 )
 ```
@@ -213,7 +213,7 @@ cl, err := client.NewWithPassword("username", "REALM.COM", "password", cfg,
 When the armor identity differs from the client identity, provide it explicitly:
 
 ```go
-cl, err := client.NewWithPassword("username", "REALM.COM", "password", cfg,
+cl, err := client.NewWithPassword("username", "REALM.COM", []byte("password"), cfg,
 	client.FASTArmorWithIdentity(armorTGT, armorSessionKey, armorPrincipal, armorRealm),
 )
 ```
@@ -253,7 +253,7 @@ required:
 
 ```go
 httpClient := &http.Client{Transport: transport, Timeout: 10 * time.Second}
-cl, err := client.NewWithPassword("username", "EXAMPLE.ORG", "password", cfg,
+cl, err := client.NewWithPassword("username", "EXAMPLE.ORG", []byte("password"), cfg,
 	client.KKDCPClient(httpClient),
 )
 ```
@@ -403,10 +403,12 @@ kt, err := keytab.Load("/path/to/file.keytab")
 if err != nil {
 	panic(err.Error())
 }
-cl, err := client.NewWithKeytab("username", "REALM.COM", kt)
-cl.WithConfig(cfg)
+cl, err := client.NewWithKeytab("username", "REALM.COM", kt, cfg)
+if err != nil {
+	panic(err.Error())
+}
 
-ok, err := cl.ChangePasswd("newpassword")
+ok, err := cl.ChangePasswd([]byte("newpassword"))
 if err != nil {
 	panic(err.Error())
 }

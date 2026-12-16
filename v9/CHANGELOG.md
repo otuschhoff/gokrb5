@@ -1,5 +1,25 @@
 # Changelog
 
+## [v9.7.0] - 2026-12-16
+
+### Fixes & Hardening
+
+- **RFC 4757 UTF-16LE encoding** (`v9/crypto/rfc4757`):
+  - Fixed `StringToKey` encoding for multi-byte UTF-8 passwords (including
+    surrogate pairs via `utf16.EncodeRune`) so UTF-16LE code units are appended
+    contiguously and the full buffer capacity is cleared via `clear(...)`.
+- **Additional secret zeroing & guardrails** (`v9/client`, `v9/gssapi`,
+  `v9/krberror`, `v9/config`):
+  - Zeroed the temporary password slice returned by `cl.credentials.Password()`
+    in `(*client.Client).Key`.
+  - Zeroed `checksumInput` buffers on the non-confidential `AppendWrap` and
+    `wrapSplitIntegrity` paths in `v9/gssapi`.
+  - Guarded `e.Kind == nil` in `(*krberror.Error).Is` and simplified
+    `randServOrder` in `v9/config/hosts.go` with `slices.Clone`.
+- **Documentation** (`v9/USAGE.md`):
+  - Updated `NewWithPassword`, `NewWithKeytab`, and `ChangePasswd` examples to
+    match the `[]byte` password and constructor signatures.
+
 ## [v9.6.0] - 2026-12-16
 
 ### API & Security Improvements

@@ -91,6 +91,7 @@ func (context *SecurityContext) wrapSplitIntegrity(message []byte, enctype etype
 
 	flags := context.senderFlags(false)
 	checksumInput := make([]byte, len(message)+HdrLen)
+	defer clear(checksumInput)
 	copy(checksumInput, message)
 	writeWrapHeader(checksumInput[len(message):], flags, 0, 0, context.sendSequence)
 

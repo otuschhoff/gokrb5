@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/big"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -154,11 +155,11 @@ func randServOrder(ks []string) []string {
 	if len(ks) == 0 {
 		return nil
 	}
-	ordered := append(make([]string, 0, len(ks)), ks...)
+	ordered := slices.Clone(ks)
 	for i := len(ordered) - 1; i > 0; i-- {
 		index, err := crand.Int(crand.Reader, big.NewInt(int64(i+1)))
 		if err != nil {
-			return append(make([]string, 0, len(ks)), ks...)
+			return slices.Clone(ks)
 		}
 		j := int(index.Int64())
 		ordered[i], ordered[j] = ordered[j], ordered[i]

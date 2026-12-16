@@ -315,7 +315,9 @@ func (cl *Client) Key(etype etype.EType, kvno int, krberr *messages.KRBError) (t
 		}
 		cname, realm = krberr.CName, krberr.CRealm
 	}
-	key, _, err := crypto.GetKeyFromPassword(cl.credentials.Password(), cname, realm, etype.GetETypeID(), paData)
+	pw := cl.credentials.Password()
+	defer clear(pw)
+	key, _, err := crypto.GetKeyFromPassword(pw, cname, realm, etype.GetETypeID(), paData)
 	if err != nil {
 		return key, 0, fmt.Errorf("derive key from password: %w", err)
 	}

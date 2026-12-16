@@ -127,7 +127,7 @@ func (e *Error) Unwrap() error {
 
 // Is matches target against e.Kind.
 func (e *Error) Is(target error) bool {
-	if e == nil {
+	if e == nil || e.Kind == nil {
 		return false
 	}
 	return target == e.Kind
