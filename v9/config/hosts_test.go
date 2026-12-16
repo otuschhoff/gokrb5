@@ -31,15 +31,15 @@ func TestConfig_GetKDCsUsesConfiguredKDC(t *testing.T) {
 		t.Fatalf("Error loading config: %v", err)
 	}
 
-	count, kdcs, err := c.GetKDCs("TEST.GOKRB5", false)
+	kdcs, err := c.GetKDCs("TEST.GOKRB5", false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if count != 1 {
-		t.Fatalf("expected 1 but received %d", count)
+	if len(kdcs) != 1 {
+		t.Fatalf("expected 1 but received %d", len(kdcs))
 	}
-	if kdcs[1] != "kdc2b.test.gokrb5:88" {
-		t.Fatalf("expected kdc2b.test.gokrb5:88 but received %s", kdcs[1])
+	if kdcs[0] != "kdc2b.test.gokrb5:88" {
+		t.Fatalf("expected kdc2b.test.gokrb5:88 but received %s", kdcs[0])
 	}
 }
 
@@ -65,10 +65,9 @@ func TestGetKDCsUsesADSiteDiscoveryOrder(t *testing.T) {
 	c := New()
 	c.LibDefaults.DNSLookupKDC = true
 	c.LibDefaults.ADSite = "HQ"
-	count, kdcs, err := c.getKDCs("EXAMPLE.ORG", true, lookup)
+	kdcs, err := c.getKDCs("EXAMPLE.ORG", true, lookup)
 	assert.NoError(t, err)
-	assert.Equal(t, 3, count)
-	assert.Equal(t, map[int]string{1: "zulu.example.org:88", 2: "alpha.example.org:88", 3: "backup.example.org:188"}, kdcs)
+	assert.Equal(t, []string{"zulu.example.org:88", "alpha.example.org:88", "backup.example.org:188"}, kdcs)
 	assert.Equal(t, []string{
 		"kerberos/tcp/HQ._sites.dc._msdcs.EXAMPLE.ORG",
 		"kerberos/tcp/dc._msdcs.EXAMPLE.ORG",
@@ -91,10 +90,9 @@ func TestGetKpasswdServersFallsBackAfterLookupError(t *testing.T) {
 	}
 	c := New()
 	c.LibDefaults.DNSLookupKDC = true
-	count, servers, err := c.getKpasswdServers("EXAMPLE.ORG", true, lookup)
+	servers, err := c.getKpasswdServers("EXAMPLE.ORG", true, lookup)
 	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-	assert.Equal(t, map[int]string{1: adminTarget + ":749"}, servers)
+	assert.Equal(t, []string{adminTarget + ":749"}, servers)
 	assert.Equal(t, []string{"kpasswd/tcp/EXAMPLE.ORG", "kerberos-adm/tcp/EXAMPLE.ORG"}, queries)
 }
 
@@ -105,7 +103,7 @@ func TestHostDiscoveryRetainsLastLookupError(t *testing.T) {
 	lastErr := errors.New("last SRV lookup failed")
 	for _, tt := range []struct {
 		name        string
-		discover    func(*Config, string, bool, srvLookup) (int, map[int]string, error)
+		discover    func(*Config, string, bool, srvLookup) ([]string, error)
 		lookupErrs  []error
 		wantQueries []string
 	}{
@@ -141,11 +139,10 @@ func TestHostDiscoveryRetainsLastLookupError(t *testing.T) {
 			cfg := New()
 			cfg.LibDefaults.DNSLookupKDC = true
 			cfg.LibDefaults.ADSite = "HQ"
-			count, hosts, err := tt.discover(cfg, "EXAMPLE.ORG", false, lookup)
+			hosts, err := tt.discover(cfg, "EXAMPLE.ORG", false, lookup)
 			assert.Equal(t, tt.wantQueries, queries)
 			assert.Same(t, lastErr, err)
-			assert.Zero(t, count)
-			assert.Equal(t, map[int]string{}, hosts)
+			assert.Empty(t, hosts)
 		})
 	}
 }
@@ -165,15 +162,13 @@ func TestHostDiscoveryWithNoSRVRecords(t *testing.T) {
 		return "", nil, nil
 	}
 
-	count, hosts, err := cfg.getKDCs("", false, lookup)
+	hosts, err := cfg.getKDCs("", false, lookup)
 	assert.EqualError(t, err, "no KDC SRV records found for realm "+realmName)
-	assert.Zero(t, count)
-	assert.Equal(t, map[int]string{}, hosts)
+	assert.Empty(t, hosts)
 
-	count, hosts, err = cfg.getKpasswdServers(realmName, false, lookup)
+	hosts, err = cfg.getKpasswdServers(realmName, false, lookup)
 	assert.EqualError(t, err, "no kpasswd or kadmin SRV records found for realm "+realmName)
-	assert.Zero(t, count)
-	assert.Equal(t, map[int]string{}, hosts)
+	assert.Empty(t, hosts)
 }
 
 func TestGetKpasswdServersDoesNotOverwriteConfigStorage(t *testing.T) {
@@ -188,10 +183,9 @@ func TestGetKpasswdServersDoesNotOverwriteConfigStorage(t *testing.T) {
 	realm.AdminServer = []string{"admin.example.org:749", "missing-port"}
 	cfg.Realms = []Realm{realm}
 
-	count, hosts, err := cfg.GetKpasswdServers("example.org", true)
+	hosts, err := cfg.GetKpasswdServers("example.org", true)
 	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-	assert.Equal(t, map[int]string{1: "admin.example.org:464"}, hosts)
+	assert.Equal(t, []string{"admin.example.org:464"}, hosts)
 	assert.Equal(t, []string{"keep"}, backing)
 }
 
@@ -206,12 +200,11 @@ func TestResolveKDC(t *testing.T) {
 	// KDCs when they're not provided and we should be looking them up.
 	c.LibDefaults.DNSLookupKDC = true
 	c.Realms = make([]Realm, 0)
-	count, res, err := c.GetKDCs(c.LibDefaults.DefaultRealm, true)
+	res, err := c.GetKDCs(c.LibDefaults.DefaultRealm, true)
 	if err != nil {
 		t.Errorf("error resolving KDC via DNS TCP: %v", err)
 	}
-	assert.Equal(t, 5, count, "Number of SRV records not as expected: %v", res)
-	assert.Equal(t, count, len(res), "Map size does not match: %v", res)
+	assert.Len(t, res, 5, "Number of SRV records not as expected: %v", res)
 	expected := []string{
 		"kdc.test.gokrb5:88",
 		"kdc1a.test.gokrb5:88",
@@ -237,7 +230,7 @@ func TestResolveKDCNoDNS(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.LibDefaults.DNSLookupKDC = false
-	_, res, err := c.GetKDCs(c.LibDefaults.DefaultRealm, true)
+	res, err := c.GetKDCs(c.LibDefaults.DefaultRealm, true)
 	if err != nil {
 		t.Errorf("error resolving KDCs from config: %v", err)
 	}

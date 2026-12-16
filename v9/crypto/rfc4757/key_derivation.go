@@ -1,9 +1,9 @@
 package rfc4757
 
 import (
-	"encoding/hex"
+	"encoding/binary"
 	"errors"
-	"fmt"
+	"unicode/utf8"
 
 	// #nosec G506 -- RFC 4757 specifies MD4 for legacy string-to-key.
 	//nolint:staticcheck // MD4 is required solely for legacy RFC 4757 compatibility.
@@ -13,18 +13,16 @@ import (
 const passwordCodeUnitBytes = 2
 
 // StringToKey returns a key derived from the string provided according to the definition in RFC 4757.
-func StringToKey(secret string) ([]byte, error) {
+func StringToKey(secret []byte) ([]byte, error) {
 	b := make([]byte, len(secret)*passwordCodeUnitBytes)
 	defer clear(b)
-	for i, r := range secret {
-		u := fmt.Sprintf("%04x", r)
-		c, err := hex.DecodeString(u)
-		if err != nil {
+	for i := 0; i < len(secret); {
+		r, size := utf8.DecodeRune(secret[i:])
+		if r > 0xffff {
 			return []byte{}, errors.New("character could not be encoded")
 		}
-		// Swap round the two bytes to make little endian as we put into byte slice
-		b[passwordCodeUnitBytes*i] = c[1]
-		b[passwordCodeUnitBytes*i+1] = c[0]
+		binary.LittleEndian.PutUint16(b[passwordCodeUnitBytes*i:], uint16(r)) // #nosec G115 -- r is bounded to [0,0xffff].
+		i += size
 	}
 	h := md4.New() // #nosec G406 -- RFC 4757 section 2 fixes the password-to-key digest.
 	h.Write(b)

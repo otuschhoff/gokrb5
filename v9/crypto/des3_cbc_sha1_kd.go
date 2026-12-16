@@ -75,8 +75,8 @@ func (e Des3CbcSha1Kd) GetCypherBlockBitLength() int {
 	return des.BlockSize * bitsPerByte
 }
 
-// StringToKey returns a key derived from the string provided.
-func (e Des3CbcSha1Kd) StringToKey(secret string, salt string, s2kparams string) ([]byte, error) {
+// StringToKey returns a key derived from the secret provided.
+func (e Des3CbcSha1Kd) StringToKey(secret []byte, salt, s2kparams string) ([]byte, error) {
 	if s2kparams != "" {
 		return []byte{}, errors.New("s2kparams must be an empty string")
 	}

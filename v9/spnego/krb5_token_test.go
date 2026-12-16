@@ -385,7 +385,9 @@ func TestNewAPREQKRB5TokenWithOptions(t *testing.T) {
 
 	var checksum gssapi.AuthenticatorChecksum
 	require.NoError(t, checksum.Unmarshal(mt.APReq.Authenticator.Cksum.Checksum))
-	assert.Equal(t, bindings.MD5Hash(), checksum.Bnd)
+	wantHash, err := bindings.MD5Hash()
+	require.NoError(t, err)
+	assert.Equal(t, wantHash, checksum.Bnd)
 	assert.Equal(t, uint16(1), checksum.DelegationOption)
 	assert.True(t, bytes.Equal(delegated, checksum.Deleg))
 }

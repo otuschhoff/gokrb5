@@ -156,9 +156,7 @@ func TestTGSExchangeReferralLimitHasNoCause(t *testing.T) {
 	gotReq, gotRep, err := client.TGSExchange(request, exchangeFixtureRealm, tgt, key, 6)
 	require.ErrorContains(t, err, "maximum number of referrals exceeded")
 	require.NotContains(t, err.Error(), "%!")
-	var classified krberror.Krberror
-	require.ErrorAs(t, err, &classified)
-	require.Equal(t, krberror.KRBMsgError, classified.RootCause)
+	require.ErrorIs(t, err, krberror.ErrKRBMsg)
 	require.NoError(t, errors.Unwrap(err))
 	require.Equal(t, 1, calls)
 	require.Equal(t, request.ReqBody.SName, gotReq.ReqBody.SName)
@@ -249,9 +247,7 @@ func TestTGSExchangeReferralBuildError(t *testing.T) {
 			}
 			gotReq, gotRep, err := client.TGSExchange(request, exchangeFixtureRealm, tgt, key, 0)
 			require.ErrorContains(t, err, tt.want)
-			var classified krberror.Krberror
-			require.ErrorAs(t, err, &classified)
-			require.Equal(t, krberror.EncryptingError, classified.RootCause)
+			require.ErrorIs(t, err, krberror.ErrEncrypting)
 			require.Equal(t, "OTHER.ORG", gotReq.ReqBody.Realm)
 			require.Len(t, gotReq.ReqBody.AdditionalTickets, len(request.ReqBody.AdditionalTickets))
 			require.Equal(t, "krbtgt/OTHER.ORG", gotRep.Ticket.SName.PrincipalNameString())

@@ -140,7 +140,7 @@ func TestDialSendContextCancelsActiveRead(t *testing.T) {
 			defer cancel()
 			result := make(chan error, 1)
 			go func() {
-				_, err := dialSendContext(ctx, &net.Dialer{}, 3*time.Second, network, map[int]string{1: address}, []byte("request"), sendFn)
+				_, err := dialSendContext(ctx, &net.Dialer{}, 3*time.Second, network, []string{address}, []byte("request"), sendFn)
 				result <- err
 			}()
 			select {
@@ -310,7 +310,7 @@ func TestSendToKDCContextCancellationAndOptions(t *testing.T) {
 	if err := cl.AffirmLoginContext(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatalf("AffirmLoginContext(canceled) = %v, want context.Canceled", err)
 	}
-	if _, err := cl.ChangePasswdContext(ctx, "newpw"); !errors.Is(err, context.Canceled) {
+	if _, err := cl.ChangePasswdContext(ctx, []byte("newpw")); !errors.Is(err, context.Canceled) {
 		t.Fatalf("ChangePasswdContext(canceled) = %v, want context.Canceled", err)
 	}
 	if _, _, err := cl.GetServiceTicketContext(ctx, "HTTP/host.example.org"); err == nil {
@@ -321,7 +321,7 @@ func TestSendToKDCContextCancellationAndOptions(t *testing.T) {
 func TestDialSendTCPFailover(t *testing.T) {
 	response := append([]byte{0, 0, 0, 3}, testKDCReply...)
 	address, serverErr := startTCPResponseServer(t, response)
-	got, err := dialSendTCP(map[int]string{1: ":", 2: address.String()}, []byte("request"))
+	got, err := dialSendTCP([]string{":", address.String()}, []byte("request"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -351,7 +351,7 @@ func TestDialSendUDPFailover(t *testing.T) {
 		serverErr <- writeErr
 	}()
 
-	got, err := dialSendUDP(map[int]string{1: ":", 2: server.LocalAddr().String()}, []byte("request"))
+	got, err := dialSendUDP([]string{":", server.LocalAddr().String()}, []byte("request"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,12 +442,12 @@ func testSendOnClosedTCPConnection(t *testing.T) {
 }
 
 func TestDialSendRejectsUnavailableServers(t *testing.T) {
-	for name, send := range map[string]func(map[int]string, []byte) ([]byte, error){
+	for name, send := range map[string]func([]string, []byte) ([]byte, error){
 		"TCP": dialSendTCP,
 		"UDP": dialSendUDP,
 	} {
 		t.Run(name, func(t *testing.T) {
-			_, err := send(map[int]string{1: "invalid"}, []byte("request"))
+			_, err := send([]string{"invalid"}, []byte("request"))
 			if err == nil || !strings.Contains(err.Error(), "error establishing connection") {
 				t.Fatalf("unavailable server error = %v", err)
 			}

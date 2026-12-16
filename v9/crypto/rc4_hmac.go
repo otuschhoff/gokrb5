@@ -73,9 +73,9 @@ func (e RC4HMAC) GetCypherBlockBitLength() int {
 	return bitsPerByte // RC4 is a stream cipher; expose the legacy one-byte value.
 }
 
-// StringToKey returns a key derived from the string provided. RC4-HMAC
+// StringToKey returns a key derived from the secret provided. RC4-HMAC
 // string-to-key ignores the salt and s2kparams, per RFC 4757.
-func (e RC4HMAC) StringToKey(secret string, _ string, _ string) ([]byte, error) {
+func (e RC4HMAC) StringToKey(secret []byte, _, _ string) ([]byte, error) {
 	return cryptoOperation("rc4-hmac string-to-key").bytes(rfc4757.StringToKey(secret))
 }
 

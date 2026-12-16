@@ -502,9 +502,7 @@ func TestFASTVerifyASReplyStrengthensKey(t *testing.T) {
 	cl.setKDCTimeOffset(offset)
 	key, verifyErr := state.verifyASReplyWithKey(cl, &reply, wrongRequest, nil, nil)
 	require.ErrorContains(t, verifyErr, "verify FAST AS-REP")
-	var classified krberror.Krberror
-	require.ErrorAs(t, verifyErr, &classified)
-	require.Equal(t, krberror.KRBMsgError, classified.RootCause)
+	require.ErrorIs(t, verifyErr, krberror.ErrKRBMsg)
 	require.ErrorContains(t, verifyErr, "CName in response does not match")
 	require.Zero(t, key)
 	require.Equal(t, offset, cl.KDCTimeOffset())
@@ -616,9 +614,7 @@ func TestFASTVerifyTGSReplyUsesStrengthenedSubkey(t *testing.T) {
 	cl.setKDCTimeOffset(offset)
 	verifyErr := state.verifyTGSReply(cl, &reply, wrongRequest)
 	require.ErrorContains(t, verifyErr, "verify FAST TGS-REP")
-	var classified krberror.Krberror
-	require.ErrorAs(t, verifyErr, &classified)
-	require.Equal(t, krberror.KRBMsgError, classified.RootCause)
+	require.ErrorIs(t, verifyErr, krberror.ErrKRBMsg)
 	require.ErrorContains(t, verifyErr, "CName in response does not match")
 	require.Equal(t, offset, cl.KDCTimeOffset())
 

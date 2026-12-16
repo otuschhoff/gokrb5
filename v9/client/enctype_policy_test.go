@@ -75,7 +75,7 @@ permitted_enctypes = rc4-hmac
 `)
 	require.NoError(t, err)
 
-	cl, err := NewWithPassword("alice", "", "secret", shared, RequireAESOnly(true))
+	cl, err := NewWithPassword("alice", "", []byte("secret"), shared, RequireAESOnly(true))
 	require.NoError(t, err)
 
 	// Client's config must be restricted to AES-only.
@@ -97,8 +97,8 @@ func TestClientRequireAESOnlyKeytabFiltering(t *testing.T) {
 	cfg.LibDefaults.DefaultRealm = "EXAMPLE.ORG"
 
 	mixed := keytab.New()
-	require.NoError(t, mixed.AddEntry("alice", "EXAMPLE.ORG", "pw", time.Now(), 1, etypeid.RC4_HMAC))
-	require.NoError(t, mixed.AddEntry("alice", "EXAMPLE.ORG", "pw", time.Now(), 1, etypeid.AES256_CTS_HMAC_SHA1_96))
+	require.NoError(t, mixed.AddEntry("alice", "EXAMPLE.ORG", []byte("pw"), time.Now(), 1, etypeid.RC4_HMAC))
+	require.NoError(t, mixed.AddEntry("alice", "EXAMPLE.ORG", []byte("pw"), time.Now(), 1, etypeid.AES256_CTS_HMAC_SHA1_96))
 
 	cl, err := NewWithKeytab("alice", "EXAMPLE.ORG", mixed, cfg, RequireAESOnly(true))
 	require.NoError(t, err)
@@ -109,7 +109,7 @@ func TestClientRequireAESOnlyKeytabFiltering(t *testing.T) {
 
 	// RC4-only keytab must be rejected.
 	rc4Only := keytab.New()
-	require.NoError(t, rc4Only.AddEntry("alice", "EXAMPLE.ORG", "pw", time.Now(), 1, etypeid.RC4_HMAC))
+	require.NoError(t, rc4Only.AddEntry("alice", "EXAMPLE.ORG", []byte("pw"), time.Now(), 1, etypeid.RC4_HMAC))
 	_, err = NewWithKeytab("alice", "EXAMPLE.ORG", rc4Only, cfg, RequireAESOnly(true))
 	require.Error(t, err)
 	assert.ErrorContains(t, err, "no entries matching permitted encryption types")

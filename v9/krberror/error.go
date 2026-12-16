@@ -1,28 +1,24 @@
-// Package krberror provides error type and functions for gokrb5.
+// Package krberror provides typed Kerberos error categories and helpers for gokrb5.
 package krberror
 
 import (
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/ntstatus"
 )
 
-// Error type descriptions.
-const (
-	separator       = " < "
-	EncodingError   = "Encoding_Error"
-	NetworkingError = "Networking_Error"
-	DecryptingError = "Decrypting_Error"
-	EncryptingError = "Encrypting_Error"
-	ChksumError     = "Checksum_Error"
-	KRBMsgError     = "KRBMessage_Handling_Error"
-	ConfigError     = "Configuration_Error"
-	KDCError        = "KDC_Error"
-)
-
+// Category sentinel errors for use with [errors.Is].
 var (
+	ErrEncoding   = errors.New("encoding error")
+	ErrNetworking = errors.New("networking error")
+	ErrDecrypting = errors.New("decrypting error")
+	ErrEncrypting = errors.New("encrypting error")
+	ErrChecksum   = errors.New("checksum error")
+	ErrKRBMsg     = errors.New("kerberos message handling error")
+	ErrConfig     = errors.New("configuration error")
+	ErrKDC        = errors.New("KDC error")
+
 	// ErrDelegationNotPermitted indicates that S4U2proxy policy rejected delegation.
 	ErrDelegationNotPermitted = errors.New("delegation not permitted")
 	// ErrProtocolTransitionNotPermitted indicates that S4U2self policy rejected protocol transition.
@@ -65,62 +61,85 @@ func NewPolicyError(kind, cause error) error {
 	return PolicyError{Kind: kind, Cause: cause}
 }
 
-// Krberror is an error type for gokrb5
-type Krberror struct {
-	RootCause string
-	EText     []string
-	cause     error
+// Error is a structured Kerberos error carrying a category sentinel (Kind),
+// descriptive message, and optional underlying cause.
+type Error struct {
+	Kind    error
+	Message string
+	Cause   error
 }
 
-// New creates a Krberror without an underlying error.
-func New(et, s string) Krberror {
-	return Krberror{
-		RootCause: et,
-		EText:     []string{s},
-		cause:     nil,
-	}
+// New creates a categorized Kerberos error without an underlying cause.
+func New(kind error, message string) error {
+	return &Error{Kind: kind, Message: message, Cause: nil}
 }
 
-// NewErrorf creates a Krberror from a formatted string without an underlying error.
+// Newf creates a categorized Kerberos error with a formatted message.
 // With no arguments, format is used as literal text.
-func NewErrorf(et, format string, a ...any) Krberror {
-	if len(a) > 0 {
-		format = fmt.Sprintf(format, a...)
+func Newf(kind error, format string, args ...any) error {
+	if len(args) > 0 {
+		format = fmt.Sprintf(format, args...)
 	}
-	return New(et, et+": "+format)
+	return &Error{Kind: kind, Message: format, Cause: nil}
 }
 
-// Error function to implement the error interface.
-func (e Krberror) Error() string {
-	return fmt.Sprintf("[Root cause: %s] ", e.RootCause) + strings.Join(e.EText, separator)
+// Wrap wraps err with a Kerberos error category and context message.
+func Wrap(kind, err error, format string, args ...any) error {
+	if len(args) > 0 {
+		format = fmt.Sprintf(format, args...)
+	}
+	return &Error{Kind: kind, Message: format, Cause: err}
 }
 
-// Unwrap returns the error which caused this Kerberos error.
-func (e Krberror) Unwrap() error {
-	return e.cause
+func (e *Error) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
+	var prefix string
+	if e.Kind != nil {
+		prefix = e.Kind.Error()
+	}
+	switch {
+	case prefix != "" && e.Message != "" && e.Cause != nil:
+		return fmt.Sprintf("%s: %s: %v", prefix, e.Message, e.Cause)
+	case prefix != "" && e.Message != "":
+		return fmt.Sprintf("%s: %s", prefix, e.Message)
+	case prefix != "" && e.Cause != nil:
+		return fmt.Sprintf("%s: %v", prefix, e.Cause)
+	case e.Message != "" && e.Cause != nil:
+		return fmt.Sprintf("%s: %v", e.Message, e.Cause)
+	case e.Message != "":
+		return e.Message
+	case e.Cause != nil:
+		return e.Cause.Error()
+	default:
+		return prefix
+	}
 }
 
-// NTStatus returns an MS-KILE extended status exposed by the wrapped error.
-func (e Krberror) NTStatus() (ntstatus.Code, bool) {
-	if provider, ok := errors.AsType[ntStatusProvider](e.cause); ok {
+// Unwrap returns the underlying cause error.
+func (e *Error) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Cause
+}
+
+// Is matches target against e.Kind.
+func (e *Error) Is(target error) bool {
+	if e == nil {
+		return false
+	}
+	return target == e.Kind
+}
+
+// NTStatus returns an MS-KILE extended status exposed by the wrapped cause.
+func (e *Error) NTStatus() (ntstatus.Code, bool) {
+	if e == nil {
+		return 0, false
+	}
+	if provider, ok := errors.AsType[ntStatusProvider](e.Cause); ok {
 		return provider.NTStatus()
 	}
 	return 0, false
-}
-
-// Add another error statement to the error.
-func (e *Krberror) Add(et string, s string) {
-	e.EText = append([]string{fmt.Sprintf("%s: %s", et, s)}, e.EText...)
-}
-
-// Errorf appends to or creates a new Krberror.
-func Errorf(err error, et, format string, a ...any) Krberror {
-	//nolint:errorlint // Flatten only a bare Krberror to preserve intervening wrappers.
-	if e, ok := err.(Krberror); ok {
-		e.Add(et, fmt.Sprintf(format, a...))
-		return e
-	}
-	e := NewErrorf(et, format+": %s", append(a, err)...)
-	e.cause = err
-	return e
 }

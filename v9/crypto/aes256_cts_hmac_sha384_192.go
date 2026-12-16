@@ -69,8 +69,8 @@ func (e Aes256CtsHmacSha384192) GetCypherBlockBitLength() int {
 	return aes.BlockSize * bitsPerByte
 }
 
-// StringToKey returns a key derived from the string provided.
-func (e Aes256CtsHmacSha384192) StringToKey(secret string, salt string, s2kparams string) ([]byte, error) {
+// StringToKey returns a key derived from the secret provided.
+func (e Aes256CtsHmacSha384192) StringToKey(secret []byte, salt, s2kparams string) ([]byte, error) {
 	saltp := rfc8009.GetSaltP(salt, "aes256-cts-hmac-sha384-192")
 	return cryptoOperation("aes256-cts-hmac-sha384-192 string-to-key").bytes(
 		rfc8009.StringToKey(secret, saltp, s2kparams, e),

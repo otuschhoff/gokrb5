@@ -69,7 +69,7 @@ func clonePKINITCredentialData(data pac.CredentialData) pac.CredentialData {
 // NewWithPassword creates a new client from a password credential.
 // Set the realm to empty string to use the default realm from config.
 func NewWithPassword(
-	username, realm, password string, krb5conf *config.Config, settings ...Option,
+	username, realm string, password []byte, krb5conf *config.Config, settings ...Option,
 ) (*Client, error) {
 	if krb5conf == nil {
 		return nil, errors.New("kerberos configuration is nil")
@@ -377,7 +377,7 @@ func (cl *Client) LoginWithOptionsContext(ctx context.Context, options messages.
 	}
 	ASReq, err := cl.newASReqWithOptions(options)
 	if err != nil {
-		return krberror.Errorf(err, krberror.KRBMsgError, "error generating new AS_REQ")
+		return krberror.Wrap(krberror.ErrKRBMsg, err, "error generating new AS_REQ")
 	}
 	ASRep, err := cl.ASExchangeContext(ctx, cl.credentials.Domain(), ASReq, 0)
 	if err != nil {
@@ -744,12 +744,11 @@ func (cl *Client) checkKDCConfiguration() (bool, error) {
 func (cl *Client) loginFromExistingSession() error {
 	_, endTime, _, _, err := cl.sessionTimes(cl.credentials.Domain())
 	if err != nil {
-		return krberror.Errorf(err, krberror.KRBMsgError,
+		return krberror.Wrap(krberror.ErrKRBMsg, err,
 			"no user credentials available and error getting any existing session")
 	}
 	if time.Now().UTC().After(endTime) {
-		//nolint:wrapcheck // This is a new classified error; there is no underlying error to wrap.
-		return krberror.New(krberror.KRBMsgError,
+		return krberror.New(krberror.ErrKRBMsg,
 			"cannot login, no user credentials available and no valid existing session")
 	}
 	return nil
@@ -798,11 +797,11 @@ func (cl *Client) keytabDiagnosticErrors() []error {
 
 func (cl *Client) writeKDCDiagnostics(w io.Writer, transport string, errs []error) ([]error, error) {
 	// Preserve the diagnostic's existing lookup mode for both report sections.
-	count, kdcs, err := cl.config.GetKDCs(cl.credentials.Realm(), false)
+	kdcs, err := cl.config.GetKDCs(cl.credentials.Realm(), false)
 	if err != nil {
 		errs = append(errs, fmt.Errorf("error when resolving KDCs for %s communication: %w", transport, err))
 	}
-	if count < 1 {
+	if len(kdcs) < 1 {
 		return append(errs, fmt.Errorf("no KDCs resolved for communication via %s", transport)), nil
 	}
 	b, err := json.MarshalIndent(&kdcs, "", "  ")

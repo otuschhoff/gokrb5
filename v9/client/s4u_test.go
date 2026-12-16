@@ -422,9 +422,7 @@ func TestS4UExchangeRetainsVerificationError(t *testing.T) {
 	reply, err := client.exchangeS4URequest(context.Background(), request, request.ReqBody.Realm, key)
 	require.ErrorContains(t, err, "verify S4U TGS-REP")
 	require.ErrorContains(t, err, "nonce in response does not match")
-	var classified krberror.Krberror
-	require.ErrorAs(t, err, &classified)
-	require.Equal(t, krberror.KRBMsgError, classified.RootCause)
+	require.ErrorIs(t, err, krberror.ErrKRBMsg)
 	require.NotEqual(t, request.ReqBody.Nonce, reply.DecryptedEncPart.Nonce)
 }
 

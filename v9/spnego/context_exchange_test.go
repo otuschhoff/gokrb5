@@ -72,7 +72,7 @@ func TestInitiatorAPRepRetainsSubkeyFailureWithoutTicketKey(t *testing.T) {
 	key, err := s.verifyInitiatorAPRep(new(messages.APRep))
 	require.Empty(t, key.KeyValue)
 	require.ErrorContains(t, err, "verify AP_REP with authenticator subkey:")
-	require.ErrorAs(t, err, new(krberror.Krberror))
+	require.ErrorAs(t, err, new(*krberror.Error))
 }
 
 func TestMutualContextExchange(t *testing.T) {

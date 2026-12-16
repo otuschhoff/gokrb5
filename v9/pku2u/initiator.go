@@ -117,12 +117,16 @@ func (initiator *Initiator) sendAPRequest(input []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build PKU2U authenticator: %w", err)
 	}
-	checksum, err := gssapi.NewAuthenticatorChecksum(
+	authChecksum, err := gssapi.NewAuthenticatorChecksum(
 		nil,
 		gssapi.ContextFlagMutual,
 		gssapi.ContextFlagInteg,
 		gssapi.ContextFlagConf,
-	).Marshal()
+	)
+	if err != nil {
+		return nil, fmt.Errorf("build PKU2U authenticator checksum: %w", err)
+	}
+	checksum, err := authChecksum.Marshal()
 	if err != nil {
 		return nil, fmt.Errorf("marshal PKU2U authenticator checksum: %w", err)
 	}

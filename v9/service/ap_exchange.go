@@ -206,7 +206,10 @@ func verifyChannelBindings(checksum gssapi.AuthenticatorChecksum, settings *Sett
 		}
 		return nil
 	}
-	want := bindings.MD5Hash()
+	want, err := bindings.MD5Hash()
+	if err != nil {
+		return fmt.Errorf("compute acceptor channel bindings hash: %w", err)
+	}
 	var zero [md5.Size]byte
 	bindingOptional := policy == ExtendedProtectionAllowed && !cbtAdvertised
 	if bindingOptional && subtle.ConstantTimeCompare(checksum.Bnd[:], zero[:]) == 1 {

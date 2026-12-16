@@ -62,7 +62,7 @@ func NewTicket(
 	skey, _, err := sktab.GetEncryptionKey(sname, srealm, kvno, eTypeID)
 	if err != nil {
 		return Ticket{}, types.EncryptionKey{},
-			krberror.Errorf(err, krberror.EncryptingError, "error getting encryption key for new ticket")
+			krberror.Wrap(krberror.ErrEncrypting, err, "error getting encryption key for new ticket")
 	}
 	return NewTicketWithKey(cname, crealm, sname, srealm, flags, skey, kvno, authTime, startTime, endTime, renewTill)
 }
@@ -79,11 +79,11 @@ func NewTicketWithKey(
 	etype, err := crypto.GetEtype(eTypeID)
 	if err != nil {
 		return Ticket{}, types.EncryptionKey{},
-			krberror.Errorf(err, krberror.EncryptingError, "error getting etype for new ticket")
+			krberror.Wrap(krberror.ErrEncrypting, err, "error getting etype for new ticket")
 	}
 	sessionKey, err := types.GenerateEncryptionKey(etype)
 	if err != nil {
-		return Ticket{}, types.EncryptionKey{}, krberror.Errorf(err, krberror.EncryptingError, "error generating session key")
+		return Ticket{}, types.EncryptionKey{}, krberror.Wrap(krberror.ErrEncrypting, err, "error generating session key")
 	}
 
 	var transited TransitedEncoding
@@ -103,13 +103,13 @@ func NewTicketWithKey(
 	b, err := asn1tools.Marshal(etp)
 	if err != nil {
 		return Ticket{}, types.EncryptionKey{},
-			krberror.Errorf(err, krberror.EncodingError, "error marshalling ticket encpart")
+			krberror.Wrap(krberror.ErrEncoding, err, "error marshalling ticket encpart")
 	}
 	b = asn1tools.AddASNAppTag(b, asnapptag.EncTicketPart)
 	ed, err := crypto.GetEncryptedData(b, serviceKey, keyusage.KDC_REP_TICKET, kvno)
 	if err != nil {
 		return Ticket{}, types.EncryptionKey{},
-			krberror.Errorf(err, krberror.EncryptingError, "error encrypting ticket encpart")
+			krberror.Wrap(krberror.ErrEncrypting, err, "error encrypting ticket encpart")
 	}
 	var decrypted EncTicketPart
 	tkt := Ticket{

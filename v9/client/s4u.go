@@ -317,7 +317,7 @@ func (cl *Client) exchangeS4URequest(
 ) (messages.TGSRep, error) {
 	requestBytes, err := request.Marshal()
 	if err != nil {
-		return messages.TGSRep{}, krberror.Errorf(err, krberror.EncodingError, "marshal S4U TGS-REQ")
+		return messages.TGSRep{}, krberror.Wrap(krberror.ErrEncoding, err, "marshal S4U TGS-REQ")
 	}
 	replyBytes, err := cl.sendKDCRequestContext(ctx, requestBytes, realm)
 	if err != nil {
@@ -325,14 +325,14 @@ func (cl *Client) exchangeS4URequest(
 	}
 	var reply messages.TGSRep
 	if err := reply.Unmarshal(replyBytes); err != nil {
-		return reply, krberror.Errorf(err, krberror.EncodingError, "decode S4U TGS-REP")
+		return reply, krberror.Wrap(krberror.ErrEncoding, err, "decode S4U TGS-REP")
 	}
 	if err := reply.DecryptEncPart(sessionKey); err != nil {
-		return reply, krberror.Errorf(err, krberror.DecryptingError, "decrypt S4U TGS-REP")
+		return reply, krberror.Wrap(krberror.ErrDecrypting, err, "decrypt S4U TGS-REP")
 	}
 	ok, verifyErr := reply.VerifyS4U(cl.config, request)
 	if verifyErr != nil {
-		return reply, krberror.Errorf(verifyErr, krberror.KRBMsgError, "verify S4U TGS-REP")
+		return reply, krberror.Wrap(krberror.ErrKRBMsg, verifyErr, "verify S4U TGS-REP")
 	}
 	if !ok {
 		return reply, errors.New("S4U TGS-REP verification failed")

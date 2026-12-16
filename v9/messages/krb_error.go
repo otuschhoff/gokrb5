@@ -60,12 +60,12 @@ func NewKRBError(sname types.PrincipalName, realm string, code int32, etext stri
 func (k *KRBError) Unmarshal(b []byte) error {
 	_, err := asn1.UnmarshalWithParams(b, k, "application,explicit,tag:30")
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "KRB_ERROR unmarshal error")
+		return krberror.Wrap(krberror.ErrEncoding, err, "KRB_ERROR unmarshal error")
 	}
 	expectedMsgType := msgtype.KRB_ERROR
 	if k.MsgType != expectedMsgType {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError, "message ID does not indicate a KRB_ERROR. Expected: %v; Actual: %v",
+		return krberror.Newf(
+			krberror.ErrKRBMsg, "message ID does not indicate a KRB_ERROR. Expected: %v; Actual: %v",
 			expectedMsgType, k.MsgType,
 		)
 	}
@@ -76,7 +76,7 @@ func (k *KRBError) Unmarshal(b []byte) error {
 func (k *KRBError) Marshal() ([]byte, error) {
 	b, err := asn1tools.Marshal(*k)
 	if err != nil {
-		return b, krberror.Errorf(err, krberror.EncodingError, "error marshaling KRBError")
+		return b, krberror.Wrap(krberror.ErrEncoding, err, "error marshaling KRBError")
 	}
 	b = asn1tools.AddASNAppTag(b, asnapptag.KRBError)
 	return b, nil
@@ -145,5 +145,5 @@ func processUnmarshalReplyError(b []byte, err error) error {
 			return krberr
 		}
 	}
-	return krberror.Errorf(err, krberror.EncodingError, "failed to unmarshal KDC's reply")
+	return krberror.Wrap(krberror.ErrEncoding, err, "failed to unmarshal KDC's reply")
 }

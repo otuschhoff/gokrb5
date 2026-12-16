@@ -456,9 +456,13 @@ func (f apExchangeFixture) makeRequest(t *testing.T, mutate func(*types.Authenti
 	if err != nil {
 		t.Fatal(err)
 	}
-	checksum, err := gssapi.NewAuthenticatorChecksum(
+	authChecksum, err := gssapi.NewAuthenticatorChecksum(
 		nil, gssapi.ContextFlagMutual, gssapi.ContextFlagInteg, gssapi.ContextFlagConf,
-	).Marshal()
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checksum, err := authChecksum.Marshal()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -509,7 +513,11 @@ func TestAPExchangeRejectsMissingProtection(t *testing.T) {
 	})
 	t.Run("integrity flag missing", func(t *testing.T) {
 		request := fixture.makeRequest(t, func(authenticator *types.Authenticator) {
-			checksum, err := gssapi.NewAuthenticatorChecksum(nil, gssapi.ContextFlagMutual).Marshal()
+			authChecksum, err := gssapi.NewAuthenticatorChecksum(nil, gssapi.ContextFlagMutual)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checksum, err := authChecksum.Marshal()
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -35,8 +35,8 @@ func (s *KRBSafe) Unmarshal(b []byte) error {
 	}
 	expectedMsgType := msgtype.KRB_SAFE
 	if s.MsgType != expectedMsgType {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError, "message ID does not indicate a KRB_SAFE. Expected: %v; Actual: %v",
+		return krberror.Newf(
+			krberror.ErrKRBMsg, "message ID does not indicate a KRB_SAFE. Expected: %v; Actual: %v",
 			expectedMsgType, s.MsgType,
 		)
 	}

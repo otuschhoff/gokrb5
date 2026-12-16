@@ -570,7 +570,7 @@ func setSPNEGOHeaderWithOptions(
 	}
 	nb, err := st.Marshal()
 	if err != nil {
-		return nil, krberror.Errorf(err, krberror.EncodingError, "could not marshal SPNEGO")
+		return nil, krberror.Wrap(krberror.ErrEncoding, err, "could not marshal SPNEGO")
 	}
 	hs := "Negotiate " + base64.StdEncoding.EncodeToString(nb)
 	if r.Header == nil {

@@ -34,7 +34,7 @@ type Credentials struct {
 	realm           string
 	cname           types.PrincipalName
 	keytab          *keytab.Keytab
-	password        string
+	password        []byte
 	attributes      map[string]any
 	validUntil      time.Time
 	authenticated   bool
@@ -130,7 +130,7 @@ func New(username string, realm string) *Credentials {
 		realm:           realm,
 		cname:           types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, username),
 		keytab:          keytab.New(),
-		password:        "",
+		password:        nil,
 		attributes:      make(map[string]any),
 		validUntil:      time.Time{},
 		authenticated:   false,
@@ -152,7 +152,8 @@ func NewFromPrincipalName(cname types.PrincipalName, realm string) *Credentials 
 // WithKeytab sets the Keytab in the Credentials struct.
 func (c *Credentials) WithKeytab(kt *keytab.Keytab) *Credentials {
 	c.keytab = kt
-	c.password = ""
+	clear(c.password)
+	c.password = nil
 	return c
 }
 
@@ -170,20 +171,22 @@ func (c *Credentials) HasKeytab() bool {
 }
 
 // WithPassword sets the password in the Credentials struct.
-func (c *Credentials) WithPassword(password string) *Credentials {
-	c.password = password
+// A defensive copy is stored so callers may clear their buffer immediately.
+func (c *Credentials) WithPassword(password []byte) *Credentials {
+	clear(c.password)
+	c.password = append([]byte(nil), password...)
 	c.keytab = keytab.New() // clear any keytab
 	return c
 }
 
-// Password returns the credential's password.
-func (c *Credentials) Password() string {
-	return c.password
+// Password returns a copy of the credential's password.
+func (c *Credentials) Password() []byte {
+	return append([]byte(nil), c.password...)
 }
 
 // HasPassword queries if the Credentials has a password defined.
 func (c *Credentials) HasPassword() bool {
-	return c.password != ""
+	return len(c.password) > 0
 }
 
 // SetValidUntil sets the expiry time of the credentials
@@ -491,7 +494,8 @@ func (c *Credentials) Clear() {
 	if c == nil {
 		return
 	}
-	c.password = ""
+	clear(c.password)
+	c.password = nil
 	if c.keytab != nil {
 		c.keytab.Clear()
 		c.keytab = nil

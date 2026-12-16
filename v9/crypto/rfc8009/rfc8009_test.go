@@ -128,15 +128,18 @@ func TestKeyDerivationHelpers(t *testing.T) {
 
 func TestStringToKeyAndParameters(t *testing.T) {
 	etype := krbcrypto.Aes128CtsHmacSha256128{}
-	pbkdf := rfc8009.StringToPBKDF2("password", "salt", 2, etype)
-	if len(pbkdf) != etype.GetKeyByteSize() {
-		t.Fatalf("PBKDF2 length = %d", len(pbkdf))
-	}
-	iterKey, err := rfc8009.StringToKeyIter("password", "salt", 2, etype)
+	pbkdf, err := rfc8009.StringToPBKDF2([]byte("password"), "salt", 2, etype)
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := rfc8009.StringToKey("password", "salt", "00000002", etype)
+	if len(pbkdf) != etype.GetKeyByteSize() {
+		t.Fatalf("PBKDF2 length = %d", len(pbkdf))
+	}
+	iterKey, err := rfc8009.StringToKeyIter([]byte("password"), "salt", 2, etype)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := rfc8009.StringToKey([]byte("password"), "salt", "00000002", etype)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +162,7 @@ func TestStringToKeyAndParameters(t *testing.T) {
 			t.Fatalf("S2KparamsToIterations(%q) = %d, %v", test.params, got, err)
 		}
 	}
-	if _, err := rfc8009.StringToKey("password", "salt", "bad", etype); err == nil {
+	if _, err := rfc8009.StringToKey([]byte("password"), "salt", "bad", etype); err == nil {
 		t.Fatal("StringToKey accepted malformed parameters")
 	}
 }

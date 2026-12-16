@@ -118,9 +118,13 @@ linters:
 
   exclusions:
     rules:
-      # NewErrorf creates an original classified error; use krberror.Errorf when a cause exists.
-      - path: '^v[89]/messages/'
-        text: '^error returned from external package is unwrapped: sig: func github\.com/otuschhoff/gokrb5/v[89]/krberror\.NewErrorf\('
+      # NewErrorf creates an original classified error in v8; krberror constructors in v9 return classified errors directly.
+      - path: '^v8/messages/'
+        text: '^error returned from external package is unwrapped: sig: func github\.com/otuschhoff/gokrb5/v8/krberror\.NewErrorf\('
+        linters:
+          - wrapcheck
+      - path: '^v9/'
+        text: '^error returned from external package is unwrapped: sig: func github\.com/otuschhoff/gokrb5/v9/krberror\.(New|Newf|Wrap)\('
         linters:
           - wrapcheck
       # Relax complexity, global-table, and error-wrapping rules in test files

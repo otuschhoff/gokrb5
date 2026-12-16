@@ -26,7 +26,7 @@ func mustADClientWithPassword(
 	t testing.TB, username, realm, password string, cfg *config.Config, settings ...client.Option,
 ) *client.Client {
 	t.Helper()
-	cl, err := client.NewWithPassword(username, realm, password, cfg, settings...)
+	cl, err := client.NewWithPassword(username, realm, []byte(password), cfg, settings...)
 	if err != nil {
 		t.Fatalf("NewWithPassword failed: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestEnterprisePrincipalLogon(t *testing.T) {
 		NameString: []string{env.User + "@" + env.UserRealm},
 	}
 	cl := mustADClientFromPrincipalName(t, enterprise, env.Realm, env.Config, clientSettings()...)
-	cl.Credentials().WithPassword(env.Password)
+	cl.Credentials().WithPassword([]byte(env.Password))
 	if err := cl.Login(); err != nil {
 		t.Fatalf("enterprise principal login failed: %v", err)
 	}

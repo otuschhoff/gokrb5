@@ -122,7 +122,7 @@ func TestASRepPublicVerificationPaths(t *testing.T) {
 
 	passwordReply := unmarshalASRepFixture(t, replyBytes)
 	if ok, err := passwordReply.Verify(
-		cfg, credentials.New(testUser, testRealm).WithPassword(testUserPassword), request,
+		cfg, credentials.New(testUser, testRealm).WithPassword([]byte(testUserPassword)), request,
 	); !ok || err != nil {
 		t.Fatalf("password verification = %v, %v", ok, err)
 	}
@@ -629,7 +629,7 @@ func TestUnmarshalASRepDecodeAndDecrypt_withPassword(t *testing.T) {
 	assert.Equal(t, etypeid.AES256_CTS_HMAC_SHA1_96, asRep.EncPart.EType, "Etype of encrypted part not as expected")
 	assert.Equal(t, 0, asRep.EncPart.KVNO, "Encrypted part KVNO not as expected")
 	cred := credentials.New(testUser, testRealm)
-	_, err = asRep.DecryptEncPart(cred.WithPassword(testUserPassword))
+	_, err = asRep.DecryptEncPart(cred.WithPassword([]byte(testUserPassword)))
 	if err != nil {
 		t.Fatalf("Decryption of AS_REP EncPart failed: %v", err)
 	}

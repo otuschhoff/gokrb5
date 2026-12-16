@@ -3,6 +3,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -146,6 +147,7 @@ func acquireCredentials(
 		if readErr != nil {
 			return fail(stderr, readErr, "while reading password")
 		}
+		defer clear(password)
 		cl.Credentials().WithPassword(password)
 	}
 	requestOptions, err := asRequestOptions(opts, cfg)
@@ -393,7 +395,8 @@ func readPKINITPIN(stdin io.Reader, stderr io.Writer, allowStdin bool) (string, 
 	if err != nil {
 		return "", fmt.Errorf("read PKINIT identity PIN: %w", err)
 	}
-	return pin, nil
+	defer clear(pin)
+	return string(pin), nil
 }
 
 func pkinitFilePath(source string) (string, error) {
@@ -541,11 +544,13 @@ func changeExpiredPassword(
 	if err != nil {
 		return fmt.Errorf("read new password: %w", err)
 	}
+	defer clear(first)
 	second, err := krbcli.ReadPassword("Enter it again: ", stdin, stderr, passwordStdin)
 	if err != nil {
 		return fmt.Errorf("read password confirmation: %w", err)
 	}
-	if first != second {
+	defer clear(second)
+	if !bytes.Equal(first, second) {
 		return errors.New("password mismatch")
 	}
 	ok, err := cl.ChangePasswd(first)

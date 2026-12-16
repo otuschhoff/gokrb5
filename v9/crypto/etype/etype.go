@@ -30,7 +30,7 @@ type Cipher interface {
 
 // KeyDeriver derives protocol keys and pseudorandom bytes for an encryption type.
 type KeyDeriver interface {
-	StringToKey(secret string, salt, s2kparams string) ([]byte, error)
+	StringToKey(secret []byte, salt, s2kparams string) ([]byte, error)
 	RandomToKey(b []byte) []byte
 	DeriveKey(protocolKey, usage []byte) ([]byte, error)
 	DeriveRandom(protocolKey, usage []byte) ([]byte, error)

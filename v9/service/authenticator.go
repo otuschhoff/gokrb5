@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -44,6 +45,7 @@ func (a KRB5BasicAuthenticator) Authenticate() (credentials.Identity, bool, erro
 	if err != nil {
 		return nil, false, fmt.Errorf("could not parse basic authentication header: %w", err)
 	}
+	defer clear(password)
 	cl, err := client.NewWithPassword(username, realm, password, a.clientConfig)
 	if err != nil {
 		return nil, false, fmt.Errorf("could not create client: %w", err)
@@ -75,16 +77,18 @@ func (a KRB5BasicAuthenticator) Mechanism() string {
 	return "Kerberos Basic"
 }
 
-func parseBasicHeaderValue(s string) (string, string, string, error) {
+func parseBasicHeaderValue(s string) (string, string, []byte, error) {
 	b, err := base64.StdEncoding.DecodeString(s)
 	if err != nil {
-		return "", "", "", fmt.Errorf("decode basic authentication value: %w", err)
+		return "", "", nil, fmt.Errorf("decode basic authentication value: %w", err)
 	}
 	defer clear(b)
-	user, password, found := strings.Cut(string(b), ":")
+	userBytes, passwordBytes, found := bytes.Cut(b, []byte(":"))
 	if !found {
-		return "", "", "", errors.New("basic authentication value does not contain a password separator")
+		return "", "", nil, errors.New("basic authentication value does not contain a password separator")
 	}
+	user := string(userBytes)
+	password := append([]byte(nil), passwordBytes...)
 	if domain, username, ok := strings.Cut(user, `\`); ok {
 		return domain, username, password, nil
 	}

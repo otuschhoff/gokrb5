@@ -440,20 +440,20 @@ func TestASExchangeFASTErrorCause(t *testing.T) {
 		code       int32
 		referral   int
 		nonceDelta int
-		rootCause  string
+		rootCause  error
 		context    string
 	}{
 		{
 			name: "terminal", code: errorcode.KDC_ERR_CLIENT_REVOKED, referral: 0, nonceDelta: 0,
-			rootCause: krberror.KDCError, context: "kerberos error response from KDC",
+			rootCause: krberror.ErrKDC, context: "kerberos error response from KDC",
 		},
 		{
 			name: "referral limit", code: errorcode.KDC_ERR_WRONG_REALM, referral: 6, nonceDelta: 0,
-			rootCause: krberror.KRBMsgError, context: "maximum number of client referrals exceeded",
+			rootCause: krberror.ErrKRBMsg, context: "maximum number of client referrals exceeded",
 		},
 		{
 			name: "invalid armored response", code: errorcode.KDC_ERR_CLIENT_REVOKED, referral: 0, nonceDelta: -1,
-			rootCause: krberror.KRBMsgError, context: "invalid FAST error response",
+			rootCause: krberror.ErrKRBMsg, context: "invalid FAST error response",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -475,9 +475,7 @@ func TestASExchangeFASTErrorCause(t *testing.T) {
 			_, err := cl.ASExchange(exchangeFixtureRealm, req, tt.referral)
 			require.ErrorContains(t, err, tt.context)
 			require.NotContains(t, err.Error(), "%!")
-			var classified krberror.Krberror
-			require.ErrorAs(t, err, &classified)
-			require.Equal(t, tt.rootCause, classified.RootCause)
+			require.ErrorIs(t, err, tt.rootCause)
 			require.Equal(t, 1, calls)
 
 			inner, found := errors.AsType[messages.KRBError](err)

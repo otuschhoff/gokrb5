@@ -62,6 +62,13 @@ type SplitMessageProtector interface {
 	WrapOverhead() int
 }
 
+// AppendMessageProtector appends RFC 4121 Wrap and Unwrap outputs into
+// caller-supplied destination buffers to enable buffer reuse on hot paths.
+type AppendMessageProtector interface {
+	AppendWrap(dst, message []byte, confidential bool) ([]byte, error)
+	AppendUnwrap(dst, token []byte) ([]byte, bool, error)
+}
+
 // SessionKeyProvider exposes the negotiated session key of an established
 // security context.
 type SessionKeyProvider interface {

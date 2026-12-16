@@ -17,8 +17,8 @@ func TestReadPasswordWithoutControllingTerminal(t *testing.T) {
 	if os.Getenv(helperEnv) == "1" {
 		password, err := ReadPassword("Password: ", strings.NewReader("fixture\n"), io.Discard, false)
 		var openErr *os.PathError
-		if password != "" || !errors.As(err, &openErr) || openErr.Path != "/dev/tty" || !errors.Is(err, syscall.ENXIO) {
-			t.Fatalf("want empty password and controlling terminal open failure, got empty=%t, err=%v", password == "", err)
+		if len(password) != 0 || !errors.As(err, &openErr) || openErr.Path != "/dev/tty" || !errors.Is(err, syscall.ENXIO) {
+			t.Fatalf("want empty password and controlling terminal open failure, got empty=%t, err=%v", len(password) == 0, err)
 		}
 		return
 	}

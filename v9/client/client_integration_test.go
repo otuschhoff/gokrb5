@@ -52,7 +52,7 @@ func mustClientWithPassword(
 	t testing.TB, username, realm, password string, cfg *config.Config, settings ...client.Option,
 ) *client.Client {
 	t.Helper()
-	cl, err := client.NewWithPassword(username, realm, password, cfg, settings...)
+	cl, err := client.NewWithPassword(username, realm, []byte(password), cfg, settings...)
 	if err != nil {
 		t.Fatalf("NewWithPassword failed: %v", err)
 	}
@@ -908,14 +908,14 @@ func TestClient_ChangePasswd(t *testing.T) {
 	c.Realms[0].KPasswdServer = []string{addr + ":464"}
 	cl := mustClientWithKeytab(t, "testuser1", "TEST.GOKRB5", kt, c)
 
-	ok, err := cl.ChangePasswd("newpassword")
+	ok, err := cl.ChangePasswd([]byte("newpassword"))
 	if err != nil {
 		t.Fatalf("error changing password: %v", err)
 	}
 	assert.True(t, ok, "password was not changed")
 
 	cl = mustClientWithPassword(t, "testuser1", "TEST.GOKRB5", "newpassword", c)
-	ok, err = cl.ChangePasswd(testdata.TESTUSER_PASSWORD)
+	ok, err = cl.ChangePasswd([]byte(testdata.TESTUSER_PASSWORD))
 	if err != nil {
 		t.Fatalf("error changing password: %v", err)
 	}

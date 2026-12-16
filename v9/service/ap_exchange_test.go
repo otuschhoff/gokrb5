@@ -73,7 +73,7 @@ func TestVerifyAPREQ(t *testing.T) {
 	result, err := VerifyAPREQWithResult(&badRequest, s)
 	assert.Nil(t, result.Credentials)
 	assert.ErrorContains(t, err, "verify service AP-REQ:")
-	_, hasCause := errors.AsType[krberror.Krberror](err)
+	_, hasCause := errors.AsType[*krberror.Error](err)
 	assert.True(t, hasCause, "expected the verification error cause")
 
 	result, err = VerifyAPREQWithResult(&APReq, NewSettings(kt, ClientAddress(h), RequireHostAddr(true)))
@@ -134,7 +134,8 @@ func TestVerifyAPREQWithResultWithholdsCredentialsOnDelegationFailure(t *testing
 	require.NoError(t, err)
 	authenticator, err := types.NewAuthenticator(realm, cname)
 	require.NoError(t, err)
-	checksum := gssapi.NewAuthenticatorChecksum(nil, gssapi.ContextFlagDeleg)
+	checksum, err := gssapi.NewAuthenticatorChecksum(nil, gssapi.ContextFlagDeleg)
+	require.NoError(t, err)
 	checksum.DelegationOption = 1
 	checksum.Deleg = []byte{0x76} // Incomplete KRB-CRED in the local test fixture.
 	rawChecksum, err := checksum.Marshal()
@@ -576,14 +577,20 @@ func TestVerifyAPREQ_ExpiredTicket(t *testing.T) {
 func TestExtendedProtectionPolicy(t *testing.T) {
 	t.Parallel()
 	bindings := testApplicationBindings("tls-server-end-point:test")
-	matching := gssapi.NewAuthenticatorChecksum(bindings, gssapi.ContextFlagInteg)
+	matching, err := gssapi.NewAuthenticatorChecksum(bindings, gssapi.ContextFlagInteg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	matchingBytes, err := matching.Marshal()
 	if err != nil {
 		t.Fatal(err)
 	}
 	var missing types.Checksum
 	present := types.Checksum{CksumType: chksumtype.GSSAPI, Checksum: matchingBytes}
-	mismatchChecksum := gssapi.NewAuthenticatorChecksum(testApplicationBindings("different"))
+	mismatchChecksum, err := gssapi.NewAuthenticatorChecksum(testApplicationBindings("different"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	mismatchBytes, err := mismatchChecksum.Marshal()
 	if err != nil {
 		t.Fatal(err)
@@ -619,7 +626,8 @@ func TestExtendedProtectionPolicy(t *testing.T) {
 
 func TestExtendedProtectionAllowedEnforcesAdvertisedCBT(t *testing.T) {
 	bindings := testApplicationBindings("tls-server-end-point:expected")
-	checksum := gssapi.NewAuthenticatorChecksum(nil)
+	checksum, err := gssapi.NewAuthenticatorChecksum(nil)
+	assert.NoError(t, err)
 	checksumBytes, err := checksum.Marshal()
 	assert.NoError(t, err)
 	raw := types.Checksum{CksumType: chksumtype.GSSAPI, Checksum: checksumBytes}

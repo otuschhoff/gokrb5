@@ -50,8 +50,8 @@ func TestReadPasswordStdinErrors(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			password, err := ReadPassword("Password: ", tt.input, tt.output, true)
-			if password != "" || !errors.Is(err, cause) || !strings.HasPrefix(err.Error(), tt.name+":") {
-				t.Fatalf("want empty password and contextual I/O error, got empty=%t, err=%v", password == "", err)
+			if len(password) != 0 || !errors.Is(err, cause) || !strings.HasPrefix(err.Error(), tt.name+":") {
+				t.Fatalf("want empty password and contextual I/O error, got empty=%t, err=%v", len(password) == 0, err)
 			}
 		})
 	}
@@ -182,7 +182,7 @@ func TestReadPasswordFromExplicitStdin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	assert.Equal(t, "secret", password)
+	assert.Equal(t, []byte("secret"), password)
 	assert.Contains(t, stderr.String(), "Password: ")
 }
 
@@ -194,14 +194,14 @@ func TestReadPasswordReusesBufferedStdin(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		assert.Equal(t, expected, password)
+		assert.Equal(t, []byte(expected), password)
 	}
 }
 
 func TestErrorTextUsesWrappedKDCCode(t *testing.T) {
 	var kdcErr messages.KRBError
 	kdcErr.ErrorCode = errorcode.KDC_ERR_KEY_EXPIRED
-	wrapped := krberror.Errorf(kdcErr, krberror.KDCError, "login failed")
+	wrapped := krberror.Wrap(krberror.ErrKDC, kdcErr, "login failed")
 	assert.Equal(t, "Password has expired", ErrorText(wrapped))
 	assert.Equal(t, "plain failure", ErrorText(errors.New("plain failure")))
 }
@@ -209,7 +209,7 @@ func TestErrorTextUsesWrappedKDCCode(t *testing.T) {
 func TestInitialCredentialErrorTextAddsMITContext(t *testing.T) {
 	var kdcErr messages.KRBError
 	kdcErr.ErrorCode = errorcode.KDC_ERR_C_PRINCIPAL_UNKNOWN
-	unknown := krberror.Errorf(kdcErr, krberror.KDCError, "login failed")
+	unknown := krberror.Wrap(krberror.ErrKDC, kdcErr, "login failed")
 	text := InitialCredentialErrorText(unknown, "does-not-exist@TEST.GOKRB5", "TEST.GOKRB5")
 	assert.Equal(t, "Client 'does-not-exist@TEST.GOKRB5' not found in Kerberos database", text)
 	text = InitialCredentialErrorText(errors.New("failed sending request"), "testuser1@TEST.GOKRB5", "TEST.GOKRB5")
@@ -224,7 +224,7 @@ func TestErrorTextIncludesWrappedNTStatus(t *testing.T) {
 	var kdcErr messages.KRBError
 	kdcErr.ErrorCode = errorcode.KDC_ERR_CLIENT_REVOKED
 	kdcErr.EData = eData
-	wrapped := krberror.Errorf(kdcErr, krberror.KDCError, "login failed")
+	wrapped := krberror.Wrap(krberror.ErrKDC, kdcErr, "login failed")
 	assert.Equal(t, "Clients credentials have been revoked: STATUS_ACCOUNT_DISABLED (0xC0000072)", ErrorText(wrapped))
 }
 

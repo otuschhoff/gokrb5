@@ -106,7 +106,7 @@ func (cl *Client) sendToKDCTCPFirstContext(ctx context.Context, realm string, b 
 // sendKDCUDPContext sends bytes to the KDC via UDP.
 func (cl *Client) sendKDCUDPContext(ctx context.Context, realm string, b []byte) ([]byte, error) {
 	var r []byte
-	_, kdcs, err := cl.config.GetKDCsContext(ctx, realm, false)
+	kdcs, err := cl.config.GetKDCsContext(ctx, realm, false)
 	if err != nil {
 		return r, fmt.Errorf("discover UDP KDCs: %w", err)
 	}
@@ -117,11 +117,11 @@ func (cl *Client) sendKDCUDPContext(ctx context.Context, realm string, b []byte)
 	return checkForKRBError(r)
 }
 
-func dialSendUDP(kdcs map[int]string, b []byte) ([]byte, error) {
+func dialSendUDP(kdcs []string, b []byte) ([]byte, error) {
 	return dialSendContext(context.Background(), &net.Dialer{Timeout: kdcTimeout}, kdcTimeout, "udp", kdcs, b, sendUDP)
 }
 
-func (cl *Client) dialSendUDPContext(ctx context.Context, kdcs map[int]string, b []byte) ([]byte, error) {
+func (cl *Client) dialSendUDPContext(ctx context.Context, kdcs []string, b []byte) ([]byte, error) {
 	return dialSendContext(ctx, cl.settings.netDialer(), cl.settings.attemptTimeoutDuration(), "udp", kdcs, b, sendUDP)
 }
 
@@ -130,30 +130,30 @@ func dialSendContext(
 	dialer *net.Dialer,
 	timeout time.Duration,
 	network string,
-	kdcs map[int]string,
+	kdcs []string,
 	b []byte,
 	sendFn func(net.Conn, []byte) ([]byte, error),
 ) ([]byte, error) {
 	var errs []error
-	for i := 1; i <= len(kdcs); i++ {
+	for _, kdc := range kdcs {
 		if err := ctx.Err(); err != nil {
 			errs = append(errs, err)
 			break
 		}
 		attemptCtx, cancel := context.WithTimeout(ctx, timeout)
-		conn, err := dialer.DialContext(attemptCtx, network, kdcs[i])
+		conn, err := dialer.DialContext(attemptCtx, network, kdc)
 		if err != nil {
 			cancel()
-			errs = append(errs, fmt.Errorf("error establishing connection to %s: %w", kdcs[i], err))
+			errs = append(errs, fmt.Errorf("error establishing connection to %s: %w", kdc, err))
 			continue
 		}
 		deadline, _ := attemptCtx.Deadline()
 		if ierr := conn.SetDeadline(deadline); ierr != nil {
 			cancel()
 			closeErr := conn.Close()
-			errs = append(errs, fmt.Errorf("error setting deadline on connection to %s: %w", kdcs[i], ierr))
+			errs = append(errs, fmt.Errorf("error setting deadline on connection to %s: %w", kdc, ierr))
 			if closeErr != nil {
-				errs = append(errs, fmt.Errorf("error closing connection to %s: %w", kdcs[i], closeErr))
+				errs = append(errs, fmt.Errorf("error closing connection to %s: %w", kdc, closeErr))
 			}
 			continue
 		}
@@ -165,7 +165,7 @@ func dialSendContext(
 		}
 		cancel()
 		if err != nil {
-			errs = append(errs, fmt.Errorf("error sending to %s: %w", kdcs[i], err))
+			errs = append(errs, fmt.Errorf("error sending to %s: %w", kdc, err))
 			continue
 		}
 		return rb, nil
@@ -208,7 +208,7 @@ func exchangeUDP(conn net.Conn, b []byte) ([]byte, error) {
 // sendKDCTCPContext sends bytes to the KDC via TCP.
 func (cl *Client) sendKDCTCPContext(ctx context.Context, realm string, b []byte) ([]byte, error) {
 	var r []byte
-	_, kdcs, err := cl.config.GetKDCsContext(ctx, realm, true)
+	kdcs, err := cl.config.GetKDCsContext(ctx, realm, true)
 	if err != nil {
 		return r, fmt.Errorf("discover TCP KDCs: %w", err)
 	}
@@ -219,11 +219,11 @@ func (cl *Client) sendKDCTCPContext(ctx context.Context, realm string, b []byte)
 	return checkForKRBError(r)
 }
 
-func dialSendTCP(kdcs map[int]string, b []byte) ([]byte, error) {
+func dialSendTCP(kdcs []string, b []byte) ([]byte, error) {
 	return dialSendContext(context.Background(), &net.Dialer{Timeout: kdcTimeout}, kdcTimeout, "tcp", kdcs, b, sendTCP)
 }
 
-func (cl *Client) dialSendTCPContext(ctx context.Context, kdcs map[int]string, b []byte) ([]byte, error) {
+func (cl *Client) dialSendTCPContext(ctx context.Context, kdcs []string, b []byte) ([]byte, error) {
 	return dialSendContext(ctx, cl.settings.netDialer(), cl.settings.attemptTimeoutDuration(), "tcp", kdcs, b, sendTCP)
 }
 

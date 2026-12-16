@@ -25,7 +25,7 @@ func TestNewWithKeytabFile(t *testing.T) {
 	require.NoError(t, err)
 
 	kt := keytab.New()
-	require.NoError(t, kt.AddEntry("alice", "EXAMPLE.TEST", "password", time.Now().UTC(), 1, etypeid.AES256_CTS_HMAC_SHA1_96))
+	require.NoError(t, kt.AddEntry("alice", "EXAMPLE.TEST", []byte("password"), time.Now().UTC(), 1, etypeid.AES256_CTS_HMAC_SHA1_96))
 	raw, err := kt.Marshal()
 	require.NoError(t, err)
 

@@ -30,7 +30,7 @@ func (cl *Client) ASExchangeContext(
 	ctx context.Context, realm string, asReq messages.ASReq, referral int,
 ) (messages.ASRep, error) {
 	if ok, err := cl.IsConfigured(); !ok {
-		return messages.ASRep{}, krberror.Errorf(err, krberror.ConfigError, "AS Exchange cannot be performed")
+		return messages.ASRep{}, krberror.Wrap(krberror.ErrConfig, err, "AS Exchange cannot be performed")
 	}
 	var exchange asExchange
 	exchange.cl, exchange.realm, exchange.request = cl, realm, asReq
@@ -62,10 +62,10 @@ func (x *asExchange) prepare() error {
 	var err error
 	x.fast, err = x.cl.newFASTState(x.realm, x.cl.settings.RequireFAST() || x.cl.settings.AssumePreAuthentication())
 	if err != nil {
-		return krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: could not initialize FAST")
+		return krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: could not initialize FAST")
 	}
 	if err := setPAData(x.cl, nil, &x.request); err != nil {
-		return krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: issue with setting PAData on AS_REQ")
+		return krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: issue with setting PAData on AS_REQ")
 	}
 	x.pkinitEnabled = x.cl.settings.pkinitOptions != nil && x.cl.settings.pkinitOptions.Identity != nil
 	if x.pkinitEnabled {
@@ -73,7 +73,7 @@ func (x *asExchange) prepare() error {
 	}
 	if x.fastActive() && x.cl.settings.AssumePreAuthentication() {
 		if err := x.fast.setASPreAuth(x.cl, nil, &x.request); err != nil {
-			return krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: issue with setting FAST PAData on AS_REQ")
+			return krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: issue with setting FAST PAData on AS_REQ")
 		}
 	}
 	return nil
@@ -101,7 +101,7 @@ func (x *asExchange) beginPKINIT(message string) error {
 	var err error
 	x.pkinitExchange, err = beginPKINITExchange(&x.request, x.pkinitOptions, x.freshnessToken)
 	if err != nil {
-		return krberror.Errorf(err, krberror.KRBMsgError, "%s", message)
+		return krberror.Wrap(krberror.ErrKRBMsg, err, "%s", message)
 	}
 	return nil
 }
@@ -112,12 +112,12 @@ func (x *asExchange) marshalRequest() ([]byte, error) {
 		var err error
 		request, err = x.fast.wrapASRequest(request)
 		if err != nil {
-			return nil, krberror.Errorf(err, krberror.EncodingError, "AS Exchange Error: failed building FAST request")
+			return nil, krberror.Wrap(krberror.ErrEncoding, err, "AS Exchange Error: failed building FAST request")
 		}
 	}
 	b, err := request.Marshal()
 	if err != nil {
-		return nil, krberror.Errorf(err, krberror.EncodingError, "AS Exchange Error: failed marshaling AS_REQ")
+		return nil, krberror.Wrap(krberror.ErrEncoding, err, "AS Exchange Error: failed marshaling AS_REQ")
 	}
 	return b, nil
 }
@@ -142,15 +142,15 @@ func (x *asExchange) run(ctx context.Context, referral int) (messages.ASRep, err
 func (x *asExchange) handleError(ctx context.Context, cause error, referral int) (messages.ASRep, bool, error) {
 	e, ok := errors.AsType[messages.KRBError](cause)
 	if !ok {
-		return messages.ASRep{}, false, krberror.Errorf(
-			cause, krberror.NetworkingError, "AS Exchange Error: failed sending AS_REQ to KDC",
+		return messages.ASRep{}, false, krberror.Wrap(
+			krberror.ErrNetworking, cause, "AS Exchange Error: failed sending AS_REQ to KDC",
 		)
 	}
 	if x.fastActive() {
 		inner, err := x.fast.unwrapError(e, x.request.ReqBody.Nonce)
 		if err != nil {
-			return messages.ASRep{}, false, krberror.Errorf(
-				err, krberror.KRBMsgError, "AS Exchange Error: invalid FAST error response",
+			return messages.ASRep{}, false, krberror.Wrap(
+				krberror.ErrKRBMsg, err, "AS Exchange Error: invalid FAST error response",
 			)
 		}
 		// RFC 6113 section 5.4.4: use the authenticated error, not the outer KRB-ERROR.
@@ -169,8 +169,8 @@ func (x *asExchange) handleError(ctx context.Context, cause error, referral int)
 	if retry || err != nil {
 		return messages.ASRep{}, retry, err
 	}
-	return messages.ASRep{}, false, krberror.Errorf(
-		cause, krberror.KDCError, "AS Exchange Error: kerberos error response from KDC",
+	return messages.ASRep{}, false, krberror.Wrap(
+		krberror.ErrKDC, cause, "AS Exchange Error: kerberos error response from KDC",
 	)
 }
 
@@ -179,7 +179,7 @@ func (x *asExchange) activateAdvertisedFAST(e messages.KRBError) error {
 		return nil
 	}
 	if err := x.fast.activate(x.cl, x.realm); err != nil {
-		return krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: could not activate FAST")
+		return krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: could not activate FAST")
 	}
 	return nil
 }
@@ -188,7 +188,7 @@ func (x *asExchange) refer(
 	ctx context.Context, e messages.KRBError, cause error, referral int,
 ) (messages.ASRep, error) {
 	if referral > maxExchangeReferrals {
-		return messages.ASRep{}, krberror.Errorf(cause, krberror.KRBMsgError, "maximum number of client referrals exceeded")
+		return messages.ASRep{}, krberror.Wrap(krberror.ErrKRBMsg, cause, "maximum number of client referrals exceeded")
 	}
 	return x.cl.ASExchangeContext(ctx, e.CRealm, x.request, referral+1)
 }
@@ -214,11 +214,8 @@ func isASPreAuthError(code int32) bool {
 		code == errorcode.KDC_ERR_MORE_PREAUTH_DATA_REQUIRED
 }
 
-func newASExchangeError(message string) krberror.Krberror {
-	return krberror.Krberror{
-		RootCause: krberror.KRBMsgError,
-		EText:     []string{krberror.KRBMsgError + ": AS Exchange Error: " + message},
-	}
+func newASExchangeError(message string) error {
+	return krberror.Newf(krberror.ErrKRBMsg, "AS Exchange Error: %s", message)
 }
 
 func (x *asExchange) retryPKINIT(e messages.KRBError) (bool, error) {
@@ -248,7 +245,7 @@ func (x *asExchange) retryPKINITParameters(typed *pkinit.KRBError) (bool, error)
 func (x *asExchange) retryPKINITFreshness(e messages.KRBError) (bool, error) {
 	token, found, err := pkinitFreshnessToken(e)
 	if err != nil {
-		return false, krberror.Errorf(err, krberror.EncodingError, "AS Exchange Error: invalid PKINIT freshness response")
+		return false, krberror.Wrap(krberror.ErrEncoding, err, "AS Exchange Error: invalid PKINIT freshness response")
 	}
 	if e.ErrorCode == errorcode.KDC_ERR_PREAUTH_FAILED && x.pkinitExchange != nil && !found {
 		return false, nil
@@ -272,7 +269,7 @@ func (x *asExchange) recordPKINITFreshnessRetry(e messages.KRBError, found bool)
 		return nil
 	}
 	if x.freshnessRetried || !found {
-		return krberror.Errorf(e, krberror.KDCError, "AS Exchange Error: PKINIT freshness retry failed")
+		return krberror.Wrap(krberror.ErrKDC, e, "AS Exchange Error: PKINIT freshness retry failed")
 	}
 	x.freshnessRetried = true
 	return nil
@@ -319,10 +316,10 @@ func (x *asExchange) setSkewPreAuth(hint *messages.KRBError) error {
 	}
 	if x.fastActive() {
 		if err := x.fast.setASPreAuth(x.cl, hint, &x.request); err != nil {
-			return krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: failed setting FAST PAData after clock skew")
+			return krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: failed setting FAST PAData after clock skew")
 		}
 	} else if err := setPAData(x.cl, hint, &x.request); err != nil {
-		return krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: failed setting AS_REQ PAData after clock skew")
+		return krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: failed setting AS_REQ PAData after clock skew")
 	}
 	return nil
 }
@@ -335,11 +332,11 @@ func (x *asExchange) retryPreAuth(e messages.KRBError) error {
 	x.cl.settings.assumePreAuthentication = true
 	if x.fastActive() {
 		if err := x.fast.setASPreAuth(x.cl, &e, &x.request); err != nil {
-			return krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: failed setting FAST pre-authentication data")
+			return krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: failed setting FAST pre-authentication data")
 		}
 	} else if err := setPAData(x.cl, &e, &x.request); err != nil {
-		return krberror.Errorf(
-			err, krberror.KRBMsgError, "AS Exchange Error: failed setting AS_REQ PAData for pre-authentication required",
+		return krberror.Wrap(
+			krberror.ErrKRBMsg, err, "AS Exchange Error: failed setting AS_REQ PAData for pre-authentication required",
 		)
 	}
 	x.preAuthError = &e
@@ -350,8 +347,8 @@ func (x *asExchange) retryPreAuth(e messages.KRBError) error {
 func (x *asExchange) reply(rb, requestBytes []byte) (messages.ASRep, error) {
 	var ASRep messages.ASRep
 	if err := ASRep.Unmarshal(rb); err != nil {
-		return messages.ASRep{}, krberror.Errorf(
-			err, krberror.EncodingError, "AS Exchange Error: failed to process the AS_REP",
+		return messages.ASRep{}, krberror.Wrap(
+			krberror.ErrEncoding, err, "AS Exchange Error: failed to process the AS_REP",
 		)
 	}
 	if x.fastActive() {
@@ -369,7 +366,7 @@ func (x *asExchange) reply(rb, requestBytes []byte) (messages.ASRep, error) {
 func (x *asExchange) fastReply(reply messages.ASRep, requestBytes []byte) (messages.ASRep, error) {
 	if !x.pkinitEnabled {
 		if err := x.fast.verifyASReply(x.cl, &reply, x.request, requestBytes); err != nil {
-			return messages.ASRep{}, krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: FAST AS_REP is not valid")
+			return messages.ASRep{}, krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: FAST AS_REP is not valid")
 		}
 		return reply, nil
 	}
@@ -381,8 +378,8 @@ func (x *asExchange) fastReply(reply messages.ASRep, requestBytes []byte) (messa
 	}
 	replyKey, err := x.fast.verifyASReplyWithKey(x.cl, &reply, x.request, requestBytes, deriveKey)
 	if err != nil {
-		return messages.ASRep{}, krberror.Errorf(
-			err, krberror.KRBMsgError, "AS Exchange Error: FAST PKINIT AS_REP is not valid",
+		return messages.ASRep{}, krberror.Wrap(
+			krberror.ErrKRBMsg, err, "AS Exchange Error: FAST PKINIT AS_REP is not valid",
 		)
 	}
 	x.cl.setPKINITReplyKey(x.realm, replyKey)
@@ -395,10 +392,10 @@ func (x *asExchange) pkinitReply(reply messages.ASRep) (messages.ASRep, error) {
 	}
 	replyKey, err := processPKINITReply(x.pkinitExchange, reply.PAData, reply.EncPart.EType)
 	if err != nil {
-		return messages.ASRep{}, krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: invalid PA-PK-AS-REP")
+		return messages.ASRep{}, krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: invalid PA-PK-AS-REP")
 	}
 	if ok, err := reply.VerifyWithReplyKey(x.cl.config, x.cl.credentials, x.request, replyKey); !ok {
-		return messages.ASRep{}, krberror.Errorf(err, krberror.KRBMsgError, "AS Exchange Error: PKINIT AS_REP is not valid")
+		return messages.ASRep{}, krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: PKINIT AS_REP is not valid")
 	}
 	x.cl.setPKINITReplyKey(x.realm, replyKey)
 	return reply, nil
@@ -408,28 +405,28 @@ func (x *asExchange) passwordReply(reply messages.ASRep, requestBytes []byte) (m
 	if x.preAuthError != nil && x.cl.credentials.HasPassword() {
 		et, err := crypto.GetEtype(reply.EncPart.EType)
 		if err != nil {
-			return messages.ASRep{}, krberror.Errorf(
-				err, krberror.KRBMsgError, "AS Exchange Error: unsupported AS_REP encryption type",
+			return messages.ASRep{}, krberror.Wrap(
+				krberror.ErrKRBMsg, err, "AS Exchange Error: unsupported AS_REP encryption type",
 			)
 		}
 		replyKey, _, err := x.cl.Key(et, reply.EncPart.KVNO, x.preAuthError)
 		if err != nil {
-			return messages.ASRep{}, krberror.Errorf(
-				err, krberror.KRBMsgError, "AS Exchange Error: could not derive AS_REP reply key",
+			return messages.ASRep{}, krberror.Wrap(
+				krberror.ErrKRBMsg, err, "AS Exchange Error: could not derive AS_REP reply key",
 			)
 		}
 		if ok, err := reply.VerifyWithReplyKeyAndRequestBytes(
 			x.cl.config, x.cl.credentials, x.request, replyKey, requestBytes,
 		); !ok {
-			return messages.ASRep{}, krberror.Errorf(
-				err, krberror.KRBMsgError, "AS Exchange Error: AS_REP is not valid or client password incorrect",
+			return messages.ASRep{}, krberror.Wrap(
+				krberror.ErrKRBMsg, err, "AS Exchange Error: AS_REP is not valid or client password incorrect",
 			)
 		}
 		return reply, nil
 	}
 	if ok, err := reply.Verify(x.cl.config, x.cl.credentials, x.request); !ok {
-		return messages.ASRep{}, krberror.Errorf(
-			err, krberror.KRBMsgError, "AS Exchange Error: AS_REP is not valid or client password/keytab incorrect",
+		return messages.ASRep{}, krberror.Wrap(
+			krberror.ErrKRBMsg, err, "AS Exchange Error: AS_REP is not valid or client password/keytab incorrect",
 		)
 	}
 	return reply, nil
@@ -472,15 +469,15 @@ func setPAData(cl *Client, krberr *messages.KRBError, asReq *messages.ASReq) err
 	}
 	paTSb, err := types.GetPAEncTSEncAsnMarshalledAt(clientNow().UTC().Add(cl.KDCTimeOffset()))
 	if err != nil {
-		return krberror.Errorf(err, krberror.KRBMsgError, "error creating PAEncTSEnc for Pre-Authentication")
+		return krberror.Wrap(krberror.ErrKRBMsg, err, "error creating PAEncTSEnc for Pre-Authentication")
 	}
 	paEncTS, err := crypto.GetEncryptedData(paTSb, key, keyusage.AS_REQ_PA_ENC_TIMESTAMP, kvno)
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncryptingError, "error encrypting pre-authentication timestamp")
+		return krberror.Wrap(krberror.ErrEncrypting, err, "error encrypting pre-authentication timestamp")
 	}
 	pb, err := paEncTS.Marshal()
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "error marshaling the PAEncTSEnc encrypted data")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error marshaling the PAEncTSEnc encrypted data")
 	}
 	pa := types.PAData{PADataType: patype.PA_ENC_TIMESTAMP, PADataValue: pb}
 	asReq.PAData = append(removePAData(asReq.PAData, patype.PA_ENC_TIMESTAMP), pa)
@@ -492,21 +489,21 @@ func timestampPreAuthKey(cl *Client, hint *messages.KRBError, requested []int32)
 	if hint == nil {
 		et, key, kvno, err := firstAvailablePreAuthKey(cl, requested)
 		if err != nil {
-			return key, kvno, krberror.Errorf(err, krberror.EncryptingError, "error getting key from credentials")
+			return key, kvno, krberror.Wrap(krberror.ErrEncrypting, err, "error getting key from credentials")
 		}
 		cl.settings.preAuthEType = et.GetETypeID()
 		return key, kvno, nil
 	}
 	et, err := preAuthEType(hint, requested)
 	if err != nil {
-		return types.EncryptionKey{}, 0, krberror.Errorf(
-			err, krberror.EncryptingError, "error getting etype for pre-auth encryption",
+		return types.EncryptionKey{}, 0, krberror.Wrap(
+			krberror.ErrEncrypting, err, "error getting etype for pre-auth encryption",
 		)
 	}
 	cl.settings.preAuthEType = et.GetETypeID()
 	key, kvno, err := cl.Key(et, 0, hint)
 	if err != nil {
-		return key, kvno, krberror.Errorf(err, krberror.EncryptingError, "error getting key from credentials")
+		return key, kvno, krberror.Wrap(krberror.ErrEncrypting, err, "error getting key from credentials")
 	}
 	return key, kvno, nil
 }
@@ -527,7 +524,7 @@ func beginPKINITExchange(
 	options.CurrentTime = clientNow().UTC()
 	exchange, err := pkinit.BeginExchange(request, options)
 	if err != nil {
-		return exchange, krberror.Errorf(err, krberror.KRBMsgError, "initialize PKINIT exchange")
+		return exchange, krberror.Wrap(krberror.ErrKRBMsg, err, "initialize PKINIT exchange")
 	}
 	return exchange, nil
 }
@@ -587,7 +584,7 @@ func processPKINITReply(
 	}
 	result, err := exchange.ProcessReply(value, etype)
 	if err != nil {
-		return types.EncryptionKey{}, krberror.Errorf(err, krberror.KRBMsgError, "process PKINIT reply")
+		return types.EncryptionKey{}, krberror.Wrap(krberror.ErrKRBMsg, err, "process PKINIT reply")
 	}
 	return result.ReplyKey, nil
 }
@@ -620,7 +617,7 @@ func preAuthEType(krberr *messages.KRBError, requested []int32) (etype.EType, er
 	// RFC 4120 5.2.7.5 covers the preference order of ETYPE-INFO2 and ETYPE-INFO.
 	var pas types.PADataSequence
 	if err := pas.Unmarshal(krberr.EData); err != nil {
-		return nil, krberror.Errorf(err, krberror.EncodingError, "error unmashalling KRBError data")
+		return nil, krberror.Wrap(krberror.ErrEncoding, err, "error unmarshalling KRBError data")
 	}
 	requestedSet := make(map[int32]struct{}, len(requested))
 	for _, etypeID := range requested {
@@ -636,7 +633,7 @@ func preAuthEType(krberr *messages.KRBError, requested []int32) (etype.EType, er
 		}
 		info, err := pa.GetETypeInfo()
 		if err != nil {
-			return nil, krberror.Errorf(err, krberror.EncodingError, "error unmashalling ETYPE-INFO data")
+			return nil, krberror.Wrap(krberror.ErrEncoding, err, "error unmarshalling ETYPE-INFO data")
 		}
 		if et, ok := firstRequestedEType(info, requestedSet); ok {
 			return et, nil
@@ -653,7 +650,7 @@ func preferredETypeInfo2(pas types.PADataSequence, requested map[int32]struct{})
 		}
 		info, err := pa.GetETypeInfo2()
 		if err != nil {
-			return nil, false, krberror.Errorf(err, krberror.EncodingError, "error unmashalling ETYPE-INFO2 data")
+			return nil, false, krberror.Wrap(krberror.ErrEncoding, err, "error unmarshalling ETYPE-INFO2 data")
 		}
 		if et, ok := firstRequestedETypeInfo2(info, requested); ok {
 			return et, true, nil

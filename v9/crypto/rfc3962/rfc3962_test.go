@@ -97,17 +97,21 @@ func TestStringToKeyRFC3962Vector(t *testing.T) {
 	wantPBKDF2, _ := hex.DecodeString("cdedb5281bb2f801565a1122b2563515")
 	wantKey, _ := hex.DecodeString("42263c6e89f4fc28b8df68ee09799f15")
 
-	if got := rfc3962.StringToPBKDF2("password", "ATHENA.MIT.EDUraeburn", 1, etype); !bytes.Equal(got, wantPBKDF2) {
+	got, err := rfc3962.StringToPBKDF2([]byte("password"), "ATHENA.MIT.EDUraeburn", 1, etype)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, wantPBKDF2) {
 		t.Fatalf("PBKDF2 = %x, want %x", got, wantPBKDF2)
 	}
-	got, err := rfc3962.StringToKeyIter("password", "ATHENA.MIT.EDUraeburn", 1, etype)
+	got, err = rfc3962.StringToKeyIter([]byte("password"), "ATHENA.MIT.EDUraeburn", 1, etype)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !bytes.Equal(got, wantKey) {
 		t.Fatalf("StringToKeyIter = %x, want %x", got, wantKey)
 	}
-	got, err = rfc3962.StringToKey("password", "ATHENA.MIT.EDUraeburn", "00000001", etype)
+	got, err = rfc3962.StringToKey([]byte("password"), "ATHENA.MIT.EDUraeburn", "00000001", etype)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +149,7 @@ func TestS2KparamsToIterations(t *testing.T) {
 		})
 	}
 
-	if _, err := rfc3962.StringToKey("password", "salt", "bad", krbcrypto.Aes128CtsHmacSha96{}); err == nil {
+	if _, err := rfc3962.StringToKey([]byte("password"), "salt", "bad", krbcrypto.Aes128CtsHmacSha96{}); err == nil {
 		t.Fatal("StringToKey accepted malformed parameters")
 	}
 }

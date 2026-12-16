@@ -49,7 +49,7 @@ func NewAPReqWithKeyUsage(
 	var a APReq
 	ed, err := encryptAuthenticator(auth, sessionKey, tkt, usage)
 	if err != nil {
-		return a, krberror.Errorf(err, krberror.KRBMsgError, "error creating Authenticator for AP_REQ")
+		return a, krberror.Wrap(krberror.ErrKRBMsg, err, "error creating Authenticator for AP_REQ")
 	}
 	var authenticator types.Authenticator
 	a = APReq{
@@ -70,11 +70,11 @@ func encryptAuthenticator(
 	var ed types.EncryptedData
 	m, err := a.Marshal()
 	if err != nil {
-		return ed, krberror.Errorf(err, krberror.EncodingError, "marshaling error of EncryptedData form of Authenticator")
+		return ed, krberror.Wrap(krberror.ErrEncoding, err, "marshaling error of EncryptedData form of Authenticator")
 	}
 	ed, err = crypto.GetEncryptedData(m, sessionKey, usage, tkt.EncPart.KVNO)
 	if err != nil {
-		return ed, krberror.Errorf(err, krberror.EncryptingError, "error encrypting Authenticator")
+		return ed, krberror.Wrap(krberror.ErrEncrypting, err, "error encrypting Authenticator")
 	}
 	return ed, nil
 }
@@ -111,7 +111,7 @@ func authenticatorKeyUsage(pn types.PrincipalName) uint32 {
 func (a *APReq) Unmarshal(b []byte) error {
 	pvno, msgType, apOptions, ticketBytes, encAuth, err := unmarshalAPReqDER(b)
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "unmarshal error of AP_REQ")
+		return krberror.Wrap(krberror.ErrEncoding, err, "unmarshal error of AP_REQ")
 	}
 	if msgType != msgtype.KRB_AP_REQ {
 		var principal types.PrincipalName
@@ -119,7 +119,7 @@ func (a *APReq) Unmarshal(b []byte) error {
 	}
 	tkt, err := unmarshalTicketDER(ticketBytes)
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "unmarshaling error of Ticket within AP_REQ")
+		return krberror.Wrap(krberror.ErrEncoding, err, "unmarshaling error of Ticket within AP_REQ")
 	}
 	a.PVNO = pvno
 	a.MsgType = msgType
@@ -160,7 +160,7 @@ func (a *APReq) Marshal() ([]byte, error) {
 	}
 	mk, err := asn1tools.Marshal(m)
 	if err != nil {
-		return mk, krberror.Errorf(err, krberror.EncodingError, "marshaling error of AP_REQ")
+		return mk, krberror.Wrap(krberror.ErrEncoding, err, "marshaling error of AP_REQ")
 	}
 	mk = asn1tools.AddASNAppTag(mk, asnapptag.APREQ)
 	return mk, nil
@@ -177,7 +177,7 @@ func (a *APReq) Verify(
 	}
 	err := a.Ticket.DecryptEncPart(kt, sname)
 	if err != nil {
-		return false, krberror.Errorf(err, krberror.DecryptingError, "error decrypting encpart of service ticket provided")
+		return false, krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting encpart of service ticket provided")
 	}
 	return a.verifyDecryptedTicket(d, cAddr)
 }
@@ -186,7 +186,7 @@ func (a *APReq) Verify(
 // key (for example, the acceptor's TGT session key in user-to-user exchanges).
 func (a *APReq) VerifyWithKey(key types.EncryptionKey, d time.Duration, cAddr types.HostAddress) (bool, error) {
 	if err := a.Ticket.Decrypt(key); err != nil {
-		return false, krberror.Errorf(err, krberror.DecryptingError, "error decrypting encpart of service ticket with key")
+		return false, krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting encpart of service ticket with key")
 	}
 	return a.verifyDecryptedTicket(d, cAddr)
 }

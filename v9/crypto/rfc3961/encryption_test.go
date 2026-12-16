@@ -106,10 +106,10 @@ func TestKeyDerivationHelpers(t *testing.T) {
 
 func TestDES3StringToKey(t *testing.T) {
 	etype := krbcrypto.Des3CbcSha1Kd{}
-	if _, err := rfc3961.DES3StringToKey("", "", etype); err == nil {
+	if _, err := rfc3961.DES3StringToKey(nil, "", etype); err == nil {
 		t.Fatal("DES3StringToKey accepted empty secret and salt")
 	}
-	stringKey, err := rfc3961.DES3StringToKey("password", "ATHENA.MIT.EDUraeburn", etype)
+	stringKey, err := rfc3961.DES3StringToKey([]byte("password"), "ATHENA.MIT.EDUraeburn", etype)
 	if err != nil {
 		t.Fatal(err)
 	}

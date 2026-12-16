@@ -22,7 +22,7 @@ func TestChangePasswdMsgAPReqError(t *testing.T) {
 	request, subkey, err := ChangePasswdMsg(
 		cname,
 		"EXAMPLE.ORG",
-		passwordFixture,
+		[]byte(passwordFixture),
 		ticket,
 		types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: []byte{1}},
 	)
@@ -32,7 +32,7 @@ func TestChangePasswdMsgAPReqError(t *testing.T) {
 	if strings.Contains(err.Error(), passwordFixture) {
 		t.Fatal("error exposed the password fixture")
 	}
-	cause, ok := errors.AsType[krberror.Krberror](err)
+	cause, ok := errors.AsType[*krberror.Error](err)
 	if !ok || !strings.Contains(cause.Error(), "incorrect keysize") ||
 		!strings.HasPrefix(err.Error(), "build kpasswd AP-REQ:") {
 		t.Fatalf("want AP-REQ construction context with Kerberos cause, got %v", err)
@@ -50,7 +50,7 @@ func TestChangePasswdMsgRequiresTicketServicePrincipal(t *testing.T) {
 	_, _, err := ChangePasswdMsg(
 		cname,
 		"EXAMPLE.ORG",
-		"fixture-text",
+		[]byte("fixture-text"),
 		ticket,
 		types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: make([]byte, 32)},
 	)

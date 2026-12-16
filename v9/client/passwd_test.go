@@ -45,11 +45,11 @@ func TestChangePasswdProtectedReply(t *testing.T) {
 			})
 			before := cl.Credentials().Password()
 			const replacement = "replacement-password-for-test"
-			ok, err := cl.ChangePasswd(replacement)
+			ok, err := cl.ChangePasswd([]byte(replacement))
 			if tt.want == "" {
 				require.NoError(t, err)
 				require.True(t, ok)
-				require.Equal(t, replacement, cl.Credentials().Password())
+				require.Equal(t, []byte(replacement), cl.Credentials().Password())
 				return
 			}
 			require.ErrorContains(t, err, tt.want)
@@ -73,7 +73,7 @@ func TestChangePasswdKDCErrorRemainsConcrete(t *testing.T) {
 	})
 	before := cl.Credentials().Password()
 
-	ok, err := cl.ChangePasswd("unused-replacement")
+	ok, err := cl.ChangePasswd([]byte("unused-replacement"))
 	require.False(t, ok)
 	require.IsType(t, cause, err)
 	got, found := errors.AsType[messages.KRBError](err)
@@ -91,12 +91,10 @@ func TestChangePasswdRequestBuildError(t *testing.T) {
 		return nil
 	})
 	before := cl.Credentials().Password()
-	ok, err := cl.ChangePasswd("unused-replacement")
+	ok, err := cl.ChangePasswd([]byte("unused-replacement"))
 	require.False(t, ok)
 	require.ErrorContains(t, err, "build kpasswd request")
-	var classified krberror.Krberror
-	require.ErrorAs(t, err, &classified)
-	require.Equal(t, krberror.KRBMsgError, classified.RootCause)
+	require.ErrorIs(t, err, krberror.ErrKRBMsg)
 	require.Equal(t, before, cl.Credentials().Password())
 }
 

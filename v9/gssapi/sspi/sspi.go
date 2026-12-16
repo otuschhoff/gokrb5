@@ -5,7 +5,10 @@
 // [ErrUnsupportedPlatform].
 package sspi
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // ErrUnsupportedPlatform is returned when Windows SSPI is invoked on a
 // non-Windows operating system.
@@ -56,12 +59,13 @@ func WithFlags(flags uint32) Option {
 
 // WithUserCredentials configures explicit Windows user credentials instead of
 // acquiring the current Windows user's credentials.
-func WithUserCredentials(domain, username, password string) Option {
+// A defensive copy of password is stored so callers may clear their buffer immediately.
+func WithUserCredentials(domain, username string, password []byte) Option {
 	return func(c *config) {
 		c.useExplicitCreds = true
 		c.domain = domain
 		c.username = username
-		c.password = []byte(password)
+		c.password = slices.Clone(password)
 	}
 }
 

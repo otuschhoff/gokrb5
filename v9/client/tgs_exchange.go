@@ -43,8 +43,8 @@ func (cl *Client) TGSREQGenerateAndExchangeContext(
 		cl.credentials.CName(), kdcRealm, cl.config, tgt, sessionKey, spn, renewal, options,
 	)
 	if err != nil {
-		return tgsReq, tgsRep, krberror.Errorf(
-			err, krberror.KRBMsgError, "TGS Exchange Error: failed to generate a new TGS_REQ",
+		return tgsReq, tgsRep, krberror.Wrap(
+			krberror.ErrKRBMsg, err, "TGS Exchange Error: failed to generate a new TGS_REQ",
 		)
 	}
 	return cl.TGSExchangeContext(ctx, tgsReq, kdcRealm, tgt, sessionKey, 0)
@@ -79,22 +79,22 @@ func (cl *Client) TGSExchangeContext(
 	if fast != nil {
 		request, err = fast.wrapTGSRequest(request, tgt, sessionKey)
 		if err != nil {
-			return tgsReq, tgsRep, krberror.Errorf(
-				err, krberror.KRBMsgError, "TGS Exchange Error: failed to build FAST request",
+			return tgsReq, tgsRep, krberror.Wrap(
+				krberror.ErrKRBMsg, err, "TGS Exchange Error: failed to build FAST request",
 			)
 		}
 	}
 	b, err := request.Marshal()
 	if err != nil {
-		return tgsReq, tgsRep, krberror.Errorf(err, krberror.EncodingError, "TGS Exchange Error: failed to marshal TGS_REQ")
+		return tgsReq, tgsRep, krberror.Wrap(krberror.ErrEncoding, err, "TGS Exchange Error: failed to marshal TGS_REQ")
 	}
 	r, err := cl.sendKDCRequestContext(ctx, b, kdcRealm)
 	if err != nil {
 		return tgsReq, tgsRep, tgsRequestError(err, fast, tgsReq)
 	}
 	if err := tgsRep.Unmarshal(r); err != nil {
-		return tgsReq, tgsRep, krberror.Errorf(
-			err, krberror.EncodingError, "TGS Exchange Error: failed to process the TGS_REP",
+		return tgsReq, tgsRep, krberror.Wrap(
+			krberror.ErrEncoding, err, "TGS Exchange Error: failed to process the TGS_REP",
 		)
 	}
 	if err := cl.verifyTGSExchangeReply(&tgsRep, tgsReq, sessionKey, fast); err != nil {
@@ -115,17 +115,17 @@ func (cl *Client) TGSExchangeContext(
 func tgsRequestError(cause error, fast *fastState, req messages.TGSReq) error {
 	kdcErr, ok := errors.AsType[messages.KRBError](cause)
 	if !ok {
-		return krberror.Errorf(cause, krberror.NetworkingError, "TGS Exchange Error: issue sending TGS_REQ to KDC")
+		return krberror.Wrap(krberror.ErrNetworking, cause, "TGS Exchange Error: issue sending TGS_REQ to KDC")
 	}
 	if fast != nil {
 		unwrapped, err := fast.unwrapError(kdcErr, req.ReqBody.Nonce)
 		if err != nil {
-			return krberror.Errorf(err, krberror.KRBMsgError, "TGS Exchange Error: invalid FAST error response")
+			return krberror.Wrap(krberror.ErrKRBMsg, err, "TGS Exchange Error: invalid FAST error response")
 		}
 		cause = unwrapped
 	}
-	return krberror.Errorf(
-		cause, krberror.KDCError, "TGS Exchange Error: kerberos error response from KDC when requesting for %s",
+	return krberror.Wrap(
+		krberror.ErrKDC, cause, "TGS Exchange Error: kerberos error response from KDC when requesting for %s",
 		req.ReqBody.SName.PrincipalNameString(),
 	)
 }
@@ -138,15 +138,15 @@ func (cl *Client) verifyTGSExchangeReply(
 ) error {
 	if fast != nil {
 		if err := fast.verifyTGSReply(cl, rep, req); err != nil {
-			return krberror.Errorf(err, krberror.EncodingError, "TGS Exchange Error: FAST TGS_REP is not valid")
+			return krberror.Wrap(krberror.ErrEncoding, err, "TGS Exchange Error: FAST TGS_REP is not valid")
 		}
 		return nil
 	}
 	if err := rep.DecryptEncPart(sessionKey); err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "TGS Exchange Error: failed to process the TGS_REP")
+		return krberror.Wrap(krberror.ErrEncoding, err, "TGS Exchange Error: failed to process the TGS_REP")
 	}
 	if ok, err := rep.Verify(cl.config, req); !ok {
-		return krberror.Errorf(err, krberror.EncodingError, "TGS Exchange Error: TGS_REP is not valid")
+		return krberror.Wrap(krberror.ErrEncoding, err, "TGS Exchange Error: TGS_REP is not valid")
 	}
 	return nil
 }
@@ -169,8 +169,8 @@ func (cl *Client) cacheTGSReply(reply messages.TGSRep) {
 	cl.Log("ticket added to cache for %s (EndTime: %v)", ticket.SName.PrincipalNameString(), part.EndTime)
 }
 
-func newTGSExchangeError(message string) krberror.Krberror {
-	return krberror.NewErrorf(krberror.KRBMsgError, "TGS Exchange Error: %s", message)
+func newTGSExchangeError(message string) error {
+	return krberror.Newf(krberror.ErrKRBMsg, "TGS Exchange Error: %s", message)
 }
 
 func (cl *Client) followTGSReferralContext(
@@ -188,7 +188,7 @@ func (cl *Client) followTGSReferralContext(
 	components := ticket.SName.NameString
 	realm, err := referralRealm(part.EncPAData, components[len(components)-1])
 	if err != nil {
-		return req, rep, krberror.Errorf(err, krberror.EncodingError, "TGS Exchange Error: invalid PA-SVR-REFERRAL-INFO")
+		return req, rep, krberror.Wrap(krberror.ErrEncoding, err, "TGS Exchange Error: invalid PA-SVR-REFERRAL-INFO")
 	}
 	nextReq, err := cl.newReferralRequest(req, rep, realm)
 	if err != nil {
@@ -213,7 +213,7 @@ func (cl *Client) newReferralRequest(req messages.TGSReq, rep messages.TGSRep, r
 			options,
 		)
 		if err != nil {
-			return next, krberror.Errorf(err, krberror.KRBMsgError, "build user-to-user referral TGS-REQ")
+			return next, krberror.Wrap(krberror.ErrKRBMsg, err, "build user-to-user referral TGS-REQ")
 		}
 		return next, nil
 	}
@@ -228,7 +228,7 @@ func (cl *Client) newReferralRequest(req messages.TGSReq, rep messages.TGSRep, r
 		options,
 	)
 	if err != nil {
-		return next, krberror.Errorf(err, krberror.KRBMsgError, "build referral TGS-REQ")
+		return next, krberror.Wrap(krberror.ErrKRBMsg, err, "build referral TGS-REQ")
 	}
 	return next, nil
 }

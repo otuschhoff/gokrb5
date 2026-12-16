@@ -525,7 +525,7 @@ func TestRenewAndPasswordChangeFailures(t *testing.T) {
 		t.Fatalf("offline renewal = %d, %q", code, stderr.String())
 	}
 
-	cl, err := client.NewWithPassword("user", "EXAMPLE.ORG", "old", config.New())
+	cl, err := client.NewWithPassword("user", "EXAMPLE.ORG", []byte("old"), config.New())
 	if err != nil {
 		t.Fatal(err)
 	}

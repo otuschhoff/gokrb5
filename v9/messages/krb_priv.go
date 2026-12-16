@@ -53,8 +53,8 @@ func (k *KRBPriv) Unmarshal(b []byte) error {
 	}
 	expectedMsgType := msgtype.KRB_PRIV
 	if k.MsgType != expectedMsgType {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError, "message ID does not indicate a KRB_PRIV. Expected: %v; Actual: %v",
+		return krberror.Newf(
+			krberror.ErrKRBMsg, "message ID does not indicate a KRB_PRIV. Expected: %v; Actual: %v",
 			expectedMsgType, k.MsgType,
 		)
 	}
@@ -65,7 +65,7 @@ func (k *KRBPriv) Unmarshal(b []byte) error {
 func (k *EncKrbPrivPart) Unmarshal(b []byte) error {
 	_, err := asn1.UnmarshalWithParams(b, k, "application,explicit,tag:28")
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "KRB_PRIV unmarshal error")
+		return krberror.Wrap(krberror.ErrEncoding, err, "KRB_PRIV unmarshal error")
 	}
 	return nil
 }

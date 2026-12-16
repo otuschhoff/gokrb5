@@ -239,7 +239,7 @@ func (kt Keytab) String() string {
 
 // AddEntry derives a key from the plaintext password using the specified
 // enctype and adds the key to the keytab.
-func (kt *Keytab) AddEntry(principalName, realm, password string, ts time.Time, kvno uint32, encType int32) error {
+func (kt *Keytab) AddEntry(principalName, realm string, password []byte, ts time.Time, kvno uint32, encType int32) error {
 	princ, _ := types.ParseSPNString(principalName)
 	key, _, err := crypto.GetKeyFromPassword(password, princ, realm, encType, types.PADataSequence{})
 	if err != nil {
@@ -250,7 +250,9 @@ func (kt *Keytab) AddEntry(principalName, realm, password string, ts time.Time, 
 
 // AddEntryWithSalt derives and adds an entry using the supplied salt and string-to-key parameters.
 func (kt *Keytab) AddEntryWithSalt(
-	principalName, realm, password, salt, s2kparams string,
+	principalName, realm string,
+	password []byte,
+	salt, s2kparams string,
 	ts time.Time,
 	kvno uint32,
 	encType int32,

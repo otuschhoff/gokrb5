@@ -57,7 +57,7 @@ func mustSPNEGOClientWithPassword(
 	t testing.TB, username, realm, password string, cfg *config.Config, settings ...client.Option,
 ) *client.Client {
 	t.Helper()
-	cl, err := client.NewWithPassword(username, realm, password, cfg, settings...)
+	cl, err := client.NewWithPassword(username, realm, []byte(password), cfg, settings...)
 	if err != nil {
 		t.Fatalf("NewWithPassword failed: %v", err)
 	}

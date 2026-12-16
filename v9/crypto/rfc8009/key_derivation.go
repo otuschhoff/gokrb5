@@ -45,7 +45,7 @@ func RandomToKey(b []byte) []byte {
 }
 
 // StringToKey returns a key derived from the string provided according to the definition in RFC 8009.
-func StringToKey(secret, salt, s2kparams string, e etype.EType) ([]byte, error) {
+func StringToKey(secret []byte, salt, s2kparams string, e etype.EType) ([]byte, error) {
 	i, err := S2KparamsToIterations(s2kparams)
 	if err != nil {
 		return nil, err
@@ -54,13 +54,10 @@ func StringToKey(secret, salt, s2kparams string, e etype.EType) ([]byte, error) 
 }
 
 // StringToKeyIter returns a key derived from the string provided according to the definition in RFC 8009.
-func StringToKeyIter(secret, salt string, iterations int, e etype.EType) ([]byte, error) {
-	if iterations <= 0 {
-		return nil, fmt.Errorf("invalid PBKDF2 iteration count %d", iterations)
-	}
-	seed, err := pbkdf2.Key(e.GetHashFunc(), secret, []byte(salt), iterations, encryptionKeySize(e))
+func StringToKeyIter(secret []byte, salt string, iterations int, e etype.EType) ([]byte, error) {
+	seed, err := StringToPBKDF2(secret, salt, iterations, e)
 	if err != nil {
-		return nil, fmt.Errorf("derive PBKDF2 seed: %w", err)
+		return nil, err
 	}
 	defer clear(seed)
 	tkey := e.RandomToKey(seed)
@@ -73,13 +70,16 @@ func StringToKeyIter(secret, salt string, iterations int, e etype.EType) ([]byte
 }
 
 // StringToPBKDF2 derives key material from a passphrase and salt using PBKDF2 (PKCS #5 v2.0).
-func StringToPBKDF2(secret, salt string, iterations int, e etype.EType) []byte {
-	kl := encryptionKeySize(e)
-	key, err := pbkdf2.Key(e.GetHashFunc(), secret, []byte(salt), iterations, kl)
-	if err != nil {
-		return []byte{}
+func StringToPBKDF2(secret []byte, salt string, iterations int, e etype.EType) ([]byte, error) {
+	if iterations <= 0 {
+		return nil, fmt.Errorf("invalid PBKDF2 iteration count %d", iterations)
 	}
-	return key
+	kl := encryptionKeySize(e)
+	key, err := pbkdf2.Key(e.GetHashFunc(), string(secret), []byte(salt), iterations, kl)
+	if err != nil {
+		return nil, fmt.Errorf("derive PBKDF2 seed: %w", err)
+	}
+	return key, nil
 }
 
 // KDF_HMAC_SHA2 derives a key according to RFC 8009, section 3.

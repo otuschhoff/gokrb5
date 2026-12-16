@@ -543,12 +543,12 @@ func (k *ASReq) Unmarshal(b []byte) error {
 	var m marshalKDCReq
 	_, err := asn1.UnmarshalWithParams(b, &m, "application,explicit,tag:10")
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling AS_REQ")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling AS_REQ")
 	}
 	expectedMsgType := msgtype.KRB_AS_REQ
 	if m.MsgType != expectedMsgType {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return krberror.Newf(
+			krberror.ErrKRBMsg,
 			"message ID does not indicate a AS_REQ. Expected: %v; Actual: %v",
 			expectedMsgType,
 			m.MsgType,
@@ -557,7 +557,7 @@ func (k *ASReq) Unmarshal(b []byte) error {
 	var reqb KDCReqBody
 	err = reqb.Unmarshal(m.ReqBody.Bytes)
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "error processing AS_REQ body")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error processing AS_REQ body")
 	}
 	k.MsgType = m.MsgType
 	k.PAData = m.PAData
@@ -571,12 +571,12 @@ func (k *TGSReq) Unmarshal(b []byte) error {
 	var m marshalKDCReq
 	_, err := asn1.UnmarshalWithParams(b, &m, "application,explicit,tag:12")
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling TGS_REQ")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling TGS_REQ")
 	}
 	expectedMsgType := msgtype.KRB_TGS_REQ
 	if m.MsgType != expectedMsgType {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return krberror.Newf(
+			krberror.ErrKRBMsg,
 			"message ID does not indicate a TGS_REQ. Expected: %v; Actual: %v",
 			expectedMsgType,
 			m.MsgType,
@@ -585,7 +585,7 @@ func (k *TGSReq) Unmarshal(b []byte) error {
 	var reqb KDCReqBody
 	err = reqb.Unmarshal(m.ReqBody.Bytes)
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "error processing TGS_REQ body")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error processing TGS_REQ body")
 	}
 	k.MsgType = m.MsgType
 	k.PAData = m.PAData
@@ -599,7 +599,7 @@ func (k *KDCReqBody) Unmarshal(b []byte) error {
 	var m marshalKDCReqBody
 	_, err := asn1.Unmarshal(b, &m)
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling KDC_REQ body")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling KDC_REQ body")
 	}
 	k.KDCOptions = m.KDCOptions
 	if n := len(k.KDCOptions.Bytes); n < kdcOptionsBytes {
@@ -620,7 +620,7 @@ func (k *KDCReqBody) Unmarshal(b []byte) error {
 	if len(m.AdditionalTickets.Bytes) > 0 {
 		k.AdditionalTickets, err = unmarshalTicketsSequence(m.AdditionalTickets)
 		if err != nil {
-			return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling additional tickets")
+			return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling additional tickets")
 		}
 	}
 	return nil
@@ -649,7 +649,7 @@ func (k *ASReq) Marshal() ([]byte, error) {
 	}
 	mk, err := asn1tools.Marshal(m)
 	if err != nil {
-		return mk, krberror.Errorf(err, krberror.EncodingError, "error marshaling AS_REQ")
+		return mk, krberror.Wrap(krberror.ErrEncoding, err, "error marshaling AS_REQ")
 	}
 	mk = asn1tools.AddASNAppTag(mk, asnapptag.ASREQ)
 	return mk, nil
@@ -678,7 +678,7 @@ func (k *TGSReq) Marshal() ([]byte, error) {
 	}
 	mk, err := asn1tools.Marshal(m)
 	if err != nil {
-		return mk, krberror.Errorf(err, krberror.EncodingError, "error marshaling AS_REQ")
+		return mk, krberror.Wrap(krberror.ErrEncoding, err, "error marshaling AS_REQ")
 	}
 	mk = asn1tools.AddASNAppTag(mk, asnapptag.TGSREQ)
 	return mk, nil
@@ -704,7 +704,7 @@ func (k *KDCReqBody) Marshal() ([]byte, error) {
 	}
 	rawtkts, err := MarshalTicketSequence(k.AdditionalTickets)
 	if err != nil {
-		return b, krberror.Errorf(err, krberror.EncodingError, "error in marshaling KDC request body additional tickets")
+		return b, krberror.Wrap(krberror.ErrEncoding, err, "error in marshaling KDC request body additional tickets")
 	}
 	// The asn1.rawValue needs the tag setting on it for where it is in the KDCReqBody
 	rawtkts.Tag = 11
@@ -713,7 +713,7 @@ func (k *KDCReqBody) Marshal() ([]byte, error) {
 	}
 	b, err = asn1tools.Marshal(m)
 	if err != nil {
-		return b, krberror.Errorf(err, krberror.EncodingError, "error in marshaling KDC request body")
+		return b, krberror.Wrap(krberror.ErrEncoding, err, "error in marshaling KDC request body")
 	}
 	return b, nil
 }
@@ -761,22 +761,22 @@ func (k *TGSReq) setPADataWithSubkey(
 	// Marshal the request and calculate checksum
 	b, err := k.ReqBody.Marshal()
 	if err != nil {
-		return noKey, nil, krberror.Errorf(err, krberror.EncodingError, "error marshaling TGS_REQ body")
+		return noKey, nil, krberror.Wrap(krberror.ErrEncoding, err, "error marshaling TGS_REQ body")
 	}
 	etype, err := crypto.GetEtype(sessionKey.KeyType)
 	if err != nil {
-		return noKey, nil, krberror.Errorf(err, krberror.EncryptingError, "error getting etype to encrypt authenticator")
+		return noKey, nil, krberror.Wrap(krberror.ErrEncrypting, err, "error getting etype to encrypt authenticator")
 	}
 	cb, err := etype.GetChecksumHash(sessionKey.KeyValue, b, keyusage.TGS_REQ_PA_TGS_REQ_AP_REQ_AUTHENTICATOR_CHKSUM)
 	if err != nil {
-		return noKey, nil, krberror.Errorf(err, krberror.ChksumError, "error getting etype checksum hash")
+		return noKey, nil, krberror.Wrap(krberror.ErrChecksum, err, "error getting etype checksum hash")
 	}
 
 	// Form PAData for TGS_REQ
 	// Create authenticator
 	auth, err := types.NewAuthenticator(tgt.Realm, k.ReqBody.CName)
 	if err != nil {
-		return noKey, nil, krberror.Errorf(err, krberror.KRBMsgError, "error generating new authenticator")
+		return noKey, nil, krberror.Wrap(krberror.ErrKRBMsg, err, "error generating new authenticator")
 	}
 	auth.Cksum = types.Checksum{
 		CksumType: etype.GetHashID(),
@@ -784,7 +784,7 @@ func (k *TGSReq) setPADataWithSubkey(
 	}
 	if includeSubkey {
 		if ierr := auth.GenerateSeqNumberAndSubKey(sessionKey.KeyType, etype.GetKeyByteSize()); ierr != nil {
-			return noKey, nil, krberror.Errorf(ierr, krberror.KRBMsgError, "error generating TGS authenticator subkey")
+			return noKey, nil, krberror.Wrap(krberror.ErrKRBMsg, ierr, "error generating TGS authenticator subkey")
 		}
 	}
 	apb, err := marshalTGSAuthenticator(tgt, sessionKey, auth)
@@ -807,11 +807,11 @@ func (k *TGSReq) setPADataWithSubkey(
 func marshalTGSAuthenticator(tgt Ticket, sessionKey types.EncryptionKey, auth types.Authenticator) ([]byte, error) {
 	apReq, err := NewAPReq(tgt, sessionKey, auth)
 	if err != nil {
-		return nil, krberror.Errorf(err, krberror.KRBMsgError, "error generating new AP_REQ")
+		return nil, krberror.Wrap(krberror.ErrKRBMsg, err, "error generating new AP_REQ")
 	}
 	apb, err := apReq.Marshal()
 	if err != nil {
-		return nil, krberror.Errorf(err, krberror.EncodingError, "error marshaling AP_REQ for pre-authentication data")
+		return nil, krberror.Wrap(krberror.ErrEncoding, err, "error marshaling AP_REQ for pre-authentication data")
 	}
 	return apb, nil
 }

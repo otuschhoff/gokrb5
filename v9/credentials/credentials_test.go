@@ -44,7 +44,7 @@ func TestDelegatedCredentialsDefensiveCopy(t *testing.T) {
 func TestCredentials_Marshal(t *testing.T) {
 	t.Parallel()
 
-	cred := New("testuser", credentialTestRealm).WithPassword("fixture-password")
+	cred := New("testuser", credentialTestRealm).WithPassword([]byte("fixture-password"))
 	var ad ADCredentials
 	ad.EffectiveName = "testuser"
 	ad.FullName = "Test User"
@@ -86,7 +86,7 @@ func TestCredentialsUnmarshalError(t *testing.T) {
 func TestCredentialsJSON(t *testing.T) {
 	t.Parallel()
 
-	cred := New("testuser", credentialTestRealm).WithPassword("fixture-password")
+	cred := New("testuser", credentialTestRealm).WithPassword([]byte("fixture-password"))
 	cred.SetAttribute("metadata", "not-for-json")
 	output, err := cred.JSON()
 	require.NoError(t, err)
@@ -95,7 +95,7 @@ func TestCredentialsJSON(t *testing.T) {
 	assert.JSONEq(t, `"testuser"`, string(fields["Username"]))
 	assert.JSONEq(t, `true`, string(fields["Password"]))
 	assert.NotContains(t, fields, "Attributes")
-	assert.NotContains(t, output, cred.Password())
+	assert.NotContains(t, output, string(cred.Password()))
 
 	cred.SetValidUntil(time.Unix(253402300800, 0).UTC()) // Start of year 10000.
 	output, err = cred.JSON()
@@ -119,11 +119,11 @@ func TestCredentialsPrincipalAndKeySources(t *testing.T) {
 	assert.True(t, credential.HasKeytab())
 	assert.False(t, credential.HasPassword())
 
-	assert.Same(t, credential, credential.WithPassword("secret"))
-	assert.Equal(t, "secret", credential.Password())
+	assert.Same(t, credential, credential.WithPassword([]byte("secret")))
+	assert.Equal(t, []byte("secret"), credential.Password())
 	assert.True(t, credential.HasPassword())
 	assert.False(t, credential.HasKeytab())
-	credential.WithPassword("")
+	credential.WithPassword(nil)
 	assert.False(t, credential.HasPassword(), "empty password reported as configured")
 }
 

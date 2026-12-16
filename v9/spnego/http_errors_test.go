@@ -307,7 +307,7 @@ func newHTTPKerberosClient(t *testing.T) *client.Client {
 	cache := credentials.NewCCache(cname, realm)
 	keys := keytab.New()
 	for _, name := range []string{"krbtgt/" + realm, "HTTP/server.test"} {
-		require.NoError(t, keys.AddEntry(name, realm, "test password", now, 1, 18))
+		require.NoError(t, keys.AddEntry(name, realm, []byte("test password"), now, 1, 18))
 		sname := types.NewPrincipalName(2, name)
 		ticket, key, err := messages.NewTicket(cname, realm, sname, realm, types.NewKrbFlags(), keys, 18, 1,
 			now, now, now.Add(time.Hour), now.Add(2*time.Hour))

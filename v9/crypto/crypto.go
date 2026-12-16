@@ -103,7 +103,7 @@ func GetChksumEtype(id int32) (etype.EType, error) {
 //
 //nolint:ireturn // Preserve the published return type for the selected enctype.
 func GetKeyFromPassword(
-	passwd string, cname types.PrincipalName, realm string, etypeID int32, pas types.PADataSequence,
+	passwd []byte, cname types.PrincipalName, realm string, etypeID int32, pas types.PADataSequence,
 ) (types.EncryptionKey, etype.EType, error) {
 	return GetKeyFromPasswordForETypes(passwd, cname, realm, []int32{etypeID}, pas)
 }
@@ -113,7 +113,7 @@ func GetKeyFromPassword(
 //
 //nolint:ireturn // Preserve the published return type for the selected enctype.
 func GetKeyFromPasswordForETypes(
-	passwd string, cname types.PrincipalName, realm string, requestedETypeIDs []int32, pas types.PADataSequence,
+	passwd []byte, cname types.PrincipalName, realm string, requestedETypeIDs []int32, pas types.PADataSequence,
 ) (types.EncryptionKey, etype.EType, error) {
 	var key types.EncryptionKey
 	if len(requestedETypeIDs) == 0 {

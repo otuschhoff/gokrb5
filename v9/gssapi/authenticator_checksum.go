@@ -30,17 +30,21 @@ type AuthenticatorChecksum struct {
 }
 
 // NewAuthenticatorChecksum creates a checksum for the requested context flags.
-func NewAuthenticatorChecksum(bindings *ChannelBindings, flags ...int) AuthenticatorChecksum {
+func NewAuthenticatorChecksum(bindings *ChannelBindings, flags ...int) (AuthenticatorChecksum, error) {
 	var checksum AuthenticatorChecksum
 	if bindings != nil {
-		checksum.Bnd = bindings.MD5Hash()
+		digest, err := bindings.MD5Hash()
+		if err != nil {
+			return checksum, err
+		}
+		checksum.Bnd = digest
 	}
 	for _, flag := range flags {
 		if flag >= 0 && uint64(flag) <= uint64(^uint32(0)) {
 			checksum.Flags |= uint32(flag) // #nosec G115 -- range checked above.
 		}
 	}
-	return checksum
+	return checksum, nil
 }
 
 // Marshal encodes an RFC 4121 authenticator checksum.

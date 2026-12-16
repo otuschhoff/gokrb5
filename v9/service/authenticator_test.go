@@ -50,7 +50,7 @@ func TestParseBasicHeaderValue(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if domain != test.domain || username != test.username || password != test.password {
+			if domain != test.domain || username != test.username || string(password) != test.password {
 				t.Fatalf("parsed = %q, %q, %q", domain, username, password)
 			}
 		})

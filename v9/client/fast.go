@@ -234,7 +234,7 @@ func (state *fastState) wrapTGSRequest(
 	}
 	subkey, apReqBytes, err := request.SetPADataWithSubkey(tgt, sessionKey)
 	if err != nil {
-		return request, krberror.Errorf(err, krberror.KRBMsgError, "prepare FAST PA-TGS-REQ")
+		return request, krberror.Wrap(krberror.ErrKRBMsg, err, "prepare FAST PA-TGS-REQ")
 	}
 	armorKey, err := crypto.KRBFXCF2(subkey, sessionKey, []byte("subkeyarmor"), []byte("ticketarmor"))
 	if err != nil {
@@ -462,7 +462,7 @@ func (state *fastState) unwrapError(outer messages.KRBError, nonce int) (message
 			return inner, fmt.Errorf("decode FAST PA-FX-ERROR: %w", decodeErr)
 		}
 		if ierr := inner.Unmarshal(encoded); ierr != nil {
-			return inner, krberror.Errorf(ierr, krberror.EncodingError, "decode FAST inner KRB-ERROR")
+			return inner, krberror.Wrap(krberror.ErrEncoding, ierr, "decode FAST inner KRB-ERROR")
 		}
 		found = true
 	}
@@ -603,7 +603,7 @@ func (state *fastState) verifyTGSReply(cl *Client, reply *messages.TGSRep, reque
 		return fmt.Errorf("strengthen FAST TGS reply key: %w", err)
 	}
 	if err := reply.DecryptEncPartWithKeyUsage(replyKey, keyusage.TGS_REP_ENCPART_AUTHENTICATOR_SUB_KEY); err != nil {
-		return krberror.Errorf(err, krberror.DecryptingError, "decrypt FAST TGS-REP encrypted part")
+		return krberror.Wrap(krberror.ErrDecrypting, err, "decrypt FAST TGS-REP encrypted part")
 	}
 	reply.PAData = append(types.PADataSequence(nil), response.PAData...)
 	ok, verifyErr := reply.Verify(cl.config, request)
@@ -621,7 +621,7 @@ func (cl *Client) syncFASTFinishedTime(finished types.KrbFastFinished) {
 
 func checkFASTReplyVerification(replyType string, ok bool, cause error) error {
 	if cause != nil {
-		return krberror.Errorf(cause, krberror.KRBMsgError, "verify FAST %s", replyType)
+		return krberror.Wrap(krberror.ErrKRBMsg, cause, "verify FAST %s", replyType)
 	}
 	if !ok {
 		return fmt.Errorf("FAST %s verification failed", replyType)

@@ -95,7 +95,7 @@ func TestRFCKeyDerivationPreservesCause(t *testing.T) {
 		}
 	})
 	t.Run("des3 string-to-key", func(t *testing.T) {
-		result, err := rfc3961.DES3StringToKey("test-password", "salt", des3)
+		result, err := rfc3961.DES3StringToKey([]byte("test-password"), "salt", des3)
 		checkRFCError(t, err, cause, "derive des3 protocol key:")
 		checkEmptyKeyResult(t, result)
 	})
@@ -105,12 +105,12 @@ func TestRFCKeyDerivationPreservesCause(t *testing.T) {
 		checkEmptyKeyResult(t, result)
 	})
 	t.Run("rfc3962 string-to-key", func(t *testing.T) {
-		result, err := rfc3962.StringToKeyIter("test-password", "salt", 1, sha1)
+		result, err := rfc3962.StringToKeyIter([]byte("test-password"), "salt", 1, sha1)
 		checkRFCError(t, err, cause, "derive protocol key:")
 		checkEmptyKeyResult(t, result)
 	})
 	t.Run("rfc8009 string-to-key", func(t *testing.T) {
-		result, err := rfc8009.StringToKeyIter("test-password", "salt", 1, sha2)
+		result, err := rfc8009.StringToKeyIter([]byte("test-password"), "salt", 1, sha2)
 		checkRFCError(t, err, cause, "derive protocol key:")
 		checkEmptyKeyResult(t, result)
 	})

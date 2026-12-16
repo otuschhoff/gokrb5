@@ -143,7 +143,10 @@ func apReqChecksum(
 		}
 		gssFlags = appendContextFlag(gssFlags, gssapi.ContextFlagDeleg)
 	}
-	checksum := gssapi.NewAuthenticatorChecksum(options.ChannelBindings, gssFlags...)
+	checksum, err := gssapi.NewAuthenticatorChecksum(options.ChannelBindings, gssFlags...)
+	if err != nil {
+		return gssapi.AuthenticatorChecksum{}, fmt.Errorf("build GSSAPI authenticator checksum: %w", err)
+	}
 	if len(delegatedCredential) == 0 {
 		return checksum, nil
 	}
@@ -413,7 +416,11 @@ func appendContextFlag(contextFlags []int, flag int) []int {
 
 // krb5TokenAuthenticator creates a new kerberos authenticator for kerberos MechToken
 func krb5TokenAuthenticator(creds *credentials.Credentials, flags []int) (types.Authenticator, error) {
-	return krb5TokenAuthenticatorWithChecksum(creds, gssapi.NewAuthenticatorChecksum(nil, flags...))
+	checksum, err := gssapi.NewAuthenticatorChecksum(nil, flags...)
+	if err != nil {
+		return types.Authenticator{}, fmt.Errorf("build GSSAPI authenticator checksum: %w", err)
+	}
+	return krb5TokenAuthenticatorWithChecksum(creds, checksum)
 }
 
 func krb5TokenAuthenticatorWithChecksum(
@@ -423,11 +430,11 @@ func krb5TokenAuthenticatorWithChecksum(
 	// RFC 4121 Section 4.1.1
 	auth, err := types.NewAuthenticator(creds.Domain(), creds.CName())
 	if err != nil {
-		return auth, krberror.Errorf(err, krberror.KRBMsgError, "error generating new authenticator")
+		return auth, krberror.Wrap(krberror.ErrKRBMsg, err, "error generating new authenticator")
 	}
 	checksumBytes, err := checksum.Marshal()
 	if err != nil {
-		return auth, krberror.Errorf(err, krberror.EncodingError, "error encoding GSSAPI authenticator checksum")
+		return auth, krberror.Wrap(krberror.ErrEncoding, err, "error encoding GSSAPI authenticator checksum")
 	}
 	auth.Cksum = types.Checksum{
 		CksumType: chksumtype.GSSAPI,
@@ -438,7 +445,7 @@ func krb5TokenAuthenticatorWithChecksum(
 
 // Create new authenticator checksum for kerberos MechToken
 func newAuthenticatorChksum(flags []int) []byte {
-	checksum := gssapi.NewAuthenticatorChecksum(nil, flags...)
+	checksum, _ := gssapi.NewAuthenticatorChecksum(nil, flags...)
 	if checksum.Flags&gssapi.ContextFlagDeleg != 0 {
 		checksum.DelegationOption = 1
 	}

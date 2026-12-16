@@ -105,11 +105,15 @@ func TestKRBErrorNTStatus(t *testing.T) {
 
 func TestWrappedKRBErrorExposesNTStatus(t *testing.T) {
 	want := accountDisabledKRBError(t)
-	wrapped := krberror.Errorf(want, krberror.KDCError, "KDC rejected request")
+	wrapped := krberror.Wrap(krberror.ErrKDC, want, "KDC rejected request")
 	if _, ok := errors.AsType[KRBError](wrapped); !ok {
 		t.Fatal("wrapped KRBError was not discoverable with errors.As")
 	}
-	status, ok := wrapped.NTStatus()
+	typed, ok := errors.AsType[*krberror.Error](wrapped)
+	if !ok {
+		t.Fatal("wrapped error was not *krberror.Error")
+	}
+	status, ok := typed.NTStatus()
 	if !ok || status != ntstatus.STATUS_ACCOUNT_DISABLED {
 		t.Fatalf("wrapped NTStatus = %v, %v", status, ok)
 	}

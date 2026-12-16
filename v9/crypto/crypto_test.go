@@ -31,7 +31,7 @@ func TestGetKeyFromPasswordSelectsMatchingETypeInfo2Entry(t *testing.T) {
 	pas := types.PADataSequence{{PADataType: patype.PA_ETYPE_INFO2, PADataValue: value}}
 	var cname types.PrincipalName
 	key, selected, err := GetKeyFromPasswordForETypes(
-		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeid.AES128_CTS_HMAC_SHA1_96}, pas,
+		[]byte(fixturePassword), cname, "EXAMPLE.ORG", []int32{etypeid.AES128_CTS_HMAC_SHA1_96}, pas,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +39,7 @@ func TestGetKeyFromPasswordSelectsMatchingETypeInfo2Entry(t *testing.T) {
 	if selected == nil {
 		t.Fatal("selected encryption type is nil")
 	}
-	expected, err := selected.StringToKey(fixturePassword, "aes128-salt", selected.GetDefaultStringToKeyParams())
+	expected, err := selected.StringToKey([]byte(fixturePassword), "aes128-salt", selected.GetDefaultStringToKeyParams())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestGetKeyFromPasswordUsesDefaultForOmittedETypeInfo2Salt(t *testing.T) {
 		t.Fatal(err)
 	}
 	pas := types.PADataSequence{{PADataType: patype.PA_ETYPE_INFO2, PADataValue: value}}
-	key, selected, err := GetKeyFromPassword("passwordvalue", cname, "TEST.GOKRB5", etypeid.AES256_CTS_HMAC_SHA1_96, pas)
+	key, selected, err := GetKeyFromPassword([]byte("passwordvalue"), cname, "TEST.GOKRB5", etypeid.AES256_CTS_HMAC_SHA1_96, pas)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestGetKeyFromPasswordUsesDefaultForOmittedETypeInfo2Salt(t *testing.T) {
 		t.Fatal("selected encryption type is nil")
 	}
 	expected, err := selected.StringToKey(
-		"passwordvalue", cname.GetSalt("TEST.GOKRB5"), selected.GetDefaultStringToKeyParams(),
+		[]byte("passwordvalue"), cname.GetSalt("TEST.GOKRB5"), selected.GetDefaultStringToKeyParams(),
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -78,14 +78,14 @@ func TestGetKeyFromPasswordPreservesExplicitEmptyETypeInfo2Salt(t *testing.T) {
 		t.Fatal(err)
 	}
 	pas := types.PADataSequence{{PADataType: patype.PA_ETYPE_INFO2, PADataValue: value}}
-	key, selected, err := GetKeyFromPassword("passwordvalue", cname, "TEST.GOKRB5", etypeid.AES256_CTS_HMAC_SHA1_96, pas)
+	key, selected, err := GetKeyFromPassword([]byte("passwordvalue"), cname, "TEST.GOKRB5", etypeid.AES256_CTS_HMAC_SHA1_96, pas)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if selected == nil {
 		t.Fatal("selected encryption type is nil")
 	}
-	expected, err := selected.StringToKey("passwordvalue", "", selected.GetDefaultStringToKeyParams())
+	expected, err := selected.StringToKey([]byte("passwordvalue"), "", selected.GetDefaultStringToKeyParams())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +103,7 @@ func TestGetKeyFromPasswordUsesKDCPreferenceOrder(t *testing.T) {
 	}
 	pas := types.PADataSequence{{PADataType: patype.PA_ETYPE_INFO2, PADataValue: value}}
 	var cname types.PrincipalName
-	key, _, err := GetKeyFromPasswordForETypes(fixturePassword, cname, "EXAMPLE.ORG", []int32{
+	key, _, err := GetKeyFromPasswordForETypes([]byte(fixturePassword), cname, "EXAMPLE.ORG", []int32{
 		etypeid.AES128_CTS_HMAC_SHA1_96,
 		etypeid.AES256_CTS_HMAC_SHA1_96,
 	}, pas)
@@ -125,7 +125,7 @@ func TestGetKeyFromPasswordETypeInfo2PrecedesPasswordSalt(t *testing.T) {
 	}
 	var cname types.PrincipalName
 	key, selected, err := GetKeyFromPassword(
-		fixturePassword, cname, "EXAMPLE.ORG", etypeid.AES128_CTS_HMAC_SHA1_96, pas,
+		[]byte(fixturePassword), cname, "EXAMPLE.ORG", etypeid.AES128_CTS_HMAC_SHA1_96, pas,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +133,7 @@ func TestGetKeyFromPasswordETypeInfo2PrecedesPasswordSalt(t *testing.T) {
 	if selected == nil {
 		t.Fatal("selected encryption type is nil")
 	}
-	expected, err := selected.StringToKey(fixturePassword, "info2-salt", selected.GetDefaultStringToKeyParams())
+	expected, err := selected.StringToKey([]byte(fixturePassword), "info2-salt", selected.GetDefaultStringToKeyParams())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +149,7 @@ func TestGetKeyFromPasswordUsesETypeInfoOnly(t *testing.T) {
 	pas := types.PADataSequence{{PADataType: patype.PA_ETYPE_INFO, PADataValue: value}}
 	var cname types.PrincipalName
 	key, selected, err := GetKeyFromPasswordForETypes(
-		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeid.DES3_CBC_SHA1_KD}, pas,
+		[]byte(fixturePassword), cname, "EXAMPLE.ORG", []int32{etypeid.DES3_CBC_SHA1_KD}, pas,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestGetKeyFromPasswordUsesETypeInfoOnly(t *testing.T) {
 	if selected == nil {
 		t.Fatal("selected encryption type is nil")
 	}
-	expected, err := selected.StringToKey(fixturePassword, "legacy-salt", selected.GetDefaultStringToKeyParams())
+	expected, err := selected.StringToKey([]byte(fixturePassword), "legacy-salt", selected.GetDefaultStringToKeyParams())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestGetKeyFromPasswordETypeInfo2PrecedesETypeInfo(t *testing.T) {
 	}
 	var cname types.PrincipalName
 	key, selected, err := GetKeyFromPasswordForETypes(
-		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeid.AES128_CTS_HMAC_SHA1_96}, pas,
+		[]byte(fixturePassword), cname, "EXAMPLE.ORG", []int32{etypeid.AES128_CTS_HMAC_SHA1_96}, pas,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +190,7 @@ func TestGetKeyFromPasswordETypeInfo2PrecedesETypeInfo(t *testing.T) {
 	if selected == nil {
 		t.Fatal("selected encryption type is nil")
 	}
-	expected, err := selected.StringToKey(fixturePassword, "info2-salt", selected.GetDefaultStringToKeyParams())
+	expected, err := selected.StringToKey([]byte(fixturePassword), "info2-salt", selected.GetDefaultStringToKeyParams())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +200,7 @@ func TestGetKeyFromPasswordETypeInfo2PrecedesETypeInfo(t *testing.T) {
 func TestGetKeyFromPasswordSkipsUnsupportedRequestedEType(t *testing.T) {
 	cname := types.PrincipalName{NameType: 0, NameString: []string{"user"}}
 	key, _, err := GetKeyFromPasswordForETypes(
-		fixturePassword, cname, "EXAMPLE.ORG", []int32{999, etypeid.AES128_CTS_HMAC_SHA1_96}, nil,
+		[]byte(fixturePassword), cname, "EXAMPLE.ORG", []int32{999, etypeid.AES128_CTS_HMAC_SHA1_96}, nil,
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +220,7 @@ func TestGetKeyFromPasswordRejectsUnmatchedETypeInfo(t *testing.T) {
 		PADataValue: value,
 	}}
 	_, _, err = GetKeyFromPasswordForETypes(
-		fixturePassword, cname, "EXAMPLE.ORG", []int32{etypeid.AES128_CTS_HMAC_SHA1_96}, pas,
+		[]byte(fixturePassword), cname, "EXAMPLE.ORG", []int32{etypeid.AES128_CTS_HMAC_SHA1_96}, pas,
 	)
 	assert.Error(t, err)
 }

@@ -63,9 +63,10 @@ func TestAes256CtsHmacSha196_StringToKey(t *testing.T) {
 	var e Aes256CtsHmacSha96
 	for i, test := range tests {
 
-		pbkdf2 := rfc3962.StringToPBKDF2(test.phrase, test.salt, test.iterations, e)
+		pbkdf2, err := rfc3962.StringToPBKDF2([]byte(test.phrase), test.salt, test.iterations, e)
+		assert.NoError(t, err)
 		assert.Equal(t, test.pbkdf2, hex.EncodeToString(pbkdf2), "PBKDF2 not as expected")
-		k, err := e.StringToKey(test.phrase, test.salt, common.IterationsToS2Kparams(mustCryptoUint32(t, test.iterations)))
+		k, err := e.StringToKey([]byte(test.phrase), test.salt, common.IterationsToS2Kparams(mustCryptoUint32(t, test.iterations)))
 		if err != nil {
 			t.Errorf("error in processing string to key for test %d: %v", i, err)
 		}

@@ -95,15 +95,14 @@ func readKKDCPResponse(resp *http.Response, proxyURL string) ([]byte, error) {
 }
 
 func (cl *Client) sendToServersContext(
-	ctx context.Context, servers map[int]string, realm string, message []byte, tcp bool,
+	ctx context.Context, servers []string, realm string, message []byte, tcp bool,
 ) ([]byte, error) {
 	var errs []error
-	for i := 1; i <= len(servers); i++ {
+	for _, server := range servers {
 		if err := ctx.Err(); err != nil {
 			errs = append(errs, err)
 			break
 		}
-		server := servers[i]
 		var (
 			reply []byte
 			err   error
@@ -112,9 +111,9 @@ func (cl *Client) sendToServersContext(
 		case strings.Contains(server, "://"):
 			reply, err = cl.sendKKDCPContext(ctx, server, realm, message)
 		case tcp:
-			reply, err = cl.dialSendTCPContext(ctx, map[int]string{1: server}, message)
+			reply, err = cl.dialSendTCPContext(ctx, []string{server}, message)
 		default:
-			reply, err = cl.dialSendUDPContext(ctx, map[int]string{1: server}, message)
+			reply, err = cl.dialSendUDPContext(ctx, []string{server}, message)
 		}
 		if err == nil {
 			return reply, nil

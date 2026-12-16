@@ -92,8 +92,8 @@ func (k *KRBCred) Unmarshal(b []byte) error {
 	}
 	expectedMsgType := msgtype.KRB_CRED
 	if m.MsgType != expectedMsgType {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError, "message ID does not indicate a KRB_CRED. Expected: %v; Actual: %v",
+		return krberror.Newf(
+			krberror.ErrKRBMsg, "message ID does not indicate a KRB_CRED. Expected: %v; Actual: %v",
 			expectedMsgType, m.MsgType,
 		)
 	}
@@ -103,7 +103,7 @@ func (k *KRBCred) Unmarshal(b []byte) error {
 	if len(m.Tickets.Bytes) > 0 {
 		k.Tickets, err = unmarshalTicketsSequence(m.Tickets)
 		if err != nil {
-			return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling tickets within KRB_CRED")
+			return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling tickets within KRB_CRED")
 		}
 	}
 	return nil
@@ -124,7 +124,7 @@ func (k *KRBCred) Marshal() ([]byte, error) {
 	}
 	b, err := asn1tools.Marshal(wire)
 	if err != nil {
-		return nil, krberror.Errorf(err, krberror.EncodingError, "KRB_CRED marshal error")
+		return nil, krberror.Wrap(krberror.ErrEncoding, err, "KRB_CRED marshal error")
 	}
 	return asn1tools.AddASNAppTag(b, asnapptag.KRBCred), nil
 }
@@ -138,7 +138,7 @@ func (k *KRBCred) EncryptEncPart(key types.EncryptionKey) error {
 	defer clear(b)
 	k.EncPart, err = crypto.GetEncryptedData(b, key, keyusage.KRB_CRED_ENCPART, 0)
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncryptingError, "error encrypting KRB_CRED EncPart")
+		return krberror.Wrap(krberror.ErrEncrypting, err, "error encrypting KRB_CRED EncPart")
 	}
 	return nil
 }
@@ -153,7 +153,7 @@ func (k *KRBCred) DecryptEncPart(key types.EncryptionKey) error {
 		var err error
 		b, err = crypto.DecryptEncPart(k.EncPart, key, keyusage.KRB_CRED_ENCPART)
 		if err != nil {
-			return krberror.Errorf(err, krberror.DecryptingError, "error decrypting KRB_CRED EncPart")
+			return krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting KRB_CRED EncPart")
 		}
 		decrypted = true
 	}
@@ -163,7 +163,7 @@ func (k *KRBCred) DecryptEncPart(key types.EncryptionKey) error {
 		if decrypted {
 			clear(b)
 		}
-		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling encrypted part of KRB_CRED")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling encrypted part of KRB_CRED")
 	}
 	k.DecryptedEncPart = denc
 	return nil
@@ -173,7 +173,7 @@ func (k *KRBCred) DecryptEncPart(key types.EncryptionKey) error {
 func (k *EncKrbCredPart) Unmarshal(b []byte) error {
 	_, err := asn1.UnmarshalWithParams(b, k, "application,explicit,tag:29")
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling EncKrbCredPart")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling EncKrbCredPart")
 	}
 	return nil
 }
@@ -182,7 +182,7 @@ func (k *EncKrbCredPart) Unmarshal(b []byte) error {
 func (k *EncKrbCredPart) Marshal() ([]byte, error) {
 	b, err := asn1tools.Marshal(*k)
 	if err != nil {
-		return nil, krberror.Errorf(err, krberror.EncodingError, "EncKrbCredPart marshal error")
+		return nil, krberror.Wrap(krberror.ErrEncoding, err, "EncKrbCredPart marshal error")
 	}
 	return asn1tools.AddASNAppTag(b, asnapptag.EncKrbCredPart), nil
 }

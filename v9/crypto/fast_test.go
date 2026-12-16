@@ -27,11 +27,11 @@ func TestKRBFXCF2RFC6113Vectors(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			key1, err := et.StringToKey("key1", "key1", et.GetDefaultStringToKeyParams())
+			key1, err := et.StringToKey([]byte("key1"), "key1", et.GetDefaultStringToKeyParams())
 			if err != nil {
 				t.Fatal(err)
 			}
-			key2, err := et.StringToKey("key2", "key2", et.GetDefaultStringToKeyParams())
+			key2, err := et.StringToKey([]byte("key2"), "key2", et.GetDefaultStringToKeyParams())
 			if err != nil {
 				t.Fatal(err)
 			}

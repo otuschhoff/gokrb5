@@ -18,19 +18,19 @@ func TestKKDCPURLsInRealmConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, kdcs, err := c.GetKDCs("EXAMPLE.ORG", true)
+	kdcs, err := c.GetKDCs("EXAMPLE.ORG", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := kdcs[1]; got != "https://proxy.example.org/KdcProxy" {
-		t.Fatalf("KDC URL = %q", got)
+	if len(kdcs) != 1 || kdcs[0] != "https://proxy.example.org/KdcProxy" {
+		t.Fatalf("KDC URLs = %q", kdcs)
 	}
-	_, kpasswd, err := c.GetKpasswdServers("EXAMPLE.ORG", true)
+	kpasswd, err := c.GetKpasswdServers("EXAMPLE.ORG", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := kpasswd[1]; got != "https://proxy.example.org/KdcProxy" {
-		t.Fatalf("kpasswd URL = %q", got)
+	if len(kpasswd) != 1 || kpasswd[0] != "https://proxy.example.org/KdcProxy" {
+		t.Fatalf("kpasswd URLs = %q", kpasswd)
 	}
 }
 

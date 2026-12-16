@@ -24,7 +24,7 @@ func mustNewWithPassword(
 	t testing.TB, username, realm, password string, cfg *config.Config, settings ...Option,
 ) *Client {
 	t.Helper()
-	cl, err := NewWithPassword(username, realm, password, cfg, settings...)
+	cl, err := NewWithPassword(username, realm, []byte(password), cfg, settings...)
 	if err != nil {
 		t.Fatalf("NewWithPassword failed: %v", err)
 	}

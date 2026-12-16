@@ -87,7 +87,7 @@ func TestConstructorsResolveDefaultRealm(t *testing.T) {
 
 func TestConstructorsValidateInputs(t *testing.T) {
 	t.Parallel()
-	if cl, err := NewWithPassword("user", "EXAMPLE.COM", "pw", nil); err == nil || cl != nil {
+	if cl, err := NewWithPassword("user", "EXAMPLE.COM", []byte("pw"), nil); err == nil || cl != nil {
 		t.Fatalf("NewWithPassword(nil cfg) = %v, %v; want error", cl, err)
 	}
 	if cl, err := NewWithKeytab("user", "EXAMPLE.COM", keytab.New(), nil); err == nil || cl != nil {

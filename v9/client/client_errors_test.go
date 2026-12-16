@@ -65,7 +65,7 @@ func TestDiagnosticsRetainsValidationAndWriterFailures(t *testing.T) {
 	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{17}
 	cfg.LibDefaults.PreferredPreauthTypes = nil
 	keys := keytab.New()
-	if err := keys.AddEntry("user", clientTestComRealm, "test password", time.Now(), 1, 18); err != nil {
+	if err := keys.AddEntry("user", clientTestComRealm, []byte("test password"), time.Now(), 1, 18); err != nil {
 		t.Fatal(err)
 	}
 	kerberos := mustNewWithKeytab(t, "user", clientTestComRealm, keys, cfg)

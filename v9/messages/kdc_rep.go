@@ -87,8 +87,8 @@ func (k *ASRep) Unmarshal(b []byte) error {
 		return processUnmarshalReplyError(b, err)
 	}
 	if m.MsgType != msgtype.KRB_AS_REP {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return krberror.Newf(
+			krberror.ErrKRBMsg,
 			"message ID does not indicate an AS_REP. Expected: %v; Actual: %v",
 			msgtype.KRB_AS_REP,
 			m.MsgType,
@@ -97,7 +97,7 @@ func (k *ASRep) Unmarshal(b []byte) error {
 	// Process the raw ticket within
 	tkt, err := unmarshalTicket(m.Ticket.Bytes)
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling Ticket within AS_REP")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling Ticket within AS_REP")
 	}
 	k.KDCRepFields = m.replyFields(tkt)
 	return nil
@@ -128,7 +128,7 @@ func (k *ASRep) Marshal() ([]byte, error) {
 	}
 	mk, err := asn1tools.Marshal(m)
 	if err != nil {
-		return mk, krberror.Errorf(err, krberror.EncodingError, "error marshaling AS_REP")
+		return mk, krberror.Wrap(krberror.ErrEncoding, err, "error marshaling AS_REP")
 	}
 	mk = asn1tools.AddASNAppTag(mk, asnapptag.ASREP)
 	return mk, nil
@@ -142,8 +142,8 @@ func (k *TGSRep) Unmarshal(b []byte) error {
 		return processUnmarshalReplyError(b, err)
 	}
 	if m.MsgType != msgtype.KRB_TGS_REP {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return krberror.Newf(
+			krberror.ErrKRBMsg,
 			"message ID does not indicate an TGS_REP. Expected: %v; Actual: %v",
 			msgtype.KRB_TGS_REP,
 			m.MsgType,
@@ -152,7 +152,7 @@ func (k *TGSRep) Unmarshal(b []byte) error {
 	// Process the raw ticket within
 	tkt, err := unmarshalTicket(m.Ticket.Bytes)
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling Ticket within TGS_REP")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling Ticket within TGS_REP")
 	}
 	k.KDCRepFields = m.replyFields(tkt)
 	return nil
@@ -183,7 +183,7 @@ func (k *TGSRep) Marshal() ([]byte, error) {
 	}
 	mk, err := asn1tools.Marshal(m)
 	if err != nil {
-		return mk, krberror.Errorf(err, krberror.EncodingError, "error marshaling TGS_REP")
+		return mk, krberror.Wrap(krberror.ErrEncoding, err, "error marshaling TGS_REP")
 	}
 	mk = asn1tools.AddASNAppTag(mk, asnapptag.TGSREP)
 	return mk, nil
@@ -212,7 +212,7 @@ func (e *EncKDCRepPart) Unmarshal(b []byte) error {
 		// a AS-REP or a TGS-REP.
 		_, err = asn1.UnmarshalWithParams(b, e, "application,explicit,tag:26")
 		if err != nil {
-			return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling encrypted part within KDC_REP")
+			return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling encrypted part within KDC_REP")
 		}
 	}
 	if e.StartTime.IsZero() {
@@ -225,7 +225,7 @@ func (e *EncKDCRepPart) Unmarshal(b []byte) error {
 func (e *EncKDCRepPart) Marshal() ([]byte, error) {
 	b, err := asn1tools.Marshal(*e)
 	if err != nil {
-		return b, krberror.Errorf(err, krberror.EncodingError, "marshaling error of AS_REP encpart")
+		return b, krberror.Wrap(krberror.ErrEncoding, err, "marshaling error of AS_REP encpart")
 	}
 	b = asn1tools.AddASNAppTag(b, asnapptag.EncASRepPart)
 	return b, nil
@@ -238,18 +238,20 @@ func (k *ASRep) DecryptEncPart(c *credentials.Credentials) (types.EncryptionKey,
 	if c.HasKeytab() {
 		key, _, err = c.Keytab().GetEncryptionKey(k.CName, k.CRealm, k.EncPart.KVNO, k.EncPart.EType)
 		if err != nil {
-			return key, krberror.Errorf(err, krberror.DecryptingError, "error decrypting AS_REP encrypted part")
+			return key, krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting AS_REP encrypted part")
 		}
 	}
 	if c.HasPassword() {
-		key, _, err = crypto.GetKeyFromPassword(c.Password(), k.CName, k.CRealm, k.EncPart.EType, k.PAData)
+		pw := c.Password()
+		defer clear(pw)
+		key, _, err = crypto.GetKeyFromPassword(pw, k.CName, k.CRealm, k.EncPart.EType, k.PAData)
 		if err != nil {
-			return key, krberror.Errorf(err, krberror.DecryptingError, "error decrypting AS_REP encrypted part")
+			return key, krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting AS_REP encrypted part")
 		}
 	}
 	if !c.HasKeytab() && !c.HasPassword() {
-		return key, krberror.NewErrorf(
-			krberror.DecryptingError, "no secret available in credentials to perform decryption of AS_REP encrypted part",
+		return key, krberror.Newf(
+			krberror.ErrDecrypting, "no secret available in credentials to perform decryption of AS_REP encrypted part",
 		)
 	}
 	if err := k.DecryptEncPartWithKey(key); err != nil {
@@ -263,13 +265,13 @@ func (k *ASRep) DecryptEncPart(c *credentials.Credentials) (types.EncryptionKey,
 func (k *ASRep) DecryptEncPartWithKey(key types.EncryptionKey) error {
 	b, err := crypto.DecryptEncPart(k.EncPart, key, keyusage.AS_REP_ENCPART)
 	if err != nil {
-		return krberror.Errorf(err, krberror.DecryptingError, "error decrypting AS_REP encrypted part")
+		return krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting AS_REP encrypted part")
 	}
 	var denc EncKDCRepPart
 	err = denc.Unmarshal(b)
 	if err != nil {
 		clear(b)
-		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling decrypted encpart of AS_REP")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling decrypted encpart of AS_REP")
 	}
 	k.DecryptedEncPart = denc
 	return nil
@@ -279,7 +281,7 @@ func (k *ASRep) DecryptEncPartWithKey(key types.EncryptionKey) error {
 func (k *ASRep) Verify(cfg *config.Config, creds *credentials.Credentials, asReq ASReq) (bool, error) {
 	key, err := k.DecryptEncPart(creds)
 	if err != nil {
-		return false, krberror.Errorf(err, krberror.DecryptingError, "error decrypting EncPart of AS_REP")
+		return false, krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting EncPart of AS_REP")
 	}
 	return k.verifyWithReplyKey(cfg, creds, asReq, key, nil)
 }
@@ -302,7 +304,7 @@ func (k *ASRep) VerifyWithReplyKeyAndRequestBytes(
 	requestBytes []byte,
 ) (bool, error) {
 	if err := k.DecryptEncPartWithKey(key); err != nil {
-		return false, krberror.Errorf(err, krberror.DecryptingError, "error decrypting EncPart of AS_REP")
+		return false, krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting EncPart of AS_REP")
 	}
 	return k.verifyWithReplyKey(cfg, creds, asReq, key, requestBytes)
 }
@@ -320,16 +322,16 @@ func (k *ASRep) verifyWithReplyKey(
 	}
 	if len(asReq.ReqBody.Addresses) > 0 {
 		if !types.HostAddressesEqual(k.DecryptedEncPart.CAddr, asReq.ReqBody.Addresses) {
-			return false, krberror.NewErrorf(
-				krberror.KRBMsgError, "addresses listed in the AS_REP does not match those listed in the AS_REQ",
+			return false, krberror.Newf(
+				krberror.ErrKRBMsg, "addresses listed in the AS_REP does not match those listed in the AS_REQ",
 			)
 		}
 	}
 	t := time.Now().UTC()
 	if t.Sub(k.DecryptedEncPart.AuthTime) > cfg.LibDefaults.Clockskew ||
 		k.DecryptedEncPart.AuthTime.Sub(t) > cfg.LibDefaults.Clockskew {
-		return false, krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return false, krberror.Newf(
+			krberror.ErrKRBMsg,
 			"clock skew with KDC too large. Greater than %v seconds",
 			cfg.LibDefaults.Clockskew.Seconds(),
 		)
@@ -346,37 +348,37 @@ func (k *ASRep) verifyWithReplyKey(
 
 func (k *ASRep) verifyRequestBinding(req *KDCReqBody) error {
 	if !k.CName.Equal(req.CName) && !requestAllowsCanonicalName(*req) {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return krberror.Newf(
+			krberror.ErrKRBMsg,
 			"CName in response does not match what was requested. Requested: %+v; Reply: %+v",
 			req.CName,
 			k.CName,
 		)
 	}
 	if !types.RealmEqual(k.CRealm, req.Realm) {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return krberror.Newf(
+			krberror.ErrKRBMsg,
 			"CRealm in response does not match what was requested. Requested: %s; Reply: %s",
 			req.Realm,
 			k.CRealm,
 		)
 	}
 	if k.DecryptedEncPart.Nonce != req.Nonce {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError, "possible replay attack, nonce in response does not match that in request",
+		return krberror.Newf(
+			krberror.ErrKRBMsg, "possible replay attack, nonce in response does not match that in request",
 		)
 	}
 	if !k.DecryptedEncPart.SName.Equal(req.SName) {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return krberror.Newf(
+			krberror.ErrKRBMsg,
 			"SName in response does not match what was requested. Requested: %v; Reply: %v",
 			req.SName,
 			k.DecryptedEncPart.SName,
 		)
 	}
 	if !types.RealmEqual(k.DecryptedEncPart.SRealm, req.Realm) {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return krberror.Newf(
+			krberror.ErrKRBMsg,
 			"SRealm in response does not match what was requested. Requested: %s; Reply: %s",
 			req.Realm,
 			k.DecryptedEncPart.SRealm,
@@ -391,7 +393,7 @@ func requestAllowsCanonicalName(req KDCReqBody) bool {
 
 func (k *ASRep) verifyEncPARep(asReq ASReq, key types.EncryptionKey, requestBytes []byte) error {
 	if !types.IsFlagSet(&k.DecryptedEncPart.Flags, flags.EncPARep) {
-		return krberror.NewErrorf(krberror.KRBMsgError, "KDC did not acknowledge PA-REQ-ENC-PA-REP")
+		return krberror.Newf(krberror.ErrKRBMsg, "KDC did not acknowledge PA-REQ-ENC-PA-REP")
 	}
 	for _, pa := range k.DecryptedEncPart.EncPAData {
 		if pa.PADataType != patype.PA_REQ_ENC_PA_REP {
@@ -399,24 +401,24 @@ func (k *ASRep) verifyEncPARep(asReq ASReq, key types.EncryptionKey, requestByte
 		}
 		var encPARep types.PAReqEncPARep
 		if err := encPARep.Unmarshal(pa.PADataValue); err != nil {
-			return krberror.Errorf(err, krberror.EncodingError, "could not unmarshal PA-REQ-ENC-PA-REP response")
+			return krberror.Wrap(krberror.ErrEncoding, err, "could not unmarshal PA-REQ-ENC-PA-REP response")
 		}
 		checksumType, err := crypto.GetChksumEtype(encPARep.ChksumType)
 		if err != nil {
-			return krberror.Errorf(err, krberror.ChksumError, "unsupported PA-REQ-ENC-PA-REP checksum type")
+			return krberror.Wrap(krberror.ErrChecksum, err, "unsupported PA-REQ-ENC-PA-REP checksum type")
 		}
 		if len(requestBytes) == 0 {
 			requestBytes, err = asReq.Marshal()
 			if err != nil {
-				return krberror.Errorf(err, krberror.EncodingError, "could not marshal AS-REQ for PA-REQ-ENC-PA-REP verification")
+				return krberror.Wrap(krberror.ErrEncoding, err, "could not marshal AS-REQ for PA-REQ-ENC-PA-REP verification")
 			}
 		}
 		if !checksumType.VerifyChecksum(key.KeyValue, requestBytes, encPARep.Chksum, keyusage.KEY_USAGE_AS_REQ) {
-			return krberror.NewErrorf(krberror.ChksumError, "PA-REQ-ENC-PA-REP checksum invalid")
+			return krberror.Newf(krberror.ErrChecksum, "PA-REQ-ENC-PA-REP checksum invalid")
 		}
 		return nil
 	}
-	return krberror.NewErrorf(krberror.KRBMsgError, "KDC omitted PA-REQ-ENC-PA-REP response")
+	return krberror.Newf(krberror.ErrKRBMsg, "KDC omitted PA-REQ-ENC-PA-REP response")
 }
 
 // DecryptEncPart decrypts the encrypted part of an TGS_REP.
@@ -429,13 +431,13 @@ func (k *TGSRep) DecryptEncPart(key types.EncryptionKey) error {
 func (k *TGSRep) DecryptEncPartWithKeyUsage(key types.EncryptionKey, usage uint32) error {
 	b, err := crypto.DecryptEncPart(k.EncPart, key, usage)
 	if err != nil {
-		return krberror.Errorf(err, krberror.DecryptingError, "error decrypting TGS_REP EncPart")
+		return krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting TGS_REP EncPart")
 	}
 	var denc EncKDCRepPart
 	err = denc.Unmarshal(b)
 	if err != nil {
 		clear(b)
-		return krberror.Errorf(err, krberror.EncodingError, "error unmarshaling encrypted part")
+		return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling encrypted part")
 	}
 	k.DecryptedEncPart = denc
 	return nil
@@ -454,30 +456,30 @@ func (k *TGSRep) VerifyS4U(cfg *config.Config, tgsReq TGSReq) (bool, error) {
 
 func (k *TGSRep) verify(cfg *config.Config, tgsReq TGSReq, verifyCName bool) (bool, error) {
 	if verifyCName && !k.CName.Equal(tgsReq.ReqBody.CName) && !requestAllowsCanonicalName(tgsReq.ReqBody) {
-		return false, krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return false, krberror.Newf(
+			krberror.ErrKRBMsg,
 			"CName in response does not match what was requested. Requested: %+v; Reply: %+v",
 			tgsReq.ReqBody.CName,
 			k.CName,
 		)
 	}
 	if !types.RealmEqual(k.Ticket.Realm, tgsReq.ReqBody.Realm) {
-		return false, krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return false, krberror.Newf(
+			krberror.ErrKRBMsg,
 			"realm in response ticket does not match what was requested. Requested: %s; Reply: %s",
 			tgsReq.ReqBody.Realm,
 			k.Ticket.Realm,
 		)
 	}
 	if k.DecryptedEncPart.Nonce != tgsReq.ReqBody.Nonce {
-		return false, krberror.NewErrorf(
-			krberror.KRBMsgError, "possible replay attack, nonce in response does not match that in request",
+		return false, krberror.Newf(
+			krberror.ErrKRBMsg, "possible replay attack, nonce in response does not match that in request",
 		)
 	}
 	// This verifier does not compare the ticket or encrypted reply SName to the requested SName.
 	if !types.RealmEqual(k.DecryptedEncPart.SRealm, tgsReq.ReqBody.Realm) {
-		return false, krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return false, krberror.Newf(
+			krberror.ErrKRBMsg,
 			"SRealm in response does not match what was requested. Requested: %s; Reply: %s",
 			tgsReq.ReqBody.Realm,
 			k.DecryptedEncPart.SRealm,
@@ -488,8 +490,8 @@ func (k *TGSRep) verify(cfg *config.Config, tgsReq TGSReq, verifyCName bool) (bo
 	}
 	if tgsReplyTimeOutsideClockskew(k.DecryptedEncPart.StartTime, cfg) &&
 		tgsReplyTimeOutsideClockskew(k.DecryptedEncPart.AuthTime, cfg) {
-		return false, krberror.NewErrorf(
-			krberror.KRBMsgError,
+		return false, krberror.Newf(
+			krberror.ErrKRBMsg,
 			"clock skew with KDC too large. Greater than %v seconds.",
 			cfg.LibDefaults.Clockskew.Seconds(),
 		)
@@ -501,8 +503,8 @@ func verifyTGSReplyAddresses(reply, request []types.HostAddress) error {
 	// A TGS_REP may include only IPv4 addresses even when the TGS_REQ includes both IPv4 and IPv6.
 	for _, a := range reply {
 		if !types.HostAddressesContains(request, a) {
-			return krberror.NewErrorf(
-				krberror.KRBMsgError, "all addresses listed in the TGS_REP are not in the TGS_REQ",
+			return krberror.Newf(
+				krberror.ErrKRBMsg, "all addresses listed in the TGS_REP are not in the TGS_REQ",
 			)
 		}
 	}

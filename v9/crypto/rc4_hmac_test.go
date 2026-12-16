@@ -33,7 +33,7 @@ func checkRC4Metadata(t *testing.T, etype RC4HMAC) {
 
 func checkRC4KeyConversion(t *testing.T, etype RC4HMAC) []byte {
 	t.Helper()
-	key, err := etype.StringToKey(fixturePassword, "ignored", "ignored")
+	key, err := etype.StringToKey([]byte(fixturePassword), "ignored", "ignored")
 	if err != nil || len(key) != etype.GetKeyByteSize() {
 		t.Fatalf("StringToKey = %x, %v", key, err)
 	}

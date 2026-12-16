@@ -227,7 +227,7 @@ func TestChangePasswordRequestAndReply(t *testing.T) {
 	request, replyKey, err := ChangePasswdMsg(
 		cname,
 		realm,
-		"new-password",
+		[]byte("new-password"),
 		ticket,
 		sessionKey,
 	)
@@ -255,7 +255,7 @@ func TestChangePasswordRequestAndReply(t *testing.T) {
 		_, _, err := ChangePasswdMsg(
 			cname,
 			realm,
-			"password",
+			[]byte("password"),
 			ticket,
 			types.EncryptionKey{KeyType: -1, KeyValue: nil},
 		)

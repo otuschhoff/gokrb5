@@ -62,7 +62,7 @@ func TestStringToKeyPreservesParameterError(t *testing.T) {
 	t.Parallel()
 
 	et := Aes128CtsHmacSha96{}
-	key, err := et.StringToKey("test-password-marker", "test-salt-marker", "zz")
+	key, err := et.StringToKey([]byte("test-password-marker"), "test-salt-marker", "zz")
 	if len(key) != 0 {
 		t.Fatal("invalid string-to-key parameters returned a key")
 	}

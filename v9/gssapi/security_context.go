@@ -21,6 +21,7 @@ var (
 	_ Context                  = (*SecurityContext)(nil)
 	_ ExtendedMessageProtector = (*SecurityContext)(nil)
 	_ SplitMessageProtector    = (*SecurityContext)(nil)
+	_ AppendMessageProtector   = (*SecurityContext)(nil)
 	_ SessionKeyProvider       = (*SecurityContext)(nil)
 	_ io.Closer                = (*SecurityContext)(nil)
 )
@@ -182,6 +183,12 @@ func (context *SecurityContext) activeEtype(op string) (etype.EType, error) {
 
 // Wrap protects a message with integrity and optional confidentiality.
 func (context *SecurityContext) Wrap(message []byte, confidential bool) ([]byte, error) {
+	return context.AppendWrap(nil, message, confidential)
+}
+
+// AppendWrap appends an RFC 4121 wrap token protecting message to dst and
+// returns the extended slice.
+func (context *SecurityContext) AppendWrap(dst, message []byte, confidential bool) ([]byte, error) {
 	if context == nil {
 		return nil, errors.New("RFC 4121 security context is nil")
 	}
@@ -205,9 +212,9 @@ func (context *SecurityContext) Wrap(message []byte, confidential bool) ([]byte,
 			return nil, fmt.Errorf("encrypt RFC 4121 wrap token: %w", cerr)
 		}
 		context.sendSequence++
-		out := make([]byte, HdrLen+len(ciphertext))
-		copy(out, header[:])
-		copy(out[HdrLen:], ciphertext)
+		out := slices.Grow(dst, HdrLen+len(ciphertext))
+		out = append(out, header[:]...)
+		out = append(out, ciphertext...)
 		return out, nil
 	}
 
@@ -222,16 +229,24 @@ func (context *SecurityContext) Wrap(message []byte, confidential bool) ([]byte,
 	if err != nil {
 		return nil, fmt.Errorf("compute RFC 4121 wrap checksum: %w", err)
 	}
-	out := make([]byte, HdrLen+len(message)+len(checksum))
-	writeWrapHeader(out[:HdrLen], flags, checksumLength, 0, context.sendSequence)
-	copy(out[HdrLen:], message)
-	copy(out[HdrLen+len(message):], checksum)
+	var header [HdrLen]byte
+	writeWrapHeader(header[:], flags, checksumLength, 0, context.sendSequence)
+	out := slices.Grow(dst, HdrLen+len(message)+len(checksum))
+	out = append(out, header[:]...)
+	out = append(out, message...)
+	out = append(out, checksum...)
 	context.sendSequence++
 	return out, nil
 }
 
 // Unwrap verifies and optionally decrypts a peer RFC 4121 wrap token.
 func (context *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
+	return context.AppendUnwrap(nil, token)
+}
+
+// AppendUnwrap verifies and optionally decrypts a peer RFC 4121 wrap token,
+// appending the plaintext to dst and returning the extended slice.
+func (context *SecurityContext) AppendUnwrap(dst, token []byte) ([]byte, bool, error) {
 	if context == nil {
 		return nil, false, errors.New("RFC 4121 security context is nil")
 	}
@@ -268,7 +283,9 @@ func (context *SecurityContext) Unwrap(token []byte) ([]byte, bool, error) {
 	}
 	defer clear(message)
 	context.commitReceiveSequence(binary.BigEndian.Uint64(header[wrapSeqOffset:HdrLen]))
-	return append([]byte(nil), message...), confidential, nil
+	out := slices.Grow(dst, len(message))
+	out = append(out, message...)
+	return out, confidential, nil
 }
 
 // GetMIC returns an RFC 4121 MIC token for message.

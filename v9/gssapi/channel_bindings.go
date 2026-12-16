@@ -46,34 +46,40 @@ func gssUint16Length(name string, length int) (uint16, error) {
 }
 
 // MD5Hash returns the RFC 4121 channel-binding digest.
-func (c ChannelBindings) MD5Hash() [md5.Size]byte {
+func (c ChannelBindings) MD5Hash() ([md5.Size]byte, error) {
+	var zero [md5.Size]byte
 	applicationLength, err := gssUint32Length("application data", len(c.ApplicationData))
 	if err != nil {
-		return md5.Sum(nil) // #nosec G401 -- preserves the existing MD5Hash fallback value.
+		return zero, err
 	}
 	h := md5.New() // #nosec G401 -- RFC 4121 specifies this field inside the authenticated checksum.
-	writeChannelBindingAddress(h, c.InitiatorAddress)
-	writeChannelBindingAddress(h, c.AcceptorAddress)
+	if err := writeChannelBindingAddress(h, c.InitiatorAddress); err != nil {
+		return zero, err
+	}
+	if err := writeChannelBindingAddress(h, c.AcceptorAddress); err != nil {
+		return zero, err
+	}
 	var encoded [4]byte
 	binary.LittleEndian.PutUint32(encoded[:], applicationLength)
 	_, _ = h.Write(encoded[:])
 	_, _ = h.Write(c.ApplicationData)
 	var sum [md5.Size]byte
 	h.Sum(sum[:0])
-	return sum
+	return sum, nil
 }
 
-func writeChannelBindingAddress(h hash.Hash, address ChannelBindingAddress) {
+func writeChannelBindingAddress(h hash.Hash, address ChannelBindingAddress) error {
+	length, err := gssUint32Length("channel binding address", len(address.Address))
+	if err != nil {
+		return err
+	}
 	var encoded [4]byte
 	binary.LittleEndian.PutUint32(encoded[:], address.AddressType)
 	_, _ = h.Write(encoded[:])
-	length, err := gssUint32Length("channel binding address", len(address.Address))
-	if err != nil {
-		return
-	}
 	binary.LittleEndian.PutUint32(encoded[:], length)
 	_, _ = h.Write(encoded[:])
 	_, _ = h.Write(address.Address)
+	return nil
 }
 
 // TLSServerEndPoint creates a tls-server-end-point channel binding.

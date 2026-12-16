@@ -520,3 +520,32 @@ func TestWrapTokenRejectsInvalidSealedState(t *testing.T) {
 	_, err = token.Marshal()
 	assert.ErrorContains(t, err, "does not match EC")
 }
+
+func TestSecurityContextAppendWrapAndUnwrap(t *testing.T) {
+	t.Parallel()
+
+	key := getSessionKey()
+	initiator, err := NewSecurityContext(key, true, 0, 0, false)
+	require.NoError(t, err)
+	acceptor, err := NewSecurityContext(key, false, 0, 0, false)
+	require.NoError(t, err)
+
+	prefix := []byte("prefix:")
+	for _, confidential := range []bool{true, false} {
+		msg := []byte("hello append wrap")
+		dst := make([]byte, len(prefix), 256)
+		copy(dst, prefix)
+
+		wrapped, err := initiator.AppendWrap(dst, msg, confidential)
+		require.NoError(t, err)
+		assert.Equal(t, prefix, wrapped[:len(prefix)])
+
+		outDst := make([]byte, len(prefix), 256)
+		copy(outDst, prefix)
+		unwrapped, gotConf, err := acceptor.AppendUnwrap(outDst, wrapped[len(prefix):])
+		require.NoError(t, err)
+		assert.Equal(t, confidential, gotConf)
+		assert.Equal(t, prefix, unwrapped[:len(prefix)])
+		assert.Equal(t, msg, unwrapped[len(prefix):])
+	}
+}

@@ -67,8 +67,8 @@ func (a *APRep) Unmarshal(b []byte) error {
 	}
 	expectedMsgType := msgtype.KRB_AP_REP
 	if a.MsgType != expectedMsgType {
-		return krberror.NewErrorf(
-			krberror.KRBMsgError, "message ID does not indicate a KRB_AP_REP. Expected: %v; Actual: %v",
+		return krberror.Newf(
+			krberror.ErrKRBMsg, "message ID does not indicate a KRB_AP_REP. Expected: %v; Actual: %v",
 			expectedMsgType, a.MsgType,
 		)
 	}
@@ -86,7 +86,7 @@ func (a *APRep) Marshal() ([]byte, error) {
 	}
 	b, err := asn1.Marshal(wire)
 	if err != nil {
-		return nil, krberror.Errorf(err, krberror.EncodingError, "AP_REP marshal error")
+		return nil, krberror.Wrap(krberror.ErrEncoding, err, "AP_REP marshal error")
 	}
 	return asn1tools.AddASNAppTag(b, asnapptag.APREP), nil
 }
@@ -95,7 +95,7 @@ func (a *APRep) Marshal() ([]byte, error) {
 func (a *EncAPRepPart) Unmarshal(b []byte) error {
 	_, err := asn1.UnmarshalWithParams(b, a, "application,explicit,tag:27")
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncodingError, "AP_REP unmarshal error")
+		return krberror.Wrap(krberror.ErrEncoding, err, "AP_REP unmarshal error")
 	}
 	return nil
 }
@@ -104,7 +104,7 @@ func (a *EncAPRepPart) Unmarshal(b []byte) error {
 func (a *EncAPRepPart) Marshal() ([]byte, error) {
 	b, err := asn1.Marshal(*a)
 	if err != nil {
-		return nil, krberror.Errorf(err, krberror.EncodingError, "AP_REP encrypted part marshal error")
+		return nil, krberror.Wrap(krberror.ErrEncoding, err, "AP_REP encrypted part marshal error")
 	}
 	return asn1tools.AddASNAppTag(b, asnapptag.EncAPRepPart), nil
 }
@@ -118,7 +118,7 @@ func (a *APRep) EncryptEncPart(key types.EncryptionKey) error {
 	defer clear(b)
 	a.EncPart, err = crypto.GetEncryptedData(b, key, keyusage.AP_REP_ENCPART, 0)
 	if err != nil {
-		return krberror.Errorf(err, krberror.EncryptingError, "error encrypting AP_REP encrypted part")
+		return krberror.Wrap(krberror.ErrEncrypting, err, "error encrypting AP_REP encrypted part")
 	}
 	return nil
 }
@@ -127,7 +127,7 @@ func (a *APRep) EncryptEncPart(key types.EncryptionKey) error {
 func (a *APRep) DecryptEncPart(key types.EncryptionKey) error {
 	b, err := crypto.DecryptEncPart(a.EncPart, key, keyusage.AP_REP_ENCPART)
 	if err != nil {
-		return krberror.Errorf(err, krberror.DecryptingError, "error decrypting AP_REP encrypted part")
+		return krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting AP_REP encrypted part")
 	}
 	if err := a.DecryptedEncPart.Unmarshal(b); err != nil {
 		clear(b)
@@ -142,7 +142,7 @@ func (a *APRep) Verify(auth types.Authenticator, key types.EncryptionKey) error 
 		return err
 	}
 	if !a.DecryptedEncPart.CTime.Equal(auth.CTime.Truncate(time.Second)) || a.DecryptedEncPart.Cusec != auth.Cusec {
-		return krberror.NewErrorf(krberror.KRBMsgError, "AP_REP timestamp does not match authenticator")
+		return krberror.Newf(krberror.ErrKRBMsg, "AP_REP timestamp does not match authenticator")
 	}
 	return nil
 }
@@ -158,15 +158,15 @@ func (a *APRep) VerifyDCE(
 	}
 	part := a.DecryptedEncPart
 	if expectedSequence >= 0 && part.SequenceNumber != expectedSequence {
-		return krberror.NewErrorf(krberror.KRBMsgError, "DCE AP_REP sequence number does not match")
+		return krberror.Newf(krberror.ErrKRBMsg, "DCE AP_REP sequence number does not match")
 	}
 	if requireNoSubkey && (part.Subkey.KeyType != 0 || len(part.Subkey.KeyValue) != 0) {
-		return krberror.NewErrorf(krberror.KRBMsgError, "DCE final AP_REP must not contain a subkey")
+		return krberror.Newf(krberror.ErrKRBMsg, "DCE final AP_REP must not contain a subkey")
 	}
 	timestamp := part.CTime.Add(time.Duration(part.Cusec) * time.Microsecond)
 	now := time.Now().UTC()
 	if now.Sub(timestamp) > maxClockSkew || timestamp.Sub(now) > maxClockSkew {
-		return krberror.NewErrorf(krberror.KRBMsgError, "DCE AP_REP timestamp exceeds clock skew")
+		return krberror.Newf(krberror.ErrKRBMsg, "DCE AP_REP timestamp exceeds clock skew")
 	}
 	return nil
 }

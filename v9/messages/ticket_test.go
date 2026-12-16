@@ -304,7 +304,7 @@ func TestNewTicketAndKeytabDecryption(t *testing.T) {
 	sname := types.NewPrincipalName(nametype.KRB_NT_SRV_INST, "HTTP/server.example.org")
 	kt := keytab.New()
 	require.NoError(t, kt.AddEntry(
-		"HTTP/server.example.org", ticketTestRealm, "password", now, 2, etypeid.AES256_CTS_HMAC_SHA1_96,
+		"HTTP/server.example.org", ticketTestRealm, []byte("password"), now, 2, etypeid.AES256_CTS_HMAC_SHA1_96,
 	))
 	ticket, _, err := NewTicket(
 		cname, ticketTestRealm, sname, ticketTestRealm, types.NewKrbFlags(), kt,

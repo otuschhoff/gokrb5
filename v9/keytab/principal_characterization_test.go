@@ -143,7 +143,7 @@ func TestAppendToFileNoEntries(t *testing.T) {
 		err := kt.AddEntry(
 			exampleUser,
 			exampleRealm,
-			"password",
+			[]byte("password"),
 			time.Unix(1700000000, 0),
 			1,
 			etypeid.AES128_CTS_HMAC_SHA1_96,

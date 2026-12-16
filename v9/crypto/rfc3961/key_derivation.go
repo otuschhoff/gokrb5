@@ -73,9 +73,12 @@ func DES3RandomToKey(b []byte) []byte {
 }
 
 // DES3StringToKey derives a DES3 key from the secret and salt as defined by RFC 3961.
-func DES3StringToKey(secret, salt string, e etype.EType) ([]byte, error) {
-	s := secret + salt
-	folded := Nfold([]byte(s), e.GetKeySeedBitLength())
+func DES3StringToKey(secret []byte, salt string, e etype.EType) ([]byte, error) {
+	s := make([]byte, len(secret)+len(salt))
+	copy(s, secret)
+	copy(s[len(secret):], salt)
+	defer clear(s)
+	folded := Nfold(s, e.GetKeySeedBitLength())
 	if len(folded) == 0 {
 		return nil, fmt.Errorf("invalid n-fold input for key seed size %d", e.GetKeySeedBitLength())
 	}

@@ -1736,7 +1736,7 @@ func checkASRepWrongPassword(t *testing.T, cfg *config.Config, newReq func() ASR
 		var rep ASRep
 		require.NoError(t, rep.Unmarshal(mustDecodeHex(t, testdata.MarshaledKRB5as_rep)))
 		pwCreds := credentials.New("user", decoderExampleRealm)
-		pwCreds.WithPassword("wrongpassword")
+		pwCreds.WithPassword([]byte("wrongpassword"))
 		_, err := rep.Verify(cfg, pwCreds, newReq())
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "error decrypting EncPart of AS_REP")

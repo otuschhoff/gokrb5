@@ -14,7 +14,8 @@ import (
 // ChangePasswdMsg builds a password-change request and returns its reply decryption key.
 func ChangePasswdMsg(
 	cname types.PrincipalName,
-	realm, password string,
+	realm string,
+	password []byte,
 	tkt messages.Ticket,
 	sessionKey types.EncryptionKey,
 ) (Request, types.EncryptionKey, error) {
@@ -24,14 +25,14 @@ func ChangePasswdMsg(
 	)
 
 	chgpasswd := ChangePasswdData{
-		NewPasswd: []byte(password),
+		NewPasswd: append([]byte(nil), password...),
 		TargName:  cname,
 		TargRealm: realm,
 	}
 	defer clear(chgpasswd.NewPasswd)
 	chpwdb, err := chgpasswd.Marshal()
 	if err != nil {
-		err = krberror.Errorf(err, krberror.KRBMsgError, "error marshaling change passwd data")
+		err = krberror.Wrap(krberror.ErrKRBMsg, err, "error marshaling change passwd data")
 		return r, k, err
 	}
 	defer clear(chpwdb)
@@ -39,17 +40,17 @@ func ChangePasswdMsg(
 	// Generate authenticator
 	auth, err := types.NewAuthenticator(realm, cname)
 	if err != nil {
-		err = krberror.Errorf(err, krberror.KRBMsgError, "error generating new authenticator")
+		err = krberror.Wrap(krberror.ErrKRBMsg, err, "error generating new authenticator")
 		return r, k, err
 	}
 	etype, err := crypto.GetEtype(sessionKey.KeyType)
 	if err != nil {
-		err = krberror.Errorf(err, krberror.KRBMsgError, "error generating subkey etype")
+		err = krberror.Wrap(krberror.ErrKRBMsg, err, "error generating subkey etype")
 		return r, k, err
 	}
 	err = auth.GenerateSeqNumberAndSubKey(etype.GetETypeID(), etype.GetKeyByteSize())
 	if err != nil {
-		err = krberror.Errorf(err, krberror.KRBMsgError, "error generating subkey")
+		err = krberror.Wrap(krberror.ErrKRBMsg, err, "error generating subkey")
 		return r, k, err
 	}
 	k = auth.SubKey
@@ -65,7 +66,7 @@ func ChangePasswdMsg(
 	kpriv := newChangePasswdKRBPriv(chpwdb, auth)
 	err = kpriv.EncryptEncPart(k)
 	if err != nil {
-		err = krberror.Errorf(err, krberror.EncryptingError, "error encrypting change passwd data")
+		err = krberror.Wrap(krberror.ErrEncrypting, err, "error encrypting change passwd data")
 		return r, k, err
 	}
 

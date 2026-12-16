@@ -11,37 +11,42 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/iana/ntstatus"
 )
 
-func TestErrorf(t *testing.T) {
-	err := errors.New("an error")
-	var a Krberror
-	a = Errorf(err, "cause", "some text")
-	assert.Equal(t, "[Root cause: cause] cause: some text: an error", a.Error())
-	a = Errorf(err, "cause", "arg1=%d arg2=%s", 123, "arg")
-	assert.Equal(t, "[Root cause: cause] cause: arg1=123 arg2=arg: an error", a.Error())
+func TestWrapAndSentinels(t *testing.T) {
+	t.Parallel()
 
-	err = NewErrorf("another error", "some text")
-	a = Errorf(err, "cause", "some text")
-	assert.Equal(t, "[Root cause: another error] cause: some text < another error: some text", a.Error())
-	a = Errorf(err, "cause", "arg1=%d arg2=%s", 123, "arg")
-	assert.Equal(t, "[Root cause: another error] cause: arg1=123 arg2=arg < another error: some text", a.Error())
+	cause := errors.New("an error")
+	err := Wrap(ErrKDC, cause, "some text")
+	assert.Equal(t, "KDC error: some text: an error", err.Error())
+	assert.ErrorIs(t, err, ErrKDC)
+	assert.ErrorIs(t, err, cause)
+
+	formatted := Wrap(ErrEncoding, cause, "arg1=%d arg2=%s", 123, "arg")
+	assert.Equal(t, "encoding error: arg1=123 arg2=arg: an error", formatted.Error())
+	assert.ErrorIs(t, formatted, ErrEncoding)
+	assert.ErrorIs(t, formatted, cause)
+
+	outer := Wrap(ErrKRBMsg, formatted, "outer")
+	assert.ErrorIs(t, outer, ErrKRBMsg)
+	assert.ErrorIs(t, outer, ErrEncoding)
+	assert.ErrorIs(t, outer, cause)
 }
 
-func TestErrorfPreservesInterveningWrapper(t *testing.T) {
+func TestWrapPreservesInterveningWrapper(t *testing.T) {
+	t.Parallel()
+
 	cause := errors.New("injected decoding failure")
-	inner := Errorf(cause, EncodingError, "decode")
+	inner := Wrap(ErrEncoding, cause, "decode")
 	wrapper := fmt.Errorf("outer context: %w", inner)
-	result := Errorf(wrapper, NetworkingError, "exchange")
+	result := Wrap(ErrNetworking, wrapper, "exchange")
 	assert.ErrorIs(t, result, cause)
 	assert.ErrorIs(t, result, wrapper)
+	assert.ErrorIs(t, result, ErrEncoding)
+	assert.ErrorIs(t, result, ErrNetworking)
 	assert.Contains(t, result.Error(), "outer context")
-	assert.Equal(t, NetworkingError, result.RootCause)
-}
 
-func TestErrorfUnwrapsKRBError(t *testing.T) {
-	want := errors.New("KDC error")
-	err := Errorf(want, KDCError, "KDC rejected request")
-	err = Errorf(err, KRBMsgError, "AS exchange failed")
-	assert.ErrorIs(t, err, want)
+	typed, ok := errors.AsType[*Error](result)
+	require.True(t, ok)
+	assert.Equal(t, ErrNetworking, typed.Kind)
 }
 
 type statusError struct{}
@@ -51,15 +56,21 @@ func (statusError) NTStatus() (ntstatus.Code, bool) {
 	return ntstatus.STATUS_ACCOUNT_DISABLED, true
 }
 
-func TestKrberrorNTStatus(t *testing.T) {
-	err := Errorf(statusError{}, KDCError, "KDC rejected request")
-	status, ok := err.NTStatus()
-	if !ok || status != ntstatus.STATUS_ACCOUNT_DISABLED {
-		t.Fatalf("NTStatus = %v, %v", status, ok)
+func TestErrorNTStatus(t *testing.T) {
+	t.Parallel()
+
+	err := Wrap(ErrKDC, statusError{}, "KDC rejected request")
+	typed, ok := errors.AsType[*Error](err)
+	require.True(t, ok)
+	status, found := typed.NTStatus()
+	if !found || status != ntstatus.STATUS_ACCOUNT_DISABLED {
+		t.Fatalf("NTStatus = %v, %v", status, found)
 	}
 }
 
 func TestPolicyErrorContracts(t *testing.T) {
+	t.Parallel()
+
 	cause := statusError{}
 	err := NewPolicyError(ErrDelegationNotPermitted, cause)
 	assert.EqualError(t, err, "delegation not permitted: KDC error")
@@ -76,6 +87,8 @@ func TestPolicyErrorContracts(t *testing.T) {
 }
 
 func TestPolicyErrorWithoutNTStatus(t *testing.T) {
+	t.Parallel()
+
 	cause := errors.New("denied")
 	err := NewPolicyError(ErrProtocolTransitionNotPermitted, cause)
 	assert.ErrorIs(t, err, ErrProtocolTransitionNotPermitted)
@@ -88,21 +101,25 @@ func TestPolicyErrorWithoutNTStatus(t *testing.T) {
 	}
 }
 
-func TestKrberrorConstructorsAndMissingStatus(t *testing.T) {
-	err := New(ConfigError, "invalid configuration")
-	if err.Error() != "[Root cause: Configuration_Error] invalid configuration" || err.Unwrap() != nil {
-		t.Fatalf("new error = %q, unwrap %v", err, err.Unwrap())
+func TestErrorConstructorsAndMissingStatus(t *testing.T) {
+	t.Parallel()
+
+	err := New(ErrConfig, "invalid configuration")
+	assert.EqualError(t, err, "configuration error: invalid configuration")
+	assert.ErrorIs(t, err, ErrConfig)
+	typed, ok := errors.AsType[*Error](err)
+	require.True(t, ok)
+	assert.NoError(t, typed.Unwrap())
+	if status, found := typed.NTStatus(); found || status != 0 {
+		t.Fatalf("missing NTStatus = %v, %v", status, found)
 	}
-	if status, ok := err.NTStatus(); ok || status != 0 {
-		t.Fatalf("missing NTStatus = %v, %v", status, ok)
-	}
-	formatted := NewErrorf(EncodingError, "bad field %d", 3)
-	if formatted.Error() != "[Root cause: Encoding_Error] Encoding_Error: bad field 3" {
-		t.Fatalf("formatted error = %q", formatted)
-	}
+
+	formatted := Newf(ErrEncoding, "bad field %d", 3)
+	assert.EqualError(t, formatted, "encoding error: bad field 3")
+	assert.ErrorIs(t, formatted, ErrEncoding)
 }
 
-func TestNewErrorfFormatting(t *testing.T) {
+func TestNewfFormatting(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range []struct {
@@ -115,23 +132,21 @@ func TestNewErrorfFormatting(t *testing.T) {
 			name:     "no arguments preserves percent signs",
 			format:   "literal %d and %%",
 			args:     []any{},
-			wantText: "Encoding_Error: literal %d and %%",
+			wantText: "encoding error: literal %d and %%",
 		},
 		{
 			name:     "arguments expand directives",
 			format:   "field %d uses %%",
 			args:     []any{3},
-			wantText: "Encoding_Error: field 3 uses %",
+			wantText: "encoding error: field 3 uses %",
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := NewErrorf(EncodingError, tt.format, tt.args...)
-			assert.EqualError(t, err, "[Root cause: Encoding_Error] "+tt.wantText)
-			assert.Equal(t, EncodingError, err.RootCause)
-			assert.Equal(t, []string{tt.wantText}, err.EText)
-			assert.NoError(t, err.Unwrap())
+			err := Newf(ErrEncoding, tt.format, tt.args...)
+			assert.EqualError(t, err, tt.wantText)
+			assert.ErrorIs(t, err, ErrEncoding)
 		})
 	}
 }

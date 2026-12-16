@@ -27,7 +27,10 @@ func TestChannelBindingsMD5Hash(t *testing.T) {
 		AcceptorAddress:  ChannelBindingAddress{AddressType: 2, Address: []byte{127, 0, 0, 2}},
 		ApplicationData:  []byte("tls-server-end-point:test"),
 	}
-	got := bindings.MD5Hash()
+	got, err := bindings.MD5Hash()
+	if err != nil {
+		t.Fatal(err)
+	}
 	want, err := hex.DecodeString("ea865cf8a6583ce11690cc9d416760ca")
 	if err != nil {
 		t.Fatal(err)
@@ -39,7 +42,10 @@ func TestChannelBindingsMD5Hash(t *testing.T) {
 func TestAuthenticatorChecksumRoundTrip(t *testing.T) {
 	var bindings ChannelBindings
 	bindings.ApplicationData = []byte("binding")
-	want := NewAuthenticatorChecksum(&bindings, ContextFlagDeleg, ContextFlagMutual, ContextFlagInteg)
+	want, err := NewAuthenticatorChecksum(&bindings, ContextFlagDeleg, ContextFlagMutual, ContextFlagInteg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want.DelegationOption = 1
 	want.Deleg = []byte{1, 2, 3, 4}
 	want.Exts = []AuthenticatorChecksumExtension{{Type: 7, Data: []byte("ext")}}
@@ -55,7 +61,10 @@ func TestAuthenticatorChecksumRoundTrip(t *testing.T) {
 }
 
 func TestAuthenticatorChecksumRejectsTruncation(t *testing.T) {
-	checksum := NewAuthenticatorChecksum(nil, ContextFlagDeleg)
+	checksum, err := NewAuthenticatorChecksum(nil, ContextFlagDeleg)
+	if err != nil {
+		t.Fatal(err)
+	}
 	b, err := checksum.Marshal()
 	if err != nil {
 		t.Fatal(err)

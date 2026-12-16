@@ -375,7 +375,7 @@ func TestASExchangePasswordReplyUsesPreAuthSalt(t *testing.T) {
 	require.NoError(t, err)
 	et, err := crypto.GetEtype(etypeid.AES128_CTS_HMAC_SHA1_96)
 	require.NoError(t, err)
-	replyKey, err := et.StringToKey("password", salt, et.GetDefaultStringToKeyParams())
+	replyKey, err := et.StringToKey([]byte("password"), salt, et.GetDefaultStringToKeyParams())
 	require.NoError(t, err)
 
 	cfg := config.New()
@@ -437,7 +437,7 @@ func TestLoginWithOptionsCachesServiceASReply(t *testing.T) {
 		if !request.ReqBody.SName.Equal(service) || !request.PAData.Contains(patype.PA_ENC_TIMESTAMP) {
 			t.Fatalf("AS request service/pre-auth = %+v/%+v", request.ReqBody.SName, request.PAData)
 		}
-		replyKey, _, err := crypto.GetKeyFromPassword("password", request.ReqBody.CName, request.ReqBody.Realm,
+		replyKey, _, err := crypto.GetKeyFromPassword([]byte("password"), request.ReqBody.CName, request.ReqBody.Realm,
 			etypeid.AES128_CTS_HMAC_SHA1_96, nil)
 		require.NoError(t, err)
 		partBytes := marshalPasswordASReplyPart(t, &request.ReqBody)

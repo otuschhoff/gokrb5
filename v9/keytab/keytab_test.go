@@ -197,7 +197,7 @@ func TestStringJSONAndWrite(t *testing.T) {
 	require.NoError(t, kt.AddEntry(
 		"HTTP/server.example.org",
 		exampleRealm,
-		"password",
+		[]byte("password"),
 		time.Unix(1, 0).UTC(),
 		2,
 		etypeid.AES256_CTS_HMAC_SHA1_96,
@@ -341,11 +341,11 @@ func TestKeytabExternalErrorContext(t *testing.T) {
 	kt := New()
 	ts := time.Unix(0, 0)
 	const unsupported = -1
-	err := kt.AddEntry(exampleUser, exampleRealm, "test password", ts, 1, unsupported)
+	err := kt.AddEntry(exampleUser, exampleRealm, []byte("test password"), ts, 1, unsupported)
 	require.ErrorContains(t, err, "derive keytab entry key:")
 	require.NotNil(t, errors.Unwrap(err))
 
-	err = kt.AddEntryWithSalt(exampleUser, exampleRealm, "test password", "test salt", "", ts, 1, unsupported)
+	err = kt.AddEntryWithSalt(exampleUser, exampleRealm, []byte("test password"), "test salt", "", ts, 1, unsupported)
 	require.ErrorContains(t, err, "select keytab string-to-key enctype:")
 	require.NotNil(t, errors.Unwrap(err))
 
@@ -757,7 +757,7 @@ func TestKeytabEntriesUser(t *testing.T) {
 
 	kt := New()
 	for _, et := range encTypes {
-		err = kt.AddEntry(exampleUser, exampleRealm, "hello123", ts, 31, et)
+		err = kt.AddEntry(exampleUser, exampleRealm, []byte("hello123"), ts, 31, et)
 		if err != nil {
 			t.Errorf("Error adding entry to keytab: %s", err)
 		}
@@ -797,7 +797,7 @@ func TestKeytabEntriesService(t *testing.T) {
 
 	kt := New()
 	for _, et := range encTypes {
-		err = kt.AddEntry("HTTP/www.example.org", exampleRealm, "hello456", ts, 10, et)
+		err = kt.AddEntry("HTTP/www.example.org", exampleRealm, []byte("hello456"), ts, 10, et)
 		if err != nil {
 			t.Errorf("Error adding entry to keytab: %s", err)
 		}
@@ -816,22 +816,22 @@ func TestKeytab_GetEncryptionKey(t *testing.T) {
 	realm := testRealm
 
 	kt := New()
-	if err := kt.AddEntry(princ, realm, "abcdefg", time.Unix(100, 0), 1, 18); err != nil {
+	if err := kt.AddEntry(princ, realm, []byte("abcdefg"), time.Unix(100, 0), 1, 18); err != nil {
 		t.Fatal(err)
 	}
-	if err := kt.AddEntry(princ, realm, "abcdefg", time.Unix(200, 0), 2, 18); err != nil {
+	if err := kt.AddEntry(princ, realm, []byte("abcdefg"), time.Unix(200, 0), 2, 18); err != nil {
 		t.Fatal(err)
 	}
-	if err := kt.AddEntry(princ, realm, "abcdefg", time.Unix(300, 0), 3, 18); err != nil {
+	if err := kt.AddEntry(princ, realm, []byte("abcdefg"), time.Unix(300, 0), 3, 18); err != nil {
 		t.Fatal(err)
 	}
-	if err := kt.AddEntry(princ, realm, "abcdefg", time.Unix(400, 0), 4, 18); err != nil {
+	if err := kt.AddEntry(princ, realm, []byte("abcdefg"), time.Unix(400, 0), 4, 18); err != nil {
 		t.Fatal(err)
 	}
-	if err := kt.AddEntry(princ, realm, "abcdefg", time.Unix(350, 0), 5, 18); err != nil {
+	if err := kt.AddEntry(princ, realm, []byte("abcdefg"), time.Unix(350, 0), 5, 18); err != nil {
 		t.Fatal(err)
 	}
-	if err := kt.AddEntry("HTTP/other.test.gokrb5", realm, "abcdefg", time.Unix(500, 0), 5, 18); err != nil {
+	if err := kt.AddEntry("HTTP/other.test.gokrb5", realm, []byte("abcdefg"), time.Unix(500, 0), 5, 18); err != nil {
 		t.Fatal(err)
 	}
 
@@ -970,7 +970,7 @@ func TestAddEntryHighKVNO(t *testing.T) {
 	require.NoError(t, kt.AddEntry(
 		exampleUser,
 		exampleRealm,
-		"password",
+		[]byte("password"),
 		time.Unix(1700000000, 0),
 		300,
 		etypeid.AES128_CTS_HMAC_SHA1_96,
@@ -1098,7 +1098,7 @@ func TestAddKeyAndEntryWithSalt(t *testing.T) {
 	err = derived.AddEntryWithSalt(
 		"host/host.test.gokrb5",
 		testRealm,
-		"passwordvalue",
+		[]byte("passwordvalue"),
 		"TEST.GOKRB5hosthost.test.gokrb5",
 		"",
 		time.Unix(1700000000, 0),
@@ -1112,7 +1112,7 @@ func TestAddKeyAndEntryWithSalt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected, err := etype.StringToKey("passwordvalue", "TEST.GOKRB5hosthost.test.gokrb5", "00001000")
+	expected, err := etype.StringToKey([]byte("passwordvalue"), "TEST.GOKRB5hosthost.test.gokrb5", "00001000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1130,7 +1130,7 @@ func TestAddKeyAndEntryWithSalt(t *testing.T) {
 	assert.Equal(t, fixture, marshaled)
 
 	assertAddKeyValidation(t, kt, p)
-	assert.Error(t, derived.AddEntryWithSalt(exampleUser, exampleRealm, "password", "salt", "invalid", time.Time{}, 1, 18))
+	assert.Error(t, derived.AddEntryWithSalt(exampleUser, exampleRealm, []byte("password"), "salt", "invalid", time.Time{}, 1, 18))
 }
 
 func assertAddKeyValidation(t *testing.T, kt *Keytab, p Principal) {

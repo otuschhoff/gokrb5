@@ -22,7 +22,7 @@ func TestDefaultFlagsAndOptions(t *testing.T) {
 	cfg = resolveConfig([]Option{
 		WithFlags(custom),
 		WithVerifyFlags(false),
-		WithUserCredentials("EXAMPLE.COM", "alice", "secret"),
+		WithUserCredentials("EXAMPLE.COM", "alice", []byte("secret")),
 	})
 	assert.Equal(t, custom, cfg.flags)
 	assert.False(t, cfg.verifyFlags)

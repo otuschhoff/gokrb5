@@ -1,5 +1,39 @@
 # Changelog
 
+## [v9.6.0] - 2026-12-16
+
+### API & Security Improvements
+
+- **`[]byte` password APIs with deterministic zeroing** (`v9/credentials`,
+  `v9/client`, `v9/crypto`, `v9/keytab`, `v9/kadmin`, `v9/gssapi/sspi`,
+  `v9/service`, `v9/cmd`):
+  - Changed password parameters and storage from `string` to `[]byte` across
+    `credentials.Credentials` (`WithPassword`, `Password`, `Clear`),
+    `client.NewWithPassword`, `(*client.Client).ChangePasswd*`,
+    `kadmin.ChangePasswdMsg`, `etype.KeyDeriver.StringToKey`,
+    `crypto.GetKeyFromPassword*`, `rfc3961.DES3StringToKey`,
+    `rfc3962`/`rfc8009` `StringToKey*`, `rfc4757.StringToKey`,
+    `(*keytab.Keytab).AddEntry*`, `sspi.WithUserCredentials`, and
+    `krbcli.ReadPassword`, enabling `clear(...)` on sensitive buffers.
+- **Destination-buffer GSS-API message protection** (`v9/gssapi`):
+  - Added `AppendMessageProtector` (`AppendWrap`, `AppendUnwrap`) and
+    implemented it on `*gssapi.SecurityContext` for buffer reuse on hot paths.
+- **Explicit error returns for channel bindings & PBKDF2** (`v9/gssapi`,
+  `v9/crypto/rfc3962`, `v9/crypto/rfc8009`):
+  - Updated `ChannelBindings.MD5Hash() ([md5.Size]byte, error)`,
+    `NewAuthenticatorChecksum(...) (AuthenticatorChecksum, error)`, and
+    `rfc3962`/`rfc8009` `StringToPBKDF2(...) ([]byte, error)` to return errors
+    explicitly instead of silent fallbacks.
+- **Sentinel errors & typed `*krberror.Error`** (`v9/krberror`, `v9/client`,
+  `v9/messages`, `v9/kadmin`, `v9/spnego`):
+  - Replaced `krberror.Krberror` with category sentinel errors (`ErrEncoding`,
+    `ErrNetworking`, `ErrDecrypting`, `ErrEncrypting`, `ErrChecksum`,
+    `ErrKRBMsg`, `ErrConfig`, `ErrKDC`), `*krberror.Error`, and
+    `New`/`Newf`/`Wrap` for standard `errors.Is`/`errors.As` inspection.
+- **Slice-returning KDC & kpasswd discovery** (`v9/config`, `v9/client`):
+  - Changed `(*Config).GetKDCs*` and `(*Config).GetKpasswdServers*` from
+    `(int, map[int]string, error)` to `([]string, error)`.
+
 ## [v9.5.9] - 2026-12-16
 
 ### Security & Allocation Improvements
