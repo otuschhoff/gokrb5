@@ -97,7 +97,8 @@ func KDF_HMAC_SHA2(protocolKey, label, context []byte, kl int, e etype.EType) []
 	mac := hmac.New(e.GetHashFunc(), protocolKey)
 	mac.Write(counter[:])
 	mac.Write(label)
-	mac.Write([]byte{0})
+	var zero [1]byte
+	mac.Write(zero[:])
 	if len(context) > 0 {
 		mac.Write(context)
 	}

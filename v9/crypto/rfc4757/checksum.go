@@ -8,19 +8,21 @@ import (
 // Checksum returns a hash of the data in accordance with RFC 4757
 func Checksum(key []byte, usage uint32, data []byte) ([]byte, error) {
 	// Create hashing key
-	s := []byte("signaturekey\x00")
 	mac := hmac.New(md5.New, key)
-	mac.Write(s)
-	Ksign := mac.Sum(nil)
+	mac.Write([]byte("signaturekey\x00"))
+	var ksignBuf [md5.Size]byte
+	ksign := mac.Sum(ksignBuf[:0])
+	defer clear(ksign)
 
 	h := md5.New() // #nosec G401 -- RFC 4757 section 4 fixes this digest inside the keyed checksum.
 	// Hash writes cannot fail; hash the encoded usage before the data.
 	h.Write(UsageToMSMsgType(usage))
 	h.Write(data)
-	tmp := h.Sum(nil)
+	var tmpBuf [md5.Size]byte
+	tmp := h.Sum(tmpBuf[:0])
 
 	// Generate HMAC
-	mac = hmac.New(md5.New, Ksign)
+	mac = hmac.New(md5.New, ksign)
 	mac.Write(tmp)
 	return mac.Sum(nil), nil
 }

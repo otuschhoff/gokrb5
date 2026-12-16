@@ -1,5 +1,26 @@
 # Changelog
 
+## [v9.5.8] - 2026-12-16
+
+### Security, Allocation & Concurrency Improvements
+
+- **Crypto plaintext & signing-key zeroing** (`v9/crypto`):
+  - Zeroed intermediate plaintext buffers (`confounder || message`) in
+    `rfc3962.EncryptMessage`, `rfc8009.EncryptMessage`,
+    `rfc4757.EncryptMessage`, and `rfc3961.DES3EncryptMessage`, and cleared
+    decrypted buffers on integrity or length failures in the corresponding
+    `DecryptMessage` functions.
+  - Zeroed the derived signing key `ksign` in `rfc4757.Checksum`.
+- **Crypto hot-path allocation reductions & lock scope** (`v9/crypto`,
+  `v9/client`):
+  - Replaced heap-allocated scratch slices with stack buffers in
+    `rfc8009.KDF_HMAC_SHA2`, `rfc4757.Checksum`, `rfc3961.DES3EncryptData`, and
+    `rfc3961.DES3DecryptData`.
+  - Eliminated redundant full-buffer copy in `rfc4757.EncryptData` and
+    throwaway padding slices in `common.ZeroPad` / `common.PKCS7Pad`.
+  - Released `sessions.mux.RUnlock()` before `json.MarshalIndent` in
+    `(*sessions).JSON()`.
+
 ## [v9.5.7] - 2026-12-16
 
 ### Security, Allocation & Code Quality Improvements

@@ -32,7 +32,6 @@ type sessions struct {
 // JSON return information about the held sessions in a JSON format.
 func (s *sessions) JSON() (string, error) {
 	s.mux.RLock()
-	defer s.mux.RUnlock()
 	var js []jsonSession
 	if len(s.Entries) > 0 {
 		js = make([]jsonSession, 0, len(s.Entries))
@@ -57,6 +56,7 @@ func (s *sessions) JSON() (string, error) {
 		}
 		js = append(js, j)
 	}
+	s.mux.RUnlock()
 	b, err := json.MarshalIndent(js, "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("encode TGT sessions as JSON: %w", err)

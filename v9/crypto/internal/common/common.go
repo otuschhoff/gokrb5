@@ -2,13 +2,13 @@
 package common
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 )
@@ -31,8 +31,9 @@ func ZeroPad(b []byte, m int) ([]byte, error) {
 	}
 	if l := len(b) % m; l != 0 {
 		n := m - l
-		z := make([]byte, n)
-		b = append(b, z...)
+		oldLen := len(b)
+		b = slices.Grow(b, n)[:oldLen+n]
+		clear(b[oldLen:])
 	}
 	return b, nil
 }
@@ -46,16 +47,19 @@ func PKCS7Pad(b []byte, m int) ([]byte, error) {
 		return nil, errors.New("data not valid to pad: zero size")
 	}
 	n := m - (len(b) % m)
-	pb := make([]byte, len(b)+n)
-	copy(pb, b)
 	if n > math.MaxUint8 {
 		return nil, fmt.Errorf("PKCS7 padding size %d exceeds byte range", n)
 	}
-	copy(pb[len(b):], bytes.Repeat([]byte{byte(n)}, n)) // #nosec G115 -- bounded by 255 above.
+	pb := make([]byte, len(b)+n)
+	copy(pb, b)
+	padByte := byte(n) // #nosec G115 -- bounded by 255 above.
+	for i := len(b); i < len(pb); i++ {
+		pb[i] = padByte
+	}
 	return pb, nil
 }
 
-// PKCS7Unpad removes RFC 2315 padding from byes where message size is m.
+// PKCS7Unpad removes RFC 2315 padding from bytes where message size is m.
 func PKCS7Unpad(b []byte, m int) ([]byte, error) {
 	if m <= 0 {
 		return nil, errors.New("invalid message block size when unpadding")

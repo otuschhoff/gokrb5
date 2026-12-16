@@ -41,6 +41,7 @@ func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, [
 		return []byte{}, []byte{}, fmt.Errorf("could not generate random confounder: %w", err)
 	}
 	plainBytes = append(plainBytes, message...)
+	defer clear(plainBytes)
 
 	// Derive key for encryption from usage
 	var k []byte
@@ -100,10 +101,12 @@ func DecryptMessage(key, ciphertext []byte, usage uint32, e etype.EType) ([]byte
 	}
 	// Verify checksum
 	if !e.VerifyIntegrity(key, ciphertext, b, usage) {
+		clear(b)
 		return nil, errors.New("integrity verification failed")
 	}
 	// Remove the confounder bytes
 	if len(b) < e.GetConfounderByteSize() {
+		clear(b)
 		return nil, errors.New("decrypted plaintext is shorter than the confounder")
 	}
 	return b[e.GetConfounderByteSize():], nil

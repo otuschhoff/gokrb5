@@ -23,8 +23,7 @@ func EncryptData(key, data []byte, e etype.EType) ([]byte, error) {
 		return []byte{}, fmt.Errorf("error creating RC4 cipher: %w", err)
 	}
 	ed := make([]byte, len(data))
-	copy(ed, data)
-	rc4Cipher.XORKeyStream(ed, ed)
+	rc4Cipher.XORKeyStream(ed, data)
 	// Reset clears this cipher instance but cannot guarantee erasure of every key copy.
 	rc4Cipher.Reset() //nolint:staticcheck // Preserve the existing best-effort cleanup.
 	return ed, nil
@@ -48,6 +47,7 @@ func EncryptMessage(key, data []byte, usage uint32, _ bool, e etype.EType) ([]by
 	k2 := HMAC(k1, UsageToMSMsgType(usage))
 	defer clear(k2)
 	confounder = append(confounder, data...)
+	defer clear(confounder)
 	chksum := HMAC(k2, confounder)
 	k3 := HMAC(k2, chksum)
 	defer clear(k3)
@@ -81,9 +81,11 @@ func DecryptMessage(key, data []byte, usage uint32, _ bool, e etype.EType) ([]by
 	}
 
 	if !VerifyIntegrity(k2, pt, data, e) {
+		clear(pt)
 		return []byte{}, errors.New("integrity checksum incorrect")
 	}
 	if len(pt) < e.GetConfounderByteSize() {
+		clear(pt)
 		return nil, errors.New("decrypted plaintext is shorter than the confounder")
 	}
 	return pt[e.GetConfounderByteSize():], nil

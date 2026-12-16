@@ -29,11 +29,11 @@ func DES3EncryptData(key, data []byte, e etype.EType) ([]byte, []byte, error) {
 	}
 
 	// RFC 3961 sections 5.3 and 6.3 require an all-zero initial cipher state.
-	ivz := make([]byte, des.BlockSize)
+	var ivz [des.BlockSize]byte
 
 	ct := make([]byte, len(data))
 	// #nosec G407 -- protocol-defined initial state; message encryption adds a random confounder.
-	mode := cipher.NewCBCEncrypter(block, ivz)
+	mode := cipher.NewCBCEncrypter(block, ivz[:])
 	mode.CryptBlocks(ct, data)
 	return ct[len(ct)-e.GetMessageBlockByteSize():], ct, nil
 }
@@ -51,8 +51,10 @@ func DES3EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byt
 	plainBytes = append(plainBytes, message...)
 	plainBytes, err = common.ZeroPad(plainBytes, e.GetMessageBlockByteSize())
 	if err != nil {
+		clear(plainBytes)
 		return nil, nil, fmt.Errorf("error padding plaintext: %w", err)
 	}
+	defer clear(plainBytes)
 
 	// Derive key for encryption from usage
 	var k []byte
@@ -92,8 +94,8 @@ func DES3DecryptData(key, data []byte, e etype.EType) ([]byte, error) {
 		return []byte{}, fmt.Errorf("error creating cipher: %w", err)
 	}
 	pt := make([]byte, len(data))
-	ivz := make([]byte, des.BlockSize)
-	mode := cipher.NewCBCDecrypter(block, ivz)
+	var ivz [des.BlockSize]byte
+	mode := cipher.NewCBCDecrypter(block, ivz[:])
 	mode.CryptBlocks(pt, data)
 	return pt, nil
 }
@@ -118,10 +120,12 @@ func DES3DecryptMessage(key, ciphertext []byte, usage uint32, e etype.EType) ([]
 	}
 	// Verify checksum
 	if !e.VerifyIntegrity(key, ciphertext, b, usage) {
+		clear(b)
 		return nil, errors.New("error decrypting: integrity verification failed")
 	}
 	// Remove the confounder bytes
 	if len(b) < e.GetConfounderByteSize() {
+		clear(b)
 		return nil, errors.New("decrypted plaintext is shorter than the confounder")
 	}
 	return b[e.GetConfounderByteSize():], nil
