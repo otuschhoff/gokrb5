@@ -46,7 +46,9 @@ func StringToKeyIter(secret, salt string, iterations int64, e etype.EType) ([]by
 	if err != nil {
 		return nil, fmt.Errorf("derive PBKDF2 seed: %w", err)
 	}
+	defer clear(seed)
 	tkey := e.RandomToKey(seed)
+	defer clear(tkey)
 	key, err := e.DeriveKey(tkey, []byte("kerberos"))
 	if err != nil {
 		return key, fmt.Errorf("derive protocol key: %w", err)

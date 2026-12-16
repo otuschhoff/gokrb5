@@ -55,7 +55,16 @@ func StringToKey(secret, salt, s2kparams string, e etype.EType) ([]byte, error) 
 
 // StringToKeyIter returns a key derived from the string provided according to the definition in RFC 8009.
 func StringToKeyIter(secret, salt string, iterations int, e etype.EType) ([]byte, error) {
-	tkey := e.RandomToKey(StringToPBKDF2(secret, salt, iterations, e))
+	if iterations <= 0 {
+		return nil, fmt.Errorf("invalid PBKDF2 iteration count %d", iterations)
+	}
+	seed, err := pbkdf2.Key(e.GetHashFunc(), secret, []byte(salt), iterations, encryptionKeySize(e))
+	if err != nil {
+		return nil, fmt.Errorf("derive PBKDF2 seed: %w", err)
+	}
+	defer clear(seed)
+	tkey := e.RandomToKey(seed)
+	defer clear(tkey)
 	key, err := e.DeriveKey(tkey, []byte(kerberosKDFLabel))
 	if err != nil {
 		return key, fmt.Errorf("derive protocol key: %w", err)

@@ -371,6 +371,7 @@ func buildPKINITDHReply(
 	if err != nil {
 		return nil, replyKey, err
 	}
+	defer clear(secret)
 	replyEType, err := selectPKINITReplyEType(req.ReqBody.EType)
 	if err != nil {
 		return nil, replyKey, err
@@ -478,6 +479,7 @@ func (exchange *Exchange) processDHReply(reply *DHRepInfo, paValue []byte, reply
 	if err != nil {
 		return nil, err
 	}
+	defer clear(secret)
 	var replyKey types.EncryptionKey
 	if reply.KDF == nil {
 		replyKey, err = DeriveLegacyReplyKey(secret, exchange.clientNonce, reply.ServerDHNonce, replyEType)

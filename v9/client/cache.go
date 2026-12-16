@@ -58,7 +58,6 @@ func NewCache() *Cache {
 // JSON returns information about the cached service tickets in a JSON format.
 func (c *Cache) JSON() (string, error) {
 	c.mux.RLock()
-	defer c.mux.RUnlock()
 	keys := make([]string, 0, len(c.Entries))
 	for k := range c.Entries {
 		keys = append(keys, k)
@@ -68,6 +67,7 @@ func (c *Cache) JSON() (string, error) {
 	for i, k := range keys {
 		es[i] = c.Entries[k]
 	}
+	c.mux.RUnlock()
 	if len(es) == 0 {
 		es = nil // Encode an empty cache as JSON null, not [].
 	}

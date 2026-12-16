@@ -1,5 +1,29 @@
 # Changelog
 
+## [v9.5.7] - 2026-12-16
+
+### Security, Allocation & Code Quality Improvements
+
+- **Key/secret zeroing & PBKDF2 error propagation** (`v9/pkinit`, `v9/crypto`,
+  `v9/client`):
+  - Zeroed Diffie-Hellman shared secrets (`defer clear(secret)`) in
+    `pkinit.RespondASReq` and `(*pkinit.ASExchange).FinishASExchange`.
+  - Zeroed intermediate PBKDF2 seeds/keys in `rfc3962.StringToKeyIter` and
+    `rfc8009.StringToKeyIter`, propagated `pbkdf2.Key` errors directly in
+    `rfc8009.StringToKeyIter`, and zeroed the UTF-16LE password buffer in
+    `rfc4757.StringToKey`.
+  - Replaced manual byte-zeroing loops in `(*client.Client).Destroy` with
+    `clear(...)`.
+- **Allocations, lock scope & cleanup** (`v9/crypto`, `v9/client`, `v9/config`,
+  `v9/pku2u`):
+  - Replaced `bytes.NewReader` + `io.Copy` in `RC4HMAC.RandomToKey` with direct
+    `h.Write(b)`.
+  - Released `Cache.mux.RUnlock()` before `json.MarshalIndent` in
+    `(*client.Cache).JSON()`.
+  - Preallocated `parseETypes` in `v9/config/krb5conf.go`, removed the
+    single-use `s4uProxyTGT` wrapper in `v9/client/s4u.go`, and replaced magic
+    `999999` with `maxAuthenticatorMicroseconds` in `v9/pku2u/acceptor.go`.
+
 ## [v9.5.6] - 2026-12-16
 
 ### Security, Allocation & Code Quality Improvements

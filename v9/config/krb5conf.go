@@ -670,7 +670,10 @@ func parseConfigSection(c *Config, section string, lines []string) (error, error
 
 // parseETypes resolves supported names before applying policy so aliases cannot bypass it.
 func parseETypes(names []string, allowWeak bool) []int32 {
-	var eti []int32
+	if len(names) == 0 {
+		return nil
+	}
+	eti := make([]int32, 0, len(names))
 	for _, name := range names {
 		id := etypeid.EtypeSupported(name)
 		// These are the only supported enctypes deprecated by RFC 8429.
@@ -679,6 +682,9 @@ func parseETypes(names []string, allowWeak bool) []int32 {
 			continue
 		}
 		eti = append(eti, id)
+	}
+	if len(eti) == 0 {
+		return nil
 	}
 	return eti
 }

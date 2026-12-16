@@ -108,7 +108,7 @@ func (cl *Client) GetServiceTicketOnBehalfOfContext(
 	if targetRealm == "" {
 		targetRealm = cl.credentials.Realm()
 	}
-	tgt, tgtKey, err := cl.s4uProxyTGT(targetRealm)
+	tgt, tgtKey, err := cl.s4uRealmTGT(targetRealm)
 	if err != nil {
 		return messages.Ticket{}, types.EncryptionKey{}, fmt.Errorf(
 			"obtain TGT for S4U2proxy target realm %s: %w", targetRealm, err,
@@ -156,10 +156,6 @@ func (cl *Client) s4uRealmTGT(realm string) (messages.Ticket, types.EncryptionKe
 		return messages.Ticket{}, types.EncryptionKey{}, err
 	}
 	return reply.Ticket, reply.DecryptedEncPart.Key, nil
-}
-
-func (cl *Client) s4uProxyTGT(targetRealm string) (messages.Ticket, types.EncryptionKey, error) {
-	return cl.s4uRealmTGT(targetRealm)
 }
 
 func (cl *Client) s4u2SelfExchange(

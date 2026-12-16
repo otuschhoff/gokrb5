@@ -440,16 +440,12 @@ func (cl *Client) Destroy() {
 	cl.s4uCache.clear()
 	cl.pkinitMux.Lock()
 	for realm, key := range cl.pkinitKeys {
-		for index := range key.KeyValue {
-			key.KeyValue[index] = 0
-		}
+		clear(key.KeyValue)
 		delete(cl.pkinitKeys, realm)
 	}
 	if cl.pkinitCreds != nil {
 		for index := range cl.pkinitCreds.Credentials {
-			for byteIndex := range cl.pkinitCreds.Credentials[index].Credentials {
-				cl.pkinitCreds.Credentials[index].Credentials[byteIndex] = 0
-			}
+			clear(cl.pkinitCreds.Credentials[index].Credentials)
 		}
 	}
 	cl.pkinitCreds = nil

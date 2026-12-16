@@ -19,7 +19,10 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
-const maxAPSequence = 1<<30 - 1
+const (
+	maxAPSequence                = 1<<30 - 1
+	maxAuthenticatorMicroseconds = 999_999 // RFC 4120 section 5.3.1
+)
 
 // Acceptor establishes a PKU2U context and acts as the KDC for its self-ticket.
 type Acceptor struct {
@@ -156,7 +159,7 @@ func (acceptor *Acceptor) validateAPAuthenticator(request *messages.APReq) error
 }
 
 func (acceptor *Acceptor) validateAPAuthenticatorTime(authenticator *types.Authenticator) error {
-	if authenticator.Cusec < 0 || authenticator.Cusec > 999999 {
+	if authenticator.Cusec < 0 || authenticator.Cusec > maxAuthenticatorMicroseconds {
 		return errors.New("PKU2U authenticator microseconds are invalid")
 	}
 	authenticatorTime := authenticator.CTime.Add(time.Duration(authenticator.Cusec) * time.Microsecond)
