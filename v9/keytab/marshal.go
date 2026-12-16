@@ -450,17 +450,11 @@ func readUint8(b []byte, p *int) (uint8, error) {
 
 // Read bytes representing a sixteen bit integer.
 func readInt16(b []byte, p *int, e *binary.ByteOrder) (int16, error) {
-	if *p < 0 {
-		return 0, fmt.Errorf("%d cannot be less than zero", *p)
+	slice, err := readSlice(b, p, wireUint16Size)
+	if err != nil {
+		return 0, err
 	}
-
-	if len(b)-*p < wireUint16Size {
-		return 0, fmt.Errorf("need 2 bytes at offset %d, input length is %d", *p, len(b))
-	}
-
-	i := int16((*e).Uint16(b[*p : *p+wireUint16Size])) // #nosec G115 -- interpret a signed 16-bit wire field.
-	*p += wireUint16Size
-	return i, nil
+	return int16((*e).Uint16(slice)), nil // #nosec G115 -- interpret a signed 16-bit wire field.
 }
 
 // Read bytes representing a thirty two bit integer.
@@ -474,17 +468,11 @@ func readInt32(b []byte, p *int, e *binary.ByteOrder) (int32, error) {
 
 // Read bytes representing a thirty two bit unsigned integer.
 func readUint32(b []byte, p *int, e *binary.ByteOrder) (uint32, error) {
-	if *p < 0 {
-		return 0, fmt.Errorf("%d cannot be less than zero", *p)
+	slice, err := readSlice(b, p, wireUint32Size)
+	if err != nil {
+		return 0, err
 	}
-
-	if len(b)-*p < wireUint32Size {
-		return 0, fmt.Errorf("need 4 bytes at offset %d, input length is %d", *p, len(b))
-	}
-
-	i := (*e).Uint32(b[*p : *p+wireUint32Size])
-	*p += wireUint32Size
-	return i, nil
+	return (*e).Uint32(slice), nil
 }
 
 func readSlice(b []byte, p *int, s int) ([]byte, error) {

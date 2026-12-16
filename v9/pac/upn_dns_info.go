@@ -135,10 +135,10 @@ func (k *UPNDNSInfo) readUPNDNSHeader(b []byte) (uint16, error) {
 		return 0, fmt.Errorf("%w: extended UPN_DNS_INFO is %d bytes, want at least %d",
 			ErrPACMalformed, len(b), upnDNSExtendedHeaderLength)
 	}
-	k.SamNameLength = binary.LittleEndian.Uint16(b[upnDNSHeaderLength:14])
-	k.SamNameOffset = binary.LittleEndian.Uint16(b[14:16])
-	k.SIDLength = binary.LittleEndian.Uint16(b[16:18])
-	k.SIDOffset = binary.LittleEndian.Uint16(b[18:upnDNSExtendedHeaderLength])
+	k.SamNameLength = binary.LittleEndian.Uint16(b[upnDNSHeaderLength : upnDNSHeaderLength+2])
+	k.SamNameOffset = binary.LittleEndian.Uint16(b[upnDNSHeaderLength+2 : upnDNSHeaderLength+4])
+	k.SIDLength = binary.LittleEndian.Uint16(b[upnDNSHeaderLength+4 : upnDNSHeaderLength+6])
+	k.SIDOffset = binary.LittleEndian.Uint16(b[upnDNSHeaderLength+6 : upnDNSExtendedHeaderLength])
 	return upnDNSExtendedHeaderLength, nil
 }
 

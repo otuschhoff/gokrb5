@@ -1,7 +1,6 @@
 package gssapi
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"encoding/binary"
 	"encoding/hex"
@@ -27,7 +26,9 @@ const (
 )
 
 const (
-	micHdrLen = 16 // Length of the MIC Token's header
+	micHdrLen      = 16 // Length of the MIC Token's header
+	micTokenID     = "\x04\x04"
+	micFillerBytes = "\xFF\xFF\xFF\xFF\xFF"
 )
 
 // MICToken represents a GSS API MIC token, as defined in RFC 4121.
@@ -54,16 +55,6 @@ func NewInitiatorMICToken(payload []byte, key types.EncryptionKey) (*MICToken, e
 	return &token, nil
 }
 
-// Return the 2 bytes identifying a GSS API MIC token
-func getGSSMICTokenID() *[2]byte {
-	return &[2]byte{0x04, 0x04}
-}
-
-// Return the filler bytes used in header
-func fillerBytes() *[5]byte {
-	return &[5]byte{0xFF, 0xFF, 0xFF, 0xFF, 0xFF}
-}
-
 // Marshal the MICToken into a byte slice.
 // The payload should have been set and the checksum computed, otherwise an error is returned.
 func (mt *MICToken) Marshal() ([]byte, error) {
@@ -77,8 +68,10 @@ func (mt *MICToken) AppendMarshal(dst []byte) ([]byte, error) {
 		return nil, errors.New("checksum has not been set")
 	}
 
+	var hdr [micHdrLen]byte
+	mt.writeHeader(hdr[:])
 	out := slices.Grow(dst, micHdrLen+len(mt.Checksum))
-	out = append(out, mt.getMICChecksumHeader()...)
+	out = append(out, hdr[:]...)
 	out = append(out, mt.Checksum...)
 	return out, nil
 }
@@ -119,9 +112,9 @@ func (mt *MICToken) Unmarshal(b []byte, expectFromAcceptor bool) error {
 	if len(b) < micHdrLen {
 		return errors.New("bytes shorter than header length")
 	}
-	if !bytes.Equal(getGSSMICTokenID()[:], b[0:2]) {
+	if string(b[0:2]) != micTokenID {
 		return fmt.Errorf("wrong Token ID, Expected %s, was %s",
-			hex.EncodeToString(getGSSMICTokenID()[:]),
+			hex.EncodeToString([]byte(micTokenID)),
 			hex.EncodeToString(b[0:2]))
 	}
 	flags := b[2]
@@ -132,9 +125,9 @@ func (mt *MICToken) Unmarshal(b []byte, expectFromAcceptor bool) error {
 	if !isFromAcceptor && expectFromAcceptor {
 		return errors.New("unexpected acceptor flag is not set: expecting a token from the acceptor, not in the initiator")
 	}
-	if !bytes.Equal(b[3:8], fillerBytes()[:]) {
+	if string(b[3:8]) != micFillerBytes {
 		return fmt.Errorf("unexpected filler bytes: expecting %s, was %s",
-			hex.EncodeToString(fillerBytes()[:]),
+			hex.EncodeToString([]byte(micFillerBytes)),
 			hex.EncodeToString(b[3:8]))
 	}
 
@@ -151,7 +144,7 @@ func (mt *MICToken) checksum(key types.EncryptionKey, keyUsage uint32) ([]byte, 
 	}
 	d := make([]byte, micHdrLen+len(mt.Payload))
 	copy(d[0:], mt.Payload)
-	copy(d[len(mt.Payload):], mt.getMICChecksumHeader())
+	mt.writeHeader(d[len(mt.Payload):])
 
 	encType, err := crypto.GetEtype(key.KeyType)
 	if err != nil {
@@ -164,12 +157,10 @@ func (mt *MICToken) checksum(key types.EncryptionKey, keyUsage uint32) ([]byte, 
 	return checksum, nil
 }
 
-// Build a header suitable for a checksum computation
-func (mt *MICToken) getMICChecksumHeader() []byte {
-	header := make([]byte, micHdrLen)
-	copy(header[0:2], getGSSMICTokenID()[:])
-	header[2] = mt.Flags
-	copy(header[3:8], fillerBytes()[:])
-	binary.BigEndian.PutUint64(header[8:16], mt.SndSeqNum)
-	return header
+// writeHeader writes the 16-byte RFC 4121 MIC header into dst.
+func (mt *MICToken) writeHeader(dst []byte) {
+	copy(dst[0:2], micTokenID)
+	dst[2] = mt.Flags
+	copy(dst[3:8], micFillerBytes)
+	binary.BigEndian.PutUint64(dst[8:16], mt.SndSeqNum)
 }

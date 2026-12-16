@@ -19,9 +19,6 @@ type KRB5BasicAuthenticator struct {
 	serviceSettings  *Settings
 	clientSettings   *client.Settings
 	clientConfig     *config.Config
-	realm            string
-	username         string
-	password         string
 }
 
 // NewKRB5BasicAuthenticator creates a Kerberos Basic authenticator.
@@ -43,41 +40,34 @@ func NewKRB5BasicAuthenticator(
 //
 //nolint:ireturn // Implements the credentials.Authenticator contract.
 func (a KRB5BasicAuthenticator) Authenticate() (credentials.Identity, bool, error) {
-	var i credentials.Identity
-	var ok bool
-	var err error
-	a.realm, a.username, a.password, err = parseBasicHeaderValue(a.BasicHeaderValue)
+	realm, username, password, err := parseBasicHeaderValue(a.BasicHeaderValue)
 	if err != nil {
-		err = fmt.Errorf("could not parse basic authentication header: %w", err)
-		return i, ok, err
+		return nil, false, fmt.Errorf("could not parse basic authentication header: %w", err)
 	}
-	cl, err := client.NewWithPassword(a.username, a.realm, a.password, a.clientConfig)
+	cl, err := client.NewWithPassword(username, realm, password, a.clientConfig)
 	if err != nil {
-		err = fmt.Errorf("could not create client: %w", err)
-		return i, ok, err
+		return nil, false, fmt.Errorf("could not create client: %w", err)
 	}
-	err = cl.Login()
-	if err != nil {
+	defer cl.Destroy()
+	if err = cl.Login(); err != nil {
 		// Username and/or password could be wrong
-		err = fmt.Errorf("error with user credentials during login: %w", err)
-		return i, ok, err
+		return nil, false, fmt.Errorf("error with user credentials during login: %w", err)
 	}
 	tkt, _, err := cl.GetServiceTicket(a.serviceSettings.SName())
 	if err != nil {
-		err = fmt.Errorf("could not get service ticket: %w", err)
-		return i, ok, err
+		return nil, false, fmt.Errorf("could not get service ticket: %w", err)
 	}
-	err = tkt.DecryptEncPart(a.serviceSettings.Keytab, a.serviceSettings.KeytabPrincipal())
-	if err != nil {
-		err = fmt.Errorf("could not decrypt service ticket: %w", err)
-		return i, ok, err
+	if err = tkt.DecryptEncPart(a.serviceSettings.Keytab, a.serviceSettings.KeytabPrincipal()); err != nil {
+		return nil, false, fmt.Errorf("could not decrypt service ticket: %w", err)
 	}
-	cl.Credentials().SetAuthTime(time.Now().UTC())
-	if err = attachPACCredentials(cl.Credentials(), &tkt, a.serviceSettings); err != nil {
-		return i, ok, err
+	c := credentials.NewFromPrincipalName(tkt.DecryptedEncPart.CName, tkt.DecryptedEncPart.CRealm)
+	c.SetAuthTime(time.Now().UTC())
+	c.SetValidUntil(tkt.DecryptedEncPart.EndTime)
+	if err = attachPACCredentials(c, &tkt, a.serviceSettings); err != nil {
+		return nil, false, err
 	}
-	cl.Credentials().SetAuthenticated(true)
-	return cl.Credentials(), true, nil
+	c.SetAuthenticated(true)
+	return c, true, nil
 }
 
 // Mechanism returns the authentication mechanism.
@@ -90,6 +80,7 @@ func parseBasicHeaderValue(s string) (string, string, string, error) {
 	if err != nil {
 		return "", "", "", fmt.Errorf("decode basic authentication value: %w", err)
 	}
+	defer clear(b)
 	user, password, found := strings.Cut(string(b), ":")
 	if !found {
 		return "", "", "", errors.New("basic authentication value does not contain a password separator")

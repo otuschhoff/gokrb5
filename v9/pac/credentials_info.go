@@ -57,6 +57,7 @@ func (c *CredentialsInfo) DecryptEncPart(k types.EncryptionKey) error {
 	if err != nil {
 		return fmt.Errorf("error decrypting PAC credential data: %w", err)
 	}
+	defer clear(pt)
 	return c.PACCredentialData.Unmarshal(pt)
 }
 

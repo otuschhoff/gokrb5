@@ -28,11 +28,13 @@ func ChangePasswdMsg(
 		TargName:  cname,
 		TargRealm: realm,
 	}
+	defer clear(chgpasswd.NewPasswd)
 	chpwdb, err := chgpasswd.Marshal()
 	if err != nil {
 		err = krberror.Errorf(err, krberror.KRBMsgError, "error marshaling change passwd data")
 		return r, k, err
 	}
+	defer clear(chpwdb)
 
 	// Generate authenticator
 	auth, err := types.NewAuthenticator(realm, cname)

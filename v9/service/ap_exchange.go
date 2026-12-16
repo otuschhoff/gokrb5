@@ -1,6 +1,7 @@
 package service
 
 import (
+	"crypto/md5" // #nosec G501 -- RFC 4121 section 4.1.1.2 fixes the channel-binding digest length.
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -206,7 +207,7 @@ func verifyChannelBindings(checksum gssapi.AuthenticatorChecksum, settings *Sett
 		return nil
 	}
 	want := bindings.MD5Hash()
-	var zero [16]byte
+	var zero [md5.Size]byte
 	bindingOptional := policy == ExtendedProtectionAllowed && !cbtAdvertised
 	if bindingOptional && subtle.ConstantTimeCompare(checksum.Bnd[:], zero[:]) == 1 {
 		return nil

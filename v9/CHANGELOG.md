@@ -1,5 +1,35 @@
 # Changelog
 
+## [v9.5.5] - 2026-12-16
+
+### Security, Allocation & Code Quality Improvements
+
+- **Secret zeroing & Basic-auth client cleanup** (`v9/pac`, `v9/kadmin`,
+  `v9/service`):
+  - Zeroed decrypted PAC credential plaintext in
+    `(*pac.CredentialsInfo).DecryptEncPart` and plaintext password / marshaled
+    change-password buffers in `kadmin.ChangePasswdMsg`.
+  - Zeroed decoded Basic auth credentials in `service.parseBasicHeaderValue`,
+    stopped and destroyed the temporary `client.Client` in
+    `KRB5BasicAuthenticator.Authenticate`, and removed unused credential fields
+    from `KRB5BasicAuthenticator`.
+- **Hot-path allocation reductions & helper cleanup** (`v9/gssapi`, `v9/kadmin`):
+  - Eliminated intermediate header allocations in `MICToken`, `WrapToken`,
+    `(*SecurityContext).Wrap`, and `verifyIntegrityWrap` (with `defer clear`),
+    streamed `ChannelBindings.MD5Hash` directly into `md5.New()`, preallocated
+    `TLSServerEndPoint` / `TLSUnique` slices, and replaced trivial byte-array
+    and little-endian append wrappers with constants and stdlib
+    `binary.LittleEndian.AppendUint16`/`AppendUint32`.
+  - Simplified `(*kadmin.Request).Marshal` to a single frame allocation with
+    named protocol constants and clean `nil` error returns.
+- **Deduplication & named constants** (`v9/keytab`, `v9/client`, `v9/service`,
+  `v9/pac`):
+  - Delegated `readInt16`/`readUint32` bounds checks to `readSlice` in
+    `v9/keytab/marshal.go`, consolidated S4U referral limits onto
+    `maxExchangeReferrals`, used `md5.Size` for zero channel-binding checks,
+    and replaced raw `UPN_DNS_INFO` extended-header offsets with
+    `upnDNSHeaderLength`-relative expressions.
+
 ## [v9.5.4] - 2026-12-16
 
 ### Refactoring & Project Structure

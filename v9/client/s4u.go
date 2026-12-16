@@ -14,8 +14,6 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
-const maxS4UReferrals = 5
-
 type s4uOptions struct {
 	forwardable        *bool
 	resourceBased      bool
@@ -174,7 +172,7 @@ func (cl *Client) s4u2SelfExchange(
 ) (messages.TGSRep, error) {
 	paForUserOnly := false
 	subjectCertificate := append([]byte(nil), options.subjectCertificate...)
-	for referral := 0; referral <= maxS4UReferrals; referral++ {
+	for referral := 0; referral <= maxExchangeReferrals; referral++ {
 		var tgsOptions messages.TGSReqOptions
 		tgsOptions.Forwardable = options.forwardable
 		requestOptions := messages.S4U2SelfReqOptions{
@@ -287,7 +285,7 @@ func (cl *Client) s4u2ProxyExchange(
 	evidence messages.Ticket,
 	options s4uOptions,
 ) (messages.TGSRep, error) {
-	for referral := 0; referral <= maxS4UReferrals; referral++ {
+	for referral := 0; referral <= maxExchangeReferrals; referral++ {
 		requestOptions := cl.tgsReqOptions(kdcRealm)
 		requestOptions.Forwardable = options.forwardable
 		if options.resourceBased {

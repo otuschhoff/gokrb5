@@ -1,7 +1,6 @@
 package gssapi
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"encoding/binary"
 	"encoding/hex"
@@ -81,13 +80,14 @@ func (wt *WrapToken) AppendMarshal(dst []byte) ([]byte, error) {
 		return nil, errors.New("payload has not been set")
 	}
 
-	hdr := wrapHeader(wt.Flags, wt.EC, wt.RRC, wt.SndSeqNum)
+	var hdr [HdrLen]byte
+	writeWrapHeader(hdr[:], wt.Flags, wt.EC, wt.RRC, wt.SndSeqNum)
 	bodyLen := len(wt.Payload)
 	if !sealed {
 		bodyLen += len(wt.CheckSum)
 	}
 	out := slices.Grow(dst, len(hdr)+bodyLen)
-	out = append(out, hdr...)
+	out = append(out, hdr[:]...)
 	bodyStart := len(out)
 	out = append(out, wt.Payload...)
 	if !sealed {
@@ -169,9 +169,9 @@ func (wt *WrapToken) Unmarshal(b []byte, expectFromAcceptor bool) error {
 }
 
 func validateWrapTokenHeader(b []byte, expectFromAcceptor bool) error {
-	if !bytes.Equal(wrapTokenID()[:], b[0:2]) {
+	if string(b[0:2]) != wrapTokenID {
 		return fmt.Errorf("wrong Token ID. Expected %s, was %s",
-			hex.EncodeToString(wrapTokenID()[:]),
+			hex.EncodeToString([]byte(wrapTokenID)),
 			hex.EncodeToString(b[0:2]))
 	}
 	isFromAcceptor := b[2]&MICTokenFlagSentByAcceptor != 0
@@ -182,7 +182,7 @@ func validateWrapTokenHeader(b []byte, expectFromAcceptor bool) error {
 		return errors.New("expected acceptor flag is not set: expecting a token from the acceptor, not the initiator")
 	}
 	if b[3] != FillerByte {
-		return fmt.Errorf("unexpected filler byte: expecting 0xFF, was %s ", hex.EncodeToString(b[3:4]))
+		return fmt.Errorf("unexpected filler byte: expecting 0xFF, was %s", hex.EncodeToString(b[3:4]))
 	}
 	return nil
 }
@@ -194,7 +194,7 @@ func (wt *WrapToken) computeCheckSum(key types.EncryptionKey, keyUsage uint32) (
 	}
 	checksumMe := make([]byte, HdrLen+len(wt.Payload))
 	copy(checksumMe, wt.Payload)
-	copy(checksumMe[len(wt.Payload):], wrapHeader(wt.Flags, 0, 0, wt.SndSeqNum))
+	writeWrapHeader(checksumMe[len(wt.Payload):], wt.Flags, 0, 0, wt.SndSeqNum)
 
 	encType, err := crypto.GetEtype(key.KeyType)
 	if err != nil {
@@ -207,6 +207,4 @@ func (wt *WrapToken) computeCheckSum(key types.EncryptionKey, keyUsage uint32) (
 	return checksum, nil
 }
 
-func wrapTokenID() *[2]byte {
-	return &[2]byte{0x05, 0x04}
-}
+const wrapTokenID = "\x05\x04"

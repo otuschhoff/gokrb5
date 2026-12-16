@@ -1,7 +1,6 @@
 package gssapi
 
 import (
-	"bytes"
 	"crypto/hmac"
 	"encoding/binary"
 	"errors"
@@ -195,17 +194,21 @@ func (context *SecurityContext) Wrap(message []byte, confidential bool) ([]byte,
 	}
 	flags := context.senderFlags(confidential)
 	if confidential {
-		header := wrapHeader(flags, 0, 0, context.sendSequence)
+		var header [HdrLen]byte
+		writeWrapHeader(header[:], flags, 0, 0, context.sendSequence)
 		plaintext := make([]byte, len(message)+HdrLen)
 		defer clear(plaintext)
 		copy(plaintext, message)
-		copy(plaintext[len(message):], header)
+		copy(plaintext[len(message):], header[:])
 		_, ciphertext, cerr := enctype.EncryptMessage(context.key.KeyValue, plaintext, context.sendSealUsage())
 		if cerr != nil {
 			return nil, fmt.Errorf("encrypt RFC 4121 wrap token: %w", cerr)
 		}
 		context.sendSequence++
-		return append(header, ciphertext...), nil
+		out := make([]byte, HdrLen+len(ciphertext))
+		copy(out, header[:])
+		copy(out[HdrLen:], ciphertext)
+		return out, nil
 	}
 
 	checksumLength, err := gssUint16Length("checksum", enctype.GetHMACBitLength()/bitsPerByte)
@@ -368,7 +371,7 @@ func (context *SecurityContext) MICSize() int {
 }
 
 func (context *SecurityContext) validateWrapHeader(header []byte) error {
-	if !bytes.Equal(header[:wrapFlagsOffset], wrapTokenID()[:]) || header[wrapFillerOffset] != FillerByte {
+	if string(header[:wrapFlagsOffset]) != wrapTokenID || header[wrapFillerOffset] != FillerByte {
 		return errors.New("invalid RFC 4121 wrap token header")
 	}
 	if err := context.validatePeerFlags(header[wrapFlagsOffset], true); err != nil {
@@ -462,12 +465,16 @@ func (context *SecurityContext) unwrapSealed(header, body []byte, enctype etype.
 }
 
 func (context *SecurityContext) verifyIntegrityWrap(header, body []byte, enctype etype.EType) ([]byte, error) {
-	ec := int(binary.BigEndian.Uint16(header[4:6]))
+	ec := int(binary.BigEndian.Uint16(header[wrapECOffset:wrapRRCOffset]))
 	if ec <= 0 || ec > len(body) || ec != enctype.GetHMACBitLength()/bitsPerByte {
 		return nil, errors.New("invalid RFC 4121 integrity wrap lengths")
 	}
 	message, checksum := body[:len(body)-ec], body[len(body)-ec:]
-	checksumInput := append(append([]byte(nil), message...), checksumWrapHeader(header)...)
+	checksumInput := make([]byte, len(message)+HdrLen)
+	defer clear(checksumInput)
+	copy(checksumInput, message)
+	copy(checksumInput[len(message):], header)
+	clear(checksumInput[len(message)+wrapECOffset : len(message)+wrapSeqOffset])
 	expected, err := enctype.GetChecksumHash(context.key.KeyValue, checksumInput, context.receiveSealUsage())
 	if err != nil {
 		return nil, fmt.Errorf("compute RFC 4121 wrap checksum: %w", err)
@@ -536,11 +543,11 @@ func wrapHeader(flags byte, ec, rrc uint16, sequence uint64) []byte {
 }
 
 func writeWrapHeader(header []byte, flags byte, ec, rrc uint16, sequence uint64) {
-	copy(header, wrapTokenID()[:])
-	header[2], header[3] = flags, FillerByte
-	binary.BigEndian.PutUint16(header[4:6], ec)
-	binary.BigEndian.PutUint16(header[6:8], rrc)
-	binary.BigEndian.PutUint64(header[8:16], sequence)
+	copy(header, wrapTokenID)
+	header[wrapFlagsOffset], header[wrapFillerOffset] = flags, FillerByte
+	binary.BigEndian.PutUint16(header[wrapECOffset:wrapRRCOffset], ec)
+	binary.BigEndian.PutUint16(header[wrapRRCOffset:wrapSeqOffset], rrc)
+	binary.BigEndian.PutUint64(header[wrapSeqOffset:HdrLen], sequence)
 }
 
 func checksumWrapHeader(header []byte) []byte {

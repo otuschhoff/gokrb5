@@ -4,14 +4,18 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math"
 
 	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
 const (
-	uint16Bytes         = 2
+	uint16Bytes             = 2
+	kpasswdHeaderSize       = 6
+	kpasswdSetPasswdVersion = 0xff80
+	kpasswdReplyVersion     = 1
+	// passwordPolicyBytes is the fixed 30-byte AD kpasswd policy payload:
+	// Version (2) + MinLength (4) + History (4) + Properties (4) + ExpireIn (8) + MinAge (8).
 	passwordPolicyBytes = 30
 )
 
@@ -48,72 +52,56 @@ type PasswordPolicy struct {
 
 func kadminUint16(name string, length int) (uint16, error) {
 	if length < 0 || length > int(^uint16(0)) {
-		return 0, fmt.Errorf("%s length %d exceeds uint16 range", name, length)
+		return 0, fmt.Errorf("length of %s greater than max Uint16 size", name)
 	}
 	return uint16(length), nil
 }
 
 // Marshal a Request into a byte slice.
 func (m *Request) Marshal() ([]byte, error) {
-	var b []byte
-	var err error
-	b = []byte{255, 128} // protocol version number: contains the hex constant 0xff80 (big-endian integer).
-	ab, e := m.APREQ.Marshal()
-	if e != nil {
-		err = fmt.Errorf("error marshaling AP_REQ: %w", e)
-		return b, err
+	ab, err := m.APREQ.Marshal()
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling AP_REQ: %w", err)
 	}
-	if len(ab) > math.MaxUint16 {
-		err = errors.New("length of AP_REQ greater then max Uint16 size")
-		return b, err
-	}
-	al := make([]byte, uint16Bytes)
 	apReqLength, err := kadminUint16("AP_REQ", len(ab))
 	if err != nil {
-		return b, err
+		return nil, err
 	}
-	binary.BigEndian.PutUint16(al, apReqLength)
-	b = append(b, al...)
-	b = append(b, ab...)
-	pb, e := m.KRBPriv.Marshal()
-	if e != nil {
-		err = fmt.Errorf("error marshaling KRB_Priv: %w", e)
-		return b, err
+	pb, err := m.KRBPriv.Marshal()
+	if err != nil {
+		return nil, fmt.Errorf("error marshaling KRB_Priv: %w", err)
 	}
-	b = append(b, pb...)
-	frameLength := len(b) + uint16Bytes
-	if frameLength > math.MaxUint16 {
-		err = errors.New("length of message greater then max Uint16 size")
-		return b, err
-	}
+	frameLength := kpasswdHeaderSize + len(ab) + len(pb)
 	messageLength, err := kadminUint16("message", frameLength)
 	if err != nil {
-		return b, err
+		return nil, err
 	}
-	ml := make([]byte, uint16Bytes, frameLength)
-	binary.BigEndian.PutUint16(ml, messageLength)
-	b = append(ml, b...)
-	return b, err
+	out := make([]byte, frameLength)
+	binary.BigEndian.PutUint16(out[0:2], messageLength)
+	binary.BigEndian.PutUint16(out[2:4], kpasswdSetPasswdVersion)
+	binary.BigEndian.PutUint16(out[4:6], apReqLength)
+	copy(out[kpasswdHeaderSize:], ab)
+	copy(out[kpasswdHeaderSize+len(ab):], pb)
+	return out, nil
 }
 
 // Unmarshal decodes a framed kpasswd reply. On error, the receiver is unchanged.
 func (m *Reply) Unmarshal(b []byte) error {
-	const headerSize = 6
-	if len(b) < headerSize {
+	if len(b) < kpasswdHeaderSize {
 		return errors.New("kadmin reply is shorter than the 6-byte header")
 	}
 	var reply Reply
 	reply.MessageLength = int(binary.BigEndian.Uint16(b[0:2]))
-	if reply.MessageLength < headerSize || reply.MessageLength > len(b) {
+	if reply.MessageLength < kpasswdHeaderSize || reply.MessageLength > len(b) {
 		return fmt.Errorf("kadmin reply has invalid message length %d for %d bytes", reply.MessageLength, len(b))
 	}
 	reply.Version = int(binary.BigEndian.Uint16(b[2:4]))
-	if reply.Version != 1 {
+	if reply.Version != kpasswdReplyVersion {
 		return fmt.Errorf("kadmin reply has incorrect protocol version number: %d", reply.Version)
 	}
 	apRepLength := int(binary.BigEndian.Uint16(b[4:6]))
 	reply.APREPLength = apRepLength
-	payload := b[headerSize:reply.MessageLength]
+	payload := b[kpasswdHeaderSize:reply.MessageLength]
 	if apRepLength > len(payload) {
 		return fmt.Errorf("kadmin reply AP_REP length %d exceeds message payload", apRepLength)
 	}

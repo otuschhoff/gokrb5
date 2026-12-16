@@ -56,30 +56,24 @@ func (c AuthenticatorChecksum) Marshal() ([]byte, error) {
 	copy(b[4:20], c.Bnd[:])
 	binary.LittleEndian.PutUint32(b[20:authenticatorChecksumHeaderLen], c.Flags)
 	if c.Flags&ContextFlagDeleg != 0 {
-		b = appendUint16LE(b, c.DelegationOption)
+		b = binary.LittleEndian.AppendUint16(b, c.DelegationOption)
 		delegLength, err := gssUint16Length("delegation", len(c.Deleg))
 		if err != nil {
 			return nil, err
 		}
-		b = appendUint16LE(b, delegLength)
+		b = binary.LittleEndian.AppendUint16(b, delegLength)
 		b = append(b, c.Deleg...)
 	}
 	for _, extension := range c.Exts {
-		b = appendUint32LE(b, extension.Type)
+		b = binary.LittleEndian.AppendUint32(b, extension.Type)
 		length, err := gssUint32Length("checksum extension", len(extension.Data))
 		if err != nil {
 			return nil, err
 		}
-		b = appendUint32LE(b, length)
+		b = binary.LittleEndian.AppendUint32(b, length)
 		b = append(b, extension.Data...)
 	}
 	return b, nil
-}
-
-func appendUint16LE(b []byte, value uint16) []byte {
-	var encoded [2]byte
-	binary.LittleEndian.PutUint16(encoded[:], value)
-	return append(b, encoded[:]...)
 }
 
 // Unmarshal decodes an RFC 4121 authenticator checksum.
