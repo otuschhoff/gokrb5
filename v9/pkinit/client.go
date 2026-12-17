@@ -1,6 +1,7 @@
 package pkinit
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/rand"
@@ -140,6 +141,16 @@ func BeginExchange(req *messages.ASReq, options ExchangeOptions) (*Exchange, err
 
 // ProcessReply authenticates PA-PK-AS-REP and derives its AS reply key.
 func (exchange *Exchange) ProcessReply(paValue []byte, replyEType int32) (*ExchangeResult, error) {
+	return exchange.ProcessReplyContext(context.Background(), paValue, replyEType)
+}
+
+// ProcessReplyContext authenticates PA-PK-AS-REP and derives its AS reply key,
+// using ctx for any OCSP or CRL HTTP revocation requests.
+func (exchange *Exchange) ProcessReplyContext(
+	ctx context.Context,
+	paValue []byte,
+	replyEType int32,
+) (*ExchangeResult, error) {
 	if exchange == nil {
 		return nil, errors.New("PKINIT exchange is nil")
 	}
@@ -148,9 +159,9 @@ func (exchange *Exchange) ProcessReply(paValue []byte, replyEType int32) (*Excha
 		return nil, fmt.Errorf("decode PA-PK-AS-REP: %w", err)
 	}
 	if reply.DHInfo != nil {
-		return exchange.processDHReply(reply.DHInfo, paValue, replyEType)
+		return exchange.processDHReply(ctx, reply.DHInfo, paValue, replyEType)
 	}
-	return exchange.processRSAReply(reply.EncKeyPack)
+	return exchange.processRSAReply(ctx, reply.EncKeyPack)
 }
 
 func validateExchangeIdentity(body *messages.KDCReqBody, options *ExchangeOptions) error {
@@ -450,7 +461,12 @@ func selectPKINITKDF(offered []KDFAlgorithmID) (KDFAlgorithmID, error) {
 	return KDFAlgorithmID{}, errors.New("PKINIT request offers no supported KDF")
 }
 
-func (exchange *Exchange) processDHReply(reply *DHRepInfo, paValue []byte, replyEType int32) (*ExchangeResult, error) {
+func (exchange *Exchange) processDHReply(
+	ctx context.Context,
+	reply *DHRepInfo,
+	paValue []byte,
+	replyEType int32,
+) (*ExchangeResult, error) {
 	if exchange.dhKey == nil {
 		return nil, errors.New("KDC returned a DH reply to an RSA PKINIT request")
 	}
@@ -458,7 +474,7 @@ func (exchange *Exchange) processDHReply(reply *DHRepInfo, paValue []byte, reply
 	if err != nil {
 		return nil, err
 	}
-	if err = exchange.validateDHKDCSigner(signed); err != nil {
+	if err = exchange.validateDHKDCSigner(ctx, signed); err != nil {
 		return nil, err
 	}
 	var keyInfo KDCDHKeyInfo
@@ -500,11 +516,11 @@ func (exchange *Exchange) processDHReply(reply *DHRepInfo, paValue []byte, reply
 	return &ExchangeResult{ReplyKey: replyKey, KDCSigner: signed.Signer, DHKeyExpiration: keyInfo.DHKeyExpiration}, nil
 }
 
-func (exchange *Exchange) validateDHKDCSigner(signed *VerifiedSignedData) error {
+func (exchange *Exchange) validateDHKDCSigner(ctx context.Context, signed *VerifiedSignedData) error {
 	if exchange.options.ValidateKDCSigner != nil {
 		return exchange.options.ValidateKDCSigner(signed)
 	}
-	_, err := ValidateKDCCertificate(signed, exchange.options.KDCCertificate)
+	_, err := ValidateKDCCertificateContext(ctx, signed, exchange.options.KDCCertificate)
 	return err
 }
 
@@ -525,7 +541,7 @@ func (exchange *Exchange) validateDHKeyInfo(keyInfo *KDCDHKeyInfo, serverNonce [
 	return nil
 }
 
-func (exchange *Exchange) processRSAReply(encrypted []byte) (*ExchangeResult, error) {
+func (exchange *Exchange) processRSAReply(ctx context.Context, encrypted []byte) (*ExchangeResult, error) {
 	if exchange.dhKey != nil {
 		return nil, errors.New("KDC returned an RSA reply to a DH PKINIT request")
 	}
@@ -541,7 +557,7 @@ func (exchange *Exchange) processRSAReply(encrypted []byte) (*ExchangeResult, er
 	if err != nil {
 		return nil, err
 	}
-	if _, ierr := ValidateKDCCertificate(signed, exchange.options.KDCCertificate); ierr != nil {
+	if _, ierr := ValidateKDCCertificateContext(ctx, signed, exchange.options.KDCCertificate); ierr != nil {
 		return nil, ierr
 	}
 	var pack ReplyKeyPack

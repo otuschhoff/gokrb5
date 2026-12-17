@@ -15,7 +15,12 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ocsp"
+
+	"github.com/otuschhoff/gokrb5/v9/internal/singleflight"
 )
+
+//nolint:gochecknoglobals // Coalesces concurrent in-flight CRL HTTP fetches without caching stale revocation lists.
+var crlFetchFlight singleflight.Group[string, []byte]
 
 const (
 	maxOCSPResponseBytes     = 1 << 20
@@ -290,16 +295,10 @@ func checkCRLs(
 		if !isHTTPRevocationEndpoint(endpoint) {
 			continue
 		}
-		request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		body, err := crlFetchFlight.Do(ctx, endpoint, func(flightCtx context.Context) ([]byte, error) {
+			return fetchCRLResponse(flightCtx, client, endpoint)
+		})
 		if err != nil {
-			continue
-		}
-		response, err := client.Do(request) //nolint:bodyclose // readRevocationBody owns and closes the body on every path.
-		if err != nil {
-			continue
-		}
-		body, readErr := readRevocationBody(response.Body, maxCRLResponseBytes)
-		if readErr != nil || response.StatusCode != http.StatusOK {
 			continue
 		}
 		if usable, err := checkCRLResponse(body, certificate, issuer, now); usable {
@@ -307,6 +306,25 @@ func checkCRLs(
 		}
 	}
 	return false, fmt.Errorf("PKINIT CRL status is unavailable for %q", certificate.Subject)
+}
+
+func fetchCRLResponse(ctx context.Context, client *http.Client, endpoint string) ([]byte, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, fmt.Errorf("create PKINIT CRL request: %w", err)
+	}
+	response, err := client.Do(request) //nolint:bodyclose // readRevocationBody owns and closes the body on every path.
+	if err != nil {
+		return nil, fmt.Errorf("fetch PKINIT CRL: %w", err)
+	}
+	body, readErr := readRevocationBody(response.Body, maxCRLResponseBytes)
+	if readErr != nil {
+		return nil, readErr
+	}
+	if response.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("PKINIT CRL endpoint returned HTTP %s", response.Status)
+	}
+	return body, nil
 }
 
 // checkCRLResponse reports whether this response establishes revocation status.

@@ -46,6 +46,7 @@ type Client struct {
 	pkinitCreds   *pac.CredentialData
 	pkinitCredErr error
 	tgsFlight     singleflight.Group[string, tgsFlightResult]
+	s4uFlight     singleflight.Group[string, tgsFlightResult]
 	sessionFlight singleflight.Group[string, struct{}]
 	sendToKDCFunc func([]byte, string) ([]byte, error)
 }

@@ -163,8 +163,7 @@ func (context *SecurityContext) initDerivedKeys() error {
 
 func deriveChecksumKey(enctype etype.EType, key []byte, usage uint32) ([]byte, error) {
 	var usageBuf [keyUsageByteSize + 1]byte
-	binary.BigEndian.PutUint32(usageBuf[:keyUsageByteSize], usage)
-	usageBuf[keyUsageByteSize] = checksumKeyMarker
+	fillKeyUsageBytes(&usageBuf, usage, checksumKeyMarker)
 	derived, err := enctype.DeriveKey(key, usageBuf[:])
 	if err != nil {
 		return nil, fmt.Errorf("derive RFC 4121 checksum key for usage %d: %w", usage, err)

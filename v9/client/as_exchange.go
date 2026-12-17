@@ -130,7 +130,7 @@ func (x *asExchange) run(ctx context.Context, referral int) (messages.ASRep, err
 		}
 		rb, err := x.cl.sendKDCRequestContext(ctx, b, x.realm)
 		if err == nil {
-			return x.reply(rb, b)
+			return x.reply(ctx, rb, b)
 		}
 		reply, retry, err := x.handleError(ctx, err, referral)
 		if err != nil || !retry {
@@ -344,7 +344,7 @@ func (x *asExchange) retryPreAuth(e messages.KRBError) error {
 	return nil
 }
 
-func (x *asExchange) reply(rb, requestBytes []byte) (messages.ASRep, error) {
+func (x *asExchange) reply(ctx context.Context, rb, requestBytes []byte) (messages.ASRep, error) {
 	var ASRep messages.ASRep
 	if err := ASRep.Unmarshal(rb); err != nil {
 		return messages.ASRep{}, krberror.Wrap(
@@ -352,18 +352,18 @@ func (x *asExchange) reply(rb, requestBytes []byte) (messages.ASRep, error) {
 		)
 	}
 	if x.fastActive() {
-		return x.fastReply(ASRep, requestBytes)
+		return x.fastReply(ctx, ASRep, requestBytes)
 	}
 	if x.cl.settings.RequireFAST() {
 		return messages.ASRep{}, newASExchangeError("KDC did not negotiate required FAST")
 	}
 	if x.pkinitEnabled {
-		return x.pkinitReply(ASRep)
+		return x.pkinitReply(ctx, ASRep)
 	}
 	return x.passwordReply(ASRep, requestBytes)
 }
 
-func (x *asExchange) fastReply(reply messages.ASRep, requestBytes []byte) (messages.ASRep, error) {
+func (x *asExchange) fastReply(ctx context.Context, reply messages.ASRep, requestBytes []byte) (messages.ASRep, error) {
 	if !x.pkinitEnabled {
 		if err := x.fast.verifyASReply(x.cl, &reply, x.request, requestBytes); err != nil {
 			return messages.ASRep{}, krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: FAST AS_REP is not valid")
@@ -374,7 +374,7 @@ func (x *asExchange) fastReply(reply messages.ASRep, requestBytes []byte) (messa
 		return messages.ASRep{}, newASExchangeError("KDC returned AS_REP before PKINIT negotiation")
 	}
 	deriveKey := func(paData types.PADataSequence) (types.EncryptionKey, error) {
-		return processPKINITReply(x.pkinitExchange, paData, reply.EncPart.EType)
+		return processPKINITReplyContext(ctx, x.pkinitExchange, paData, reply.EncPart.EType)
 	}
 	replyKey, err := x.fast.verifyASReplyWithKey(x.cl, &reply, x.request, requestBytes, deriveKey)
 	if err != nil {
@@ -386,11 +386,11 @@ func (x *asExchange) fastReply(reply messages.ASRep, requestBytes []byte) (messa
 	return reply, nil
 }
 
-func (x *asExchange) pkinitReply(reply messages.ASRep) (messages.ASRep, error) {
+func (x *asExchange) pkinitReply(ctx context.Context, reply messages.ASRep) (messages.ASRep, error) {
 	if x.pkinitExchange == nil {
 		return messages.ASRep{}, newASExchangeError("KDC returned AS_REP before PKINIT negotiation")
 	}
-	replyKey, err := processPKINITReply(x.pkinitExchange, reply.PAData, reply.EncPart.EType)
+	replyKey, err := processPKINITReplyContext(ctx, x.pkinitExchange, reply.PAData, reply.EncPart.EType)
 	if err != nil {
 		return messages.ASRep{}, krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: invalid PA-PK-AS-REP")
 	}
@@ -569,6 +569,15 @@ func processPKINITReply(
 	data types.PADataSequence,
 	etype int32,
 ) (types.EncryptionKey, error) {
+	return processPKINITReplyContext(context.Background(), exchange, data, etype)
+}
+
+func processPKINITReplyContext(
+	ctx context.Context,
+	exchange *pkinit.Exchange,
+	data types.PADataSequence,
+	etype int32,
+) (types.EncryptionKey, error) {
 	var value []byte
 	for _, item := range data {
 		if item.PADataType != patype.PA_PK_AS_REP {
@@ -582,7 +591,7 @@ func processPKINITReply(
 	if value == nil {
 		return types.EncryptionKey{}, errors.New("KDC omitted PA-PK-AS-REP")
 	}
-	result, err := exchange.ProcessReply(value, etype)
+	result, err := exchange.ProcessReplyContext(ctx, value, etype)
 	if err != nil {
 		return types.EncryptionKey{}, krberror.Wrap(krberror.ErrKRBMsg, err, "process PKINIT reply")
 	}

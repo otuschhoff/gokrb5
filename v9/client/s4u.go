@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -63,20 +64,31 @@ func (cl *Client) GetServiceTicketForUserContext(
 	if ticket, key, ok := cl.GetCachedServiceTicketForUser(user, userRealm, spn); ok {
 		return ticket, key, nil
 	}
-	options := applyS4UOptions(optionFns)
-	service := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, spn)
-	tgt, tgtKey, err := cl.s4uRealmTGT(ctx, userRealm)
-	if err != nil {
-		return messages.Ticket{}, types.EncryptionKey{}, fmt.Errorf(
-			"obtain TGT for S4U2self user realm %s: %w", userRealm, err,
-		)
-	}
-	reply, err := cl.s4u2SelfExchange(ctx, service, user, userRealm, userRealm, tgt, tgtKey, options)
+	flightKey := s4uCacheKey(user, userRealm, spn)
+	res, err := cl.s4uFlight.Do(ctx, flightKey, func(flightCtx context.Context) (tgsFlightResult, error) {
+		if ticket, key, ok := cl.GetCachedServiceTicketForUser(user, userRealm, spn); ok {
+			return tgsFlightResult{ticket: ticket, key: key}, nil
+		}
+		options := applyS4UOptions(optionFns)
+		service := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, spn)
+		tgt, tgtKey, err := cl.s4uRealmTGT(flightCtx, userRealm)
+		if err != nil {
+			return tgsFlightResult{}, fmt.Errorf(
+				"obtain TGT for S4U2self user realm %s: %w", userRealm, err,
+			)
+		}
+		reply, err := cl.s4u2SelfExchange(flightCtx, service, user, userRealm, userRealm, tgt, tgtKey, options)
+		if err != nil {
+			return tgsFlightResult{}, err
+		}
+		cl.addS4UCacheEntry(user, userRealm, spn, reply)
+		return tgsFlightResult{ticket: reply.Ticket, key: reply.DecryptedEncPart.Key}, nil
+	})
 	if err != nil {
 		return messages.Ticket{}, types.EncryptionKey{}, err
 	}
-	cl.addS4UCacheEntry(user, userRealm, spn, reply)
-	return reply.Ticket, reply.DecryptedEncPart.Key, nil
+	res.key.KeyValue = bytes.Clone(res.key.KeyValue)
+	return res.ticket, res.key, nil
 }
 
 // GetServiceTicketOnBehalfOf obtains an S4U2proxy ticket using evidence.
@@ -168,6 +180,7 @@ func (cl *Client) s4u2SelfExchange(
 ) (messages.TGSRep, error) {
 	paForUserOnly := false
 	subjectCertificate := append([]byte(nil), options.subjectCertificate...)
+	defer clear(subjectCertificate)
 	for referral := 0; referral <= maxExchangeReferrals; referral++ {
 		var tgsOptions messages.TGSReqOptions
 		tgsOptions.Forwardable = options.forwardable

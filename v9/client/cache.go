@@ -196,13 +196,20 @@ func (cl *Client) GetCachedServiceTicketForUser(
 	return ticket, key, false
 }
 
+const maxS4UCacheEntries = 4096
+
 // GetCachedServiceTicketForUserInfo returns a valid S4U ticket with its
 // forwardable state and expiry.
 func (cl *Client) GetCachedServiceTicketForUserInfo(
 	user types.PrincipalName, userRealm, spn string,
 ) (S4UTicketInfo, bool) {
-	entry, ok := cl.s4uCache.getEntry(s4uCacheKey(user, userRealm, spn))
-	if ok && time.Now().UTC().After(entry.StartTime) && time.Now().UTC().Before(entry.EndTime) {
+	key := s4uCacheKey(user, userRealm, spn)
+	entry, ok := cl.s4uCache.getEntry(key)
+	if !ok {
+		return S4UTicketInfo{}, false
+	}
+	now := time.Now().UTC()
+	if now.After(entry.StartTime) && now.Before(entry.EndTime) {
 		cl.Log("S4U ticket received from cache for %s as %s@%s", spn, user.PrincipalNameString(), userRealm)
 		forwardable := len(entry.TicketFlags.Bytes) > flags.Forwardable/8 &&
 			types.IsFlagSet(&entry.TicketFlags, flags.Forwardable)
@@ -213,8 +220,20 @@ func (cl *Client) GetCachedServiceTicketForUserInfo(
 			EndTime:     entry.EndTime,
 		}, true
 	}
-	var info S4UTicketInfo
-	return info, false
+	if !now.Before(entry.EndTime) {
+		cl.s4uCache.evictExpiredEntry(key, now)
+	}
+	return S4UTicketInfo{}, false
+}
+
+func (c *Cache) evictExpiredEntry(key string, now time.Time) {
+	c.mux.Lock()
+	defer c.mux.Unlock()
+	if entry, ok := c.Entries[key]; ok && !now.Before(entry.EndTime) {
+		entry.SessionKey.Clear()
+		entry.Ticket.DecryptedEncPart.Key.Clear()
+		delete(c.Entries, key)
+	}
 }
 
 func s4uCacheKey(user types.PrincipalName, userRealm, spn string) string {
@@ -224,8 +243,12 @@ func s4uCacheKey(user types.PrincipalName, userRealm, spn string) string {
 func (cl *Client) addS4UCacheEntry(user types.PrincipalName, userRealm, spn string, tgsRep messages.TGSRep) {
 	part := tgsRep.DecryptedEncPart
 	key := s4uCacheKey(user, userRealm, spn)
+	now := time.Now().UTC()
 	cl.s4uCache.mux.Lock()
 	defer cl.s4uCache.mux.Unlock()
+	if _, exists := cl.s4uCache.Entries[key]; !exists && len(cl.s4uCache.Entries) >= maxS4UCacheEntries {
+		cl.s4uCache.evictLocked(now, maxS4UCacheEntries)
+	}
 	cl.s4uCache.Entries[key] = CacheEntry{
 		SPN:          spn,
 		UserName:     user,
@@ -241,6 +264,31 @@ func (cl *Client) addS4UCacheEntry(user types.PrincipalName, userRealm, spn stri
 		AuthData:     nil,
 		IsSKey:       false,
 		SecondTicket: nil,
+	}
+}
+
+func (c *Cache) evictLocked(now time.Time, maxEntries int) {
+	var oldestKey string
+	var oldestEnd time.Time
+	hasOldest := false
+	for k, entry := range c.Entries {
+		if !now.Before(entry.EndTime) {
+			entry.SessionKey.Clear()
+			entry.Ticket.DecryptedEncPart.Key.Clear()
+			delete(c.Entries, k)
+			continue
+		}
+		if !hasOldest || entry.EndTime.Before(oldestEnd) {
+			oldestKey = k
+			oldestEnd = entry.EndTime
+			hasOldest = true
+		}
+	}
+	if len(c.Entries) >= maxEntries && hasOldest {
+		entry := c.Entries[oldestKey]
+		entry.SessionKey.Clear()
+		entry.Ticket.DecryptedEncPart.Key.Clear()
+		delete(c.Entries, oldestKey)
 	}
 }
 

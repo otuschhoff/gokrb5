@@ -284,12 +284,19 @@ func verifyWrapExEncryptedHeader(header, plainHeader []byte) error {
 	return nil
 }
 
+// maxWrapExSealedBytes bounds the total sealed IOV payload size in a single
+// WrapEx/UnwrapEx call to prevent unbounded memory allocation.
+const maxWrapExSealedBytes = 64 << 20
+
 func validateIOVBuffers(buffers []IOVBuffer) (int, error) {
 	var sealedLen int
 	for _, buf := range buffers {
 		switch buf.Type {
 		case IOVBufferSignOnly:
 		case IOVBufferData:
+			if len(buf.Data) > maxWrapExSealedBytes-sealedLen {
+				return 0, fmt.Errorf("RFC 4121 WrapEx sealed payload exceeds maximum %d bytes", maxWrapExSealedBytes)
+			}
 			sealedLen += len(buf.Data)
 		default:
 			return 0, fmt.Errorf("unsupported RFC 4121 IOV buffer type %d", buf.Type)

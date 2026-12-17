@@ -1,5 +1,27 @@
 # Changelog
 
+## [v9.7.4] - 2026-12-17
+
+### Concurrency, Security & Performance
+
+- **Bounded S4U cache & S4U2self coalescing** (`v9/client`):
+  - Bounded `s4uCache` to `4096` entries with expired-entry sweeping and
+    oldest-entry eviction (zeroing evicted session keys), and purged expired
+    entries on lookup in `GetCachedServiceTicketForUserInfo`.
+  - Coalesced concurrent `GetServiceTicketForUserContext` calls per
+    `(userRealm, user, spn)` via `singleflight` and cleared the copied
+    `subjectCertificate` buffer in `s4u2SelfExchange`.
+- **End-to-end PKINIT context propagation & CRL coalescing** (`v9/pkinit`,
+  `v9/client`):
+  - Added `(*pkinit.Exchange).ProcessReplyContext` and threaded `context.Context`
+    from `ASExchangeContext` through PKINIT DH/RSA reply processing into
+    `ValidateKDCCertificateContext`.
+  - Coalesced concurrent in-flight PKINIT CRL HTTP fetches per endpoint via
+    `singleflight`.
+- **GSS-API WrapEx bounds & helper deduplication** (`v9/gssapi`):
+  - Bounded total sealed IOV payload size in `validateIOVBuffers` to `64 MiB`
+    and reused `fillKeyUsageBytes` in `deriveChecksumKey`.
+
 ## [v9.7.3] - 2026-12-17
 
 ### Concurrency, Security & Performance
