@@ -1,5 +1,27 @@
 # Changelog
 
+## [v9.7.7] - 2026-12-17
+
+### Performance, Security & Fixes
+
+- **Pre-derived sealed RFC 4121 keys** (`v9/gssapi`):
+  - Pre-derived `Ke` and `Ki` keys alongside `Kc` on `gssapi.SecurityContext`
+    (zeroed on `Close()`) and used them in confidential `AppendWrap`,
+    `WrapSplit`, and `Unwrap`/`UnwrapSplit` to avoid per-message KDF derivation
+    across both RFC 3962 and RFC 8009 AES enctypes.
+- **Lazy principal index on large keytabs** (`v9/keytab`):
+  - Added a lock-free `*atomic.Pointer` principal-component index to
+    `keytab.Keytab` for keytabs with >= 16 entries, invalidated on mutation,
+    cleared removed tail slots in `removeEntries`, and tightened `Merge`
+    deduplication.
+- **Kpasswd transport discovery, key zeroing & RC4 allocation** (`v9/client`,
+  `v9/crypto/rfc4757`):
+  - Marshaled `kadmin.Request` before calling `GetKpasswdServersContext` so UDP
+    requests query `_kpasswd._udp` SRV records, and cleared temporary
+    `kadmin/changepw` session and subkeys on return from `ChangePasswdContext`.
+  - Used `slices.Concat` in `rfc4757.EncryptMessage` for exact-sized
+    checksum+ciphertext allocation.
+
 ## [v9.7.6] - 2026-12-17
 
 ### Security & Context Control

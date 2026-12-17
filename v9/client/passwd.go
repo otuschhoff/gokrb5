@@ -40,6 +40,7 @@ func (cl *Client) ChangePasswdContext(ctx context.Context, newPasswd []byte) (bo
 	if err != nil {
 		return false, err
 	}
+	defer ASRep.DecryptedEncPart.Key.Clear()
 
 	msg, key, err := kadmin.ChangePasswdMsg(
 		cl.credentials.CName(),
@@ -51,6 +52,7 @@ func (cl *Client) ChangePasswdContext(ctx context.Context, newPasswd []byte) (bo
 	if err != nil {
 		return false, krberror.Wrap(krberror.ErrKRBMsg, err, "build kpasswd request")
 	}
+	defer key.Clear()
 	r, err := cl.sendToKPasswdContext(ctx, msg)
 	if err != nil {
 		return false, err
@@ -75,15 +77,15 @@ func (cl *Client) sendToKPasswd(msg kadmin.Request) (kadmin.Reply, error) {
 func (cl *Client) sendToKPasswdContext(ctx context.Context, msg kadmin.Request) (kadmin.Reply, error) {
 	var r kadmin.Reply
 	realm := cl.credentials.Domain()
-	kps, err := cl.config.GetKpasswdServersContext(ctx, realm, true)
-	if err != nil {
-		return r, fmt.Errorf("discover kpasswd servers: %w", err)
-	}
 	b, err := msg.Marshal()
 	if err != nil {
 		return r, fmt.Errorf("marshal kpasswd request: %w", err)
 	}
 	tcp := len(b) > cl.config.LibDefaults.UDPPreferenceLimit
+	kps, err := cl.config.GetKpasswdServersContext(ctx, realm, tcp)
+	if err != nil {
+		return r, fmt.Errorf("discover kpasswd servers: %w", err)
+	}
 	rb, err := cl.sendToServersContext(ctx, kps, realm, b, tcp)
 	if err != nil {
 		return r, err

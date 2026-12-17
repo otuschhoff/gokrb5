@@ -3,7 +3,6 @@
 package keytab
 
 import (
-	"bytes"
 	"crypto/subtle"
 	"encoding/binary"
 	"encoding/json"
@@ -12,7 +11,9 @@ import (
 	"math"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto"
@@ -22,15 +23,39 @@ import (
 )
 
 const (
-	keytabFirstByte   byte = 0o5
-	keytabVersion1         = 1
-	keytabVersion2         = 2
-	keytabHeaderSize       = 2
-	wireUint16Size         = 2
-	wireUint32Size         = 4
-	maxShortKVNO           = math.MaxUint8
-	maxKeytabFileSize      = fileio.DefaultMaxFileSize
+	keytabFirstByte      byte = 0o5
+	keytabVersion1            = 1
+	keytabVersion2            = 2
+	keytabHeaderSize          = 2
+	wireUint16Size            = 2
+	wireUint32Size            = 4
+	maxShortKVNO              = math.MaxUint8
+	maxKeytabFileSize         = fileio.DefaultMaxFileSize
+	keytabIndexThreshold      = 16
 )
+
+type keytabIndex struct {
+	dataPtr      *Entry
+	entryCount   int
+	byComponents map[string][]int
+}
+
+func componentsKey(components []string) string {
+	total := 0
+	for _, c := range components {
+		total += len(c) + 4
+	}
+	var b strings.Builder
+	b.Grow(total)
+	var numBuf [20]byte
+	for _, c := range components {
+		b.Write(strconv.AppendInt(numBuf[:0], int64(len(c)), 10))
+		b.WriteByte(':')
+		b.WriteString(c)
+		b.WriteByte(';')
+	}
+	return b.String()
+}
 
 var (
 	// ErrNotFound indicates that no entry matched the requested principal and enctype.
@@ -45,6 +70,35 @@ type Keytab struct {
 	byteOrder binary.ByteOrder
 	name      string
 	Entries   []Entry
+	index     *atomic.Pointer[keytabIndex]
+}
+
+func (kt *Keytab) invalidateIndex() {
+	if kt != nil && kt.index != nil {
+		kt.index.Store(nil)
+	}
+}
+
+func (kt *Keytab) principalIndex() *keytabIndex {
+	if kt == nil || kt.index == nil || len(kt.Entries) < keytabIndexThreshold {
+		return nil
+	}
+	dataPtr := &kt.Entries[0]
+	if idx := kt.index.Load(); idx != nil && idx.entryCount == len(kt.Entries) && idx.dataPtr == dataPtr {
+		return idx
+	}
+	byComponents := make(map[string][]int, len(kt.Entries))
+	for i := range kt.Entries {
+		key := componentsKey(kt.Entries[i].Principal.Components)
+		byComponents[key] = append(byComponents[key], i)
+	}
+	idx := &keytabIndex{
+		dataPtr:      dataPtr,
+		entryCount:   len(kt.Entries),
+		byComponents: byComponents,
+	}
+	kt.index.Store(idx)
+	return idx
 }
 
 // Entry is one keytab record.
@@ -86,6 +140,7 @@ func New() *Keytab {
 		byteOrder: binary.BigEndian,
 		name:      "",
 		Entries:   nil,
+		index:     new(atomic.Pointer[keytabIndex]),
 	}
 }
 
@@ -136,6 +191,17 @@ func (kt *Keytab) ETypesForPrincipal(p Principal) []int32 {
 // Enctype zero is a wildcard; similar enctype matching is not supported.
 func (kt *Keytab) GetEntry(p Principal, kvno uint32, etype int32) (Entry, error) {
 	var lookup entryLookup
+	if idx := kt.principalIndex(); idx != nil {
+		for _, i := range idx.byComponents[componentsKey(p.Components)] {
+			candidate := kt.Entries[i]
+			if !principalMatches(candidate.Principal, p) || etype != 0 && candidate.Key.KeyType != etype {
+				continue
+			}
+			lookup.principalAndETypeFound = true
+			lookup.consider(candidate, kvno)
+		}
+		return lookup.result(p, kvno, etype)
+	}
 	for _, candidate := range kt.Entries {
 		if !principalMatches(candidate.Principal, p) || etype != 0 && candidate.Key.KeyType != etype {
 			continue
@@ -299,6 +365,7 @@ func (kt *Keytab) AddKey(p Principal, kvno uint32, key types.EncryptionKey, ts t
 	p.Components = append([]string(nil), p.Components...)
 	key.KeyValue = append([]byte(nil), key.KeyValue...)
 	kt.Entries = append(kt.Entries, Entry{Principal: p, Timestamp: ts, Key: key, KVNO: kvno, kvno32Present: false})
+	kt.invalidateIndex()
 	return nil
 }
 
@@ -327,6 +394,7 @@ func (kt *Keytab) FilterEnctypes(permitted []int32) *Keytab {
 	filtered := &Keytab{
 		version:   kt.version,
 		byteOrder: kt.byteOrder,
+		index:     new(atomic.Pointer[keytabIndex]),
 		name:      kt.name,
 	}
 	for _, entry := range kt.Entries {
@@ -387,8 +455,8 @@ func (kt *Keytab) Merge(other *Keytab) int {
 				entry.Key.KeyType == candidate.Key.KeyType &&
 				entry.Principal.NameType == candidate.Principal.NameType &&
 				entry.Principal.Realm == candidate.Principal.Realm &&
-				subtle.ConstantTimeCompare(entry.Key.KeyValue, candidate.Key.KeyValue) == 1 &&
-				bytes.Equal(entry.Key.KeyValue, candidate.Key.KeyValue)
+				slices.Equal(entry.Principal.Components, candidate.Principal.Components) &&
+				subtle.ConstantTimeCompare(entry.Key.KeyValue, candidate.Key.KeyValue) == 1
 		}) {
 			continue
 		}
@@ -397,6 +465,9 @@ func (kt *Keytab) Merge(other *Keytab) int {
 		kt.Entries = append(kt.Entries, candidate)
 		added++
 	}
+	if added > 0 {
+		kt.invalidateIndex()
+	}
 	return added
 }
 
@@ -404,9 +475,9 @@ func (kt *Keytab) Merge(other *Keytab) int {
 func Load(ktPath string) (*Keytab, error) {
 	path, _, err := ResolveName(ktPath, nil)
 	if err != nil {
-		return new(Keytab), err
+		return New(), err
 	}
-	kt := new(Keytab)
+	kt := New()
 	b, err := fileio.ReadRegularFile(path, maxKeytabFileSize)
 	if err != nil {
 		return kt, fmt.Errorf("read keytab file: %w", err)
@@ -437,6 +508,7 @@ func (kt *Keytab) Clear() {
 		kt.Entries[i].Key.Clear()
 	}
 	kt.Entries = nil
+	kt.invalidateIndex()
 }
 
 func (kt *Keytab) removeEntries(remove func(Entry) bool) int {
@@ -448,6 +520,11 @@ func (kt *Keytab) removeEntries(remove func(Entry) bool) int {
 			continue
 		}
 		kept = append(kept, entry)
+	}
+	clear(kt.Entries[len(kept):])
+	kt.Entries = kept
+	if removed > 0 {
+		kt.invalidateIndex()
 	}
 	kt.Entries = kept
 	return removed

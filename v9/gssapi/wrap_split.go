@@ -57,7 +57,7 @@ func (context *SecurityContext) wrapSplitSealed(message []byte, enctype etype.ET
 	copy(plaintext, message)
 	writeWrapHeader(plaintext[len(message):], flags, 0, 0, context.sendSequence)
 
-	_, body, err := enctype.EncryptMessage(context.key.KeyValue, plaintext, context.sendSealUsage())
+	body, err := context.sealMessage(enctype, plaintext)
 	if err != nil {
 		return nil, nil, fmt.Errorf("encrypt RFC 4121 split wrap token: %w", err)
 	}

@@ -1,7 +1,9 @@
 package gssapi
 
 import (
+	"crypto/aes"
 	"crypto/hmac"
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -61,6 +63,10 @@ func WithExpiry(expiry time.Time) SecurityContextOption {
 type SecurityContext struct {
 	key             types.EncryptionKey
 	enctype         etype.EType
+	sendSealKe      []byte
+	sendSealKi      []byte
+	recvSealKe      []byte
+	recvSealKi      []byte
 	sendSealKc      []byte
 	recvSealKc      []byte
 	sendSignKc      []byte
@@ -140,35 +146,116 @@ func NewSecurityContextWithOptions(
 
 func (context *SecurityContext) initDerivedKeys() error {
 	var err error
-	if context.sendSealKc, err = deriveChecksumKey(context.enctype, context.key.KeyValue, context.sendSealUsage()); err != nil {
-		return err
+	targets := []struct {
+		dst    *[]byte
+		usage  uint32
+		marker byte
+	}{
+		{&context.sendSealKe, context.sendSealUsage(), encryptionKeyMarker},
+		{&context.sendSealKi, context.sendSealUsage(), integrityKeyMarker},
+		{&context.recvSealKe, context.receiveSealUsage(), encryptionKeyMarker},
+		{&context.recvSealKi, context.receiveSealUsage(), integrityKeyMarker},
+		{&context.sendSealKc, context.sendSealUsage(), checksumKeyMarker},
+		{&context.recvSealKc, context.receiveSealUsage(), checksumKeyMarker},
+		{&context.sendSignKc, context.sendSignUsage(), checksumKeyMarker},
+		{&context.recvSignKc, context.receiveSignUsage(), checksumKeyMarker},
 	}
-	if context.recvSealKc, err = deriveChecksumKey(context.enctype, context.key.KeyValue, context.receiveSealUsage()); err != nil {
-		clear(context.sendSealKc)
-		return err
-	}
-	if context.sendSignKc, err = deriveChecksumKey(context.enctype, context.key.KeyValue, context.sendSignUsage()); err != nil {
-		clear(context.sendSealKc)
-		clear(context.recvSealKc)
-		return err
-	}
-	if context.recvSignKc, err = deriveChecksumKey(context.enctype, context.key.KeyValue, context.receiveSignUsage()); err != nil {
-		clear(context.sendSealKc)
-		clear(context.recvSealKc)
-		clear(context.sendSignKc)
-		return err
+	for _, t := range targets {
+		if *t.dst, err = deriveUsageKey(context.enctype, context.key.KeyValue, t.usage, t.marker); err != nil {
+			context.clearDerivedKeys()
+			return err
+		}
 	}
 	return nil
 }
 
-func deriveChecksumKey(enctype etype.EType, key []byte, usage uint32) ([]byte, error) {
+func (context *SecurityContext) clearDerivedKeys() {
+	for _, slot := range []*[]byte{
+		&context.sendSealKe, &context.sendSealKi,
+		&context.recvSealKe, &context.recvSealKi,
+		&context.sendSealKc, &context.recvSealKc,
+		&context.sendSignKc, &context.recvSignKc,
+	} {
+		clear(*slot)
+		*slot = nil
+	}
+}
+
+func deriveUsageKey(enctype etype.EType, key []byte, usage uint32, marker byte) ([]byte, error) {
 	var usageBuf [keyUsageByteSize + 1]byte
-	fillKeyUsageBytes(&usageBuf, usage, checksumKeyMarker)
+	fillKeyUsageBytes(&usageBuf, usage, marker)
 	derived, err := enctype.DeriveKey(key, usageBuf[:])
 	if err != nil {
-		return nil, fmt.Errorf("derive RFC 4121 checksum key for usage %d: %w", usage, err)
+		return nil, fmt.Errorf("derive RFC 4121 key for usage %d: %w", usage, err)
 	}
 	return derived, nil
+}
+
+func (context *SecurityContext) sealMessage(enctype etype.EType, plaintext []byte) ([]byte, error) {
+	if !context.cachedKeyMatches(enctype, context.sendSealKe) || len(context.sendSealKi) == 0 {
+		_, ciphertext, err := enctype.EncryptMessage(context.key.KeyValue, plaintext, context.sendSealUsage())
+		return ciphertext, err
+	}
+	confounderSize := enctype.GetConfounderByteSize()
+	plainBytes := make([]byte, confounderSize+len(plaintext))
+	defer clear(plainBytes)
+	if _, err := rand.Read(plainBytes[:confounderSize]); err != nil {
+		return nil, fmt.Errorf("generate random confounder: %w", err)
+	}
+	copy(plainBytes[confounderSize:], plaintext)
+
+	_, encrypted, err := enctype.EncryptData(context.sendSealKe, plainBytes)
+	if err != nil {
+		return nil, err
+	}
+	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
+	out := slices.Grow(encrypted, hmacLen)
+	if isRFC8009EType(enctype.GetETypeID()) {
+		var ivz [aes.BlockSize]byte
+		return computeTruncatedHMAC(enctype, context.sendSealKi, ivz[:confounderSize], encrypted, out), nil
+	}
+	return computeTruncatedHMAC(enctype, context.sendSealKi, plainBytes, nil, out), nil
+}
+
+func (context *SecurityContext) unsealMessage(enctype etype.EType, body []byte) ([]byte, error) {
+	if !context.cachedKeyMatches(enctype, context.recvSealKe) || len(context.recvSealKi) == 0 {
+		return crypto.DecryptMessage(body, context.key, context.receiveSealUsage())
+	}
+	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
+	confounderSize := enctype.GetConfounderByteSize()
+	if hmacLen <= 0 || len(body) < hmacLen+confounderSize {
+		return nil, errors.New("ciphertext is too short")
+	}
+	ct := body[:len(body)-hmacLen]
+	tag := body[len(body)-hmacLen:]
+
+	if isRFC8009EType(enctype.GetETypeID()) {
+		var ivz [aes.BlockSize]byte
+		var expectedBuf [maxMACDigestSize]byte
+		expected := computeTruncatedHMAC(enctype, context.recvSealKi, ivz[:confounderSize], ct, expectedBuf[:0])
+		if !hmac.Equal(tag, expected) {
+			return nil, errors.New("integrity checksum incorrect")
+		}
+		pt, err := enctype.DecryptData(context.recvSealKe, ct)
+		if err != nil {
+			return nil, err
+		}
+		clear(pt[:confounderSize])
+		return pt[confounderSize:], nil
+	}
+
+	pt, err := enctype.DecryptData(context.recvSealKe, ct)
+	if err != nil {
+		return nil, err
+	}
+	var expectedBuf [maxMACDigestSize]byte
+	expected := computeTruncatedHMAC(enctype, context.recvSealKi, pt, nil, expectedBuf[:0])
+	if !hmac.Equal(tag, expected) {
+		clear(pt)
+		return nil, errors.New("integrity checksum incorrect")
+	}
+	clear(pt[:confounderSize])
+	return pt[confounderSize:], nil
 }
 
 func computeTruncatedHMAC(enctype etype.EType, derivedKey, part1, part2 []byte, dst []byte) []byte {
@@ -200,14 +287,7 @@ func (context *SecurityContext) Close() error {
 	defer context.mu.Unlock()
 	context.closed = true
 	context.key.Clear()
-	clear(context.sendSealKc)
-	clear(context.recvSealKc)
-	clear(context.sendSignKc)
-	clear(context.recvSignKc)
-	context.sendSealKc = nil
-	context.recvSealKc = nil
-	context.sendSignKc = nil
-	context.recvSignKc = nil
+	context.clearDerivedKeys()
 	return nil
 }
 
@@ -287,7 +367,7 @@ func (context *SecurityContext) AppendWrap(dst, message []byte, confidential boo
 		defer clear(plaintext)
 		copy(plaintext, message)
 		copy(plaintext[len(message):], header[:])
-		_, ciphertext, cerr := enctype.EncryptMessage(context.key.KeyValue, plaintext, context.sendSealUsage())
+		ciphertext, cerr := context.sealMessage(enctype, plaintext)
 		if cerr != nil {
 			return nil, fmt.Errorf("encrypt RFC 4121 wrap token: %w", cerr)
 		}
@@ -571,7 +651,7 @@ func (context *SecurityContext) unwrapSealed(header, body []byte, enctype etype.
 	if len(body) < minimumLength {
 		return nil, errors.New("RFC 4121 encrypted body is too short")
 	}
-	plaintext, err := crypto.DecryptMessage(body, context.key, context.receiveSealUsage())
+	plaintext, err := context.unsealMessage(enctype, body)
 	if err != nil {
 		return nil, fmt.Errorf("decrypt RFC 4121 wrap token: %w", err)
 	}

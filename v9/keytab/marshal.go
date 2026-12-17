@@ -58,6 +58,7 @@ func (kt *Keytab) Write(w io.Writer) (int, error) {
 // Unmarshal byte slice of Keytab data into Keytab type.
 func (kt *Keytab) Unmarshal(b []byte) error {
 	kt.Entries = nil
+	kt.invalidateIndex()
 	hasRecords, err := kt.unmarshalHeader(b)
 	if err != nil {
 		return err

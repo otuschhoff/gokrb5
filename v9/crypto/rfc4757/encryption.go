@@ -7,6 +7,7 @@ import (
 	"crypto/rc4" // #nosec G503 -- RFC 4757 compatibility; RFC 8429 deprecates the enctype.
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 )
@@ -57,8 +58,7 @@ func EncryptMessage(key, data []byte, usage uint32, _ bool, e etype.EType) ([]by
 		return []byte{}, fmt.Errorf("error encrypting data: %w", err)
 	}
 
-	chksum = append(chksum, ed...)
-	return chksum, nil
+	return slices.Concat(chksum, ed), nil
 }
 
 // DecryptMessage decrypts the message provided using the methods specific to the etype provided as defined in RFC 4757.
