@@ -97,12 +97,30 @@ func (k *kcmClient) callContext(ctx context.Context, op uint16, parts ...[]byte)
 	defer func() { _ = conn.Close() }()
 
 	deadline, _ := attemptCtx.Deadline()
-	if err := conn.SetDeadline(deadline); err != nil {
-		return nil, fmt.Errorf("set KCM socket deadline: %w", err)
+	if serr := conn.SetDeadline(deadline); serr != nil {
+		return nil, fmt.Errorf("set KCM socket deadline: %w", serr)
 	}
 	stop := context.AfterFunc(attemptCtx, func() { _ = conn.SetDeadline(time.Now()) })
 	defer stop()
 
+	if werr := writeKCMRequest(conn, op, payloadLen, parts); werr != nil {
+		if ctxErr := attemptCtx.Err(); ctxErr != nil {
+			return nil, fmt.Errorf("KCM op %d cancelled: %w", op, ctxErr)
+		}
+		return nil, werr
+	}
+
+	reply, err := readKCMReply(conn, op)
+	if err != nil {
+		if ctxErr := attemptCtx.Err(); ctxErr != nil {
+			return nil, fmt.Errorf("KCM op %d cancelled: %w", op, ctxErr)
+		}
+		return nil, err
+	}
+	return reply, nil
+}
+
+func writeKCMRequest(conn net.Conn, op uint16, payloadLen int, parts [][]byte) error {
 	var header [kcmFramePrefix]byte
 	reqLen := uint32(kcmHeaderSize + payloadLen) // #nosec G115 -- payloadLen is bounded by kcmMaxRequestSize.
 	binary.BigEndian.PutUint32(header[0:4], reqLen)
@@ -121,20 +139,9 @@ func (k *kcmClient) callContext(ctx context.Context, op uint16, parts ...[]byte)
 	}
 	netBufs := net.Buffers(bufs)
 	if _, err := netBufs.WriteTo(conn); err != nil {
-		if ctxErr := attemptCtx.Err(); ctxErr != nil {
-			return nil, fmt.Errorf("KCM op %d cancelled: %w", op, ctxErr)
-		}
-		return nil, fmt.Errorf("write KCM request: %w", err)
+		return fmt.Errorf("write KCM request: %w", err)
 	}
-
-	reply, err := readKCMReply(conn, op)
-	if err != nil {
-		if ctxErr := attemptCtx.Err(); ctxErr != nil {
-			return nil, fmt.Errorf("KCM op %d cancelled: %w", op, ctxErr)
-		}
-		return nil, err
-	}
-	return reply, nil
+	return nil
 }
 
 func readKCMReply(r io.Reader, op uint16) ([]byte, error) {

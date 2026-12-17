@@ -412,7 +412,7 @@ func (cl *Client) ensureValidSessionContext(ctx context.Context, realm string) e
 		}
 		return struct{}{}, cl.realmLoginContext(flightCtx, realm)
 	})
-	return err
+	return err //nolint:wrapcheck // singleflight transparently returns the callback's classified error.
 }
 
 func (cl *Client) sessionWithinRenewalWindow(realm string) bool {

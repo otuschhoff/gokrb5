@@ -88,7 +88,7 @@ func (sc *srvCache) lookup(
 		return resolved, nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // singleflight transparently returns the resolve callback error.
 	}
 	return slices.Clone(hosts), nil
 }
@@ -269,6 +269,7 @@ func randServOrder(ks []string) []string {
 		return nil
 	}
 	ordered := slices.Clone(ks)
+	// #nosec G404 -- non-cryptographic server order shuffling for KDC load balancing.
 	rand.Shuffle(len(ordered), func(i, j int) {
 		ordered[i], ordered[j] = ordered[j], ordered[i]
 	})

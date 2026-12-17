@@ -85,7 +85,7 @@ func (cl *Client) GetServiceTicketForUserContext(
 		return tgsFlightResult{ticket: reply.Ticket, key: reply.DecryptedEncPart.Key}, nil
 	})
 	if err != nil {
-		return messages.Ticket{}, types.EncryptionKey{}, err
+		return messages.Ticket{}, types.EncryptionKey{}, err //nolint:wrapcheck // singleflight transparently returns the callback's classified error.
 	}
 	res.key.KeyValue = bytes.Clone(res.key.KeyValue)
 	return res.ticket, res.key, nil

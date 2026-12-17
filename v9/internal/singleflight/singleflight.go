@@ -27,6 +27,8 @@ type Group[K comparable, V any] struct {
 // Do executes fn once for all concurrent callers sharing key and returns the
 // shared result. Cancelling one caller's ctx unblocks that caller without
 // cancelling the shared execution unless all active callers have cancelled.
+//
+//nolint:ireturn // Generic singleflight returns the caller's value type V.
 func (g *Group[K, V]) Do(ctx context.Context, key K, fn func(context.Context) (V, error)) (V, error) {
 	var zero V
 	if err := ctx.Err(); err != nil {
@@ -61,6 +63,7 @@ func (g *Group[K, V]) joinOrStart(
 		return c
 	}
 
+	// #nosec G118 -- cancel is stored on call and invoked unconditionally in run() or leave().
 	flightCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	c := &call[V]{
 		done:    make(chan struct{}),

@@ -26,8 +26,9 @@ type destroyOptions struct {
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	os.Exit(runContext(ctx, os.Args[1:], os.Stderr))
+	code := runContext(ctx, os.Args[1:], os.Stderr)
+	stop()
+	os.Exit(code)
 }
 
 func run(args []string, stderr io.Writer) int {

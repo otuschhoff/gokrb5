@@ -322,7 +322,7 @@ func (cl *Client) getServiceTicketDirect(
 		return tgsFlightResult{ticket: tgsRep.Ticket, key: tgsRep.DecryptedEncPart.Key}, nil
 	})
 	if err != nil {
-		return tkt, skey, err
+		return tkt, skey, err //nolint:wrapcheck // singleflight transparently returns the callback's classified error.
 	}
 	res.key.KeyValue = bytes.Clone(res.key.KeyValue)
 	return res.ticket, res.key, nil

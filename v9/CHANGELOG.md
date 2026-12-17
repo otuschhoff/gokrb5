@@ -1,5 +1,20 @@
 # Changelog
 
+## [v9.7.8] - 2026-12-17
+
+### Lint & Code Quality
+
+- **CI `golangci-lint` fixes** (`v9/credentials`, `v9/cmd`, `v9/client`,
+  `v9/config`, `v9/gssapi`, `v9/internal/singleflight`):
+  - Extracted `writeKCMRequest` from `(*kcmClient).callContext` to reduce
+    cognitive complexity and eliminated `err` variable shadowing.
+  - Invoked `stop()` before `os.Exit` in `gokinit`, `goklist`, and `gokdestroy`
+    (`exitAfterDefer`).
+  - Wrapped `conn.Write` in `writeAll` and crypto error returns in
+    `SecurityContext.sealMessage`/`unsealMessage` (`wrapcheck`), and documented
+    intentional `singleflight` passthrough, generic `Do`, and non-crypto
+    `rand.Shuffle` annotations (`gosec`/`ireturn`/`wrapcheck`).
+
 ## [v9.7.7] - 2026-12-17
 
 ### Performance, Security & Fixes

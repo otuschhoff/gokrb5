@@ -194,7 +194,10 @@ func deriveUsageKey(enctype etype.EType, key []byte, usage uint32, marker byte) 
 func (context *SecurityContext) sealMessage(enctype etype.EType, plaintext []byte) ([]byte, error) {
 	if !context.cachedKeyMatches(enctype, context.sendSealKe) || len(context.sendSealKi) == 0 {
 		_, ciphertext, err := enctype.EncryptMessage(context.key.KeyValue, plaintext, context.sendSealUsage())
-		return ciphertext, err
+		if err != nil {
+			return nil, fmt.Errorf("encrypt RFC 4121 message: %w", err)
+		}
+		return ciphertext, nil
 	}
 	confounderSize := enctype.GetConfounderByteSize()
 	plainBytes := make([]byte, confounderSize+len(plaintext))
@@ -206,7 +209,7 @@ func (context *SecurityContext) sealMessage(enctype etype.EType, plaintext []byt
 
 	_, encrypted, err := enctype.EncryptData(context.sendSealKe, plainBytes)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("encrypt RFC 4121 data: %w", err)
 	}
 	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
 	out := slices.Grow(encrypted, hmacLen)
@@ -219,7 +222,11 @@ func (context *SecurityContext) sealMessage(enctype etype.EType, plaintext []byt
 
 func (context *SecurityContext) unsealMessage(enctype etype.EType, body []byte) ([]byte, error) {
 	if !context.cachedKeyMatches(enctype, context.recvSealKe) || len(context.recvSealKi) == 0 {
-		return crypto.DecryptMessage(body, context.key, context.receiveSealUsage())
+		pt, err := crypto.DecryptMessage(body, context.key, context.receiveSealUsage())
+		if err != nil {
+			return nil, fmt.Errorf("decrypt RFC 4121 message: %w", err)
+		}
+		return pt, nil
 	}
 	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
 	confounderSize := enctype.GetConfounderByteSize()
@@ -238,7 +245,7 @@ func (context *SecurityContext) unsealMessage(enctype etype.EType, body []byte) 
 		}
 		pt, err := enctype.DecryptData(context.recvSealKe, ct)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("decrypt RFC 4121 data: %w", err)
 		}
 		clear(pt[:confounderSize])
 		return pt[confounderSize:], nil
@@ -246,7 +253,7 @@ func (context *SecurityContext) unsealMessage(enctype etype.EType, body []byte) 
 
 	pt, err := enctype.DecryptData(context.recvSealKe, ct)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("decrypt RFC 4121 data: %w", err)
 	}
 	var expectedBuf [maxMACDigestSize]byte
 	expected := computeTruncatedHMAC(enctype, context.recvSealKi, pt, nil, expectedBuf[:0])

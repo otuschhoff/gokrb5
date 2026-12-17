@@ -298,7 +298,7 @@ func exchangeTCP(conn net.Conn, b []byte) ([]byte, error) {
 func writeAll(conn net.Conn, data []byte) error {
 	n, err := conn.Write(data)
 	if err != nil {
-		return err
+		return fmt.Errorf("write KDC TCP frame: %w", err)
 	}
 	if n != len(data) {
 		return io.ErrShortWrite
