@@ -49,11 +49,7 @@ func (cl *Client) sendKKDCPContext(ctx context.Context, proxyURL, realm string, 
 	}
 	req.Header.Set("Content-Type", kkdcpContentType)
 	req.Header.Set("Accept", kkdcpContentType)
-	httpClient := *cl.settings.httpClient()
-	httpClient.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
-		return http.ErrUseLastResponse
-	}
-	resp, err := httpClient.Do(req)
+	resp, err := cl.settings.kkdcpRequestClient().Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("send KKDCP request to %s: %w", proxyURL, err)
 	}

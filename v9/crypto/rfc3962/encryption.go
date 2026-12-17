@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v9/crypto/internal/aescts"
@@ -44,14 +45,14 @@ func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, [
 	defer clear(plainBytes)
 
 	// Derive key for encryption from usage
-	var k []byte
-	if usage != 0 {
-		k, err = e.DeriveKey(key, common.GetUsageKe(usage))
-		if err != nil {
-			return []byte{}, []byte{}, fmt.Errorf("error deriving key for encryption: %w", err)
-		}
-		defer clear(k)
+	if usage == 0 {
+		return nil, nil, errors.New("invalid key usage: 0")
 	}
+	k, err := e.DeriveKey(key, common.GetUsageKe(usage))
+	if err != nil {
+		return []byte{}, []byte{}, fmt.Errorf("error deriving key for encryption: %w", err)
+	}
+	defer clear(k)
 
 	// Encrypt the data
 	iv, b, err := e.EncryptData(k, plainBytes)
@@ -64,8 +65,7 @@ func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, [
 	if err != nil {
 		return iv, b, fmt.Errorf("error encrypting data: %w", err)
 	}
-	b = append(b, ih...)
-	return iv, b, nil
+	return iv, slices.Concat(b, ih), nil
 }
 
 // DecryptData decrypts the data provided using the methods specific to the etype provided as defined in RFC 3962.

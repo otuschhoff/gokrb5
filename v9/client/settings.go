@@ -46,6 +46,7 @@ type Settings struct {
 	fastArmorKeytab         *keytab.Keytab
 	requireFAST             bool
 	kkdcpClient             *http.Client
+	kkdcpNoRedirect         *http.Client
 	dialer                  *net.Dialer
 	cnameResolver           CNAMEResolver
 	attemptTimeout          time.Duration
@@ -138,7 +139,21 @@ func NewSettings(settings ...Option) *Settings {
 	for _, set := range settings {
 		set(s)
 	}
+	s.kkdcpNoRedirect = newKKDCPHTTPClient(s.kkdcpClient)
 	return s
+}
+
+func newKKDCPHTTPClient(base *http.Client) *http.Client {
+	var cloned http.Client
+	if base != nil {
+		cloned = *base
+	} else {
+		cloned.Timeout = defaultKKDCPTimeout
+	}
+	cloned.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return &cloned
 }
 
 // KDCTimeOffset initializes the difference between the KDC clock and the
@@ -338,5 +353,15 @@ func (s *Settings) httpClient() *http.Client {
 	if s.kkdcpClient != nil {
 		return s.kkdcpClient
 	}
-	return &http.Client{Transport: nil, CheckRedirect: nil, Jar: nil, Timeout: defaultKKDCPTimeout}
+	if s.kkdcpNoRedirect != nil {
+		return s.kkdcpNoRedirect
+	}
+	return newKKDCPHTTPClient(nil)
+}
+
+func (s *Settings) kkdcpRequestClient() *http.Client {
+	if s.kkdcpNoRedirect != nil {
+		return s.kkdcpNoRedirect
+	}
+	return newKKDCPHTTPClient(s.kkdcpClient)
 }

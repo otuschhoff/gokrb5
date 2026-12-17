@@ -90,19 +90,12 @@ func (context *SecurityContext) wrapSplitIntegrity(message []byte, enctype etype
 	}
 
 	flags := context.senderFlags(false)
-	checksumInput := make([]byte, len(message)+HdrLen)
-	defer clear(checksumInput)
-	copy(checksumInput, message)
-	writeWrapHeader(checksumInput[len(message):], flags, 0, 0, context.sendSequence)
+	var zeroHeader [HdrLen]byte
+	writeWrapHeader(zeroHeader[:], flags, 0, 0, context.sendSequence)
 
-	checksum, err := enctype.GetChecksumHash(context.key.KeyValue, checksumInput, context.sendSealUsage())
-	if err != nil {
-		return nil, nil, fmt.Errorf("compute RFC 4121 split wrap checksum: %w", err)
-	}
-
-	header := make([]byte, HdrLen+len(checksum))
+	header := make([]byte, HdrLen, HdrLen+hmacLen)
 	writeWrapHeader(header[:HdrLen], flags, checksumLength, checksumLength, context.sendSequence)
-	copy(header[HdrLen:], checksum)
+	header = computeTruncatedHMAC(enctype, context.sendSealKc, message, zeroHeader[:], header)
 
 	payload := make([]byte, len(message))
 	copy(payload, message)

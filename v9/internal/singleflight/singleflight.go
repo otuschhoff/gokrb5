@@ -9,11 +9,13 @@ import (
 )
 
 type call[V any] struct {
-	done    chan struct{}
-	val     V
-	err     error
-	waiters int
-	cancel  context.CancelFunc
+	done     chan struct{}
+	val      V
+	err      error
+	panicked bool
+	panicVal any
+	waiters  int
+	cancel   context.CancelFunc
 }
 
 // Group coalesces concurrent executions of fn keyed by K.
@@ -34,6 +36,9 @@ func (g *Group[K, V]) Do(ctx context.Context, key K, fn func(context.Context) (V
 	c := g.joinOrStart(ctx, key, fn)
 	select {
 	case <-c.done:
+		if c.panicked {
+			panic(c.panicVal)
+		}
 		return c.val, c.err
 	case <-ctx.Done():
 		g.leave(key, c)
@@ -76,6 +81,10 @@ func (g *Group[K, V]) run(
 	fn func(context.Context) (V, error),
 ) {
 	defer func() {
+		if r := recover(); r != nil {
+			c.panicked = true
+			c.panicVal = r
+		}
 		g.mu.Lock()
 		if g.calls[key] == c {
 			delete(g.calls, key)

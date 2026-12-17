@@ -15,7 +15,10 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
-const srvCacheTTL = 30 * time.Second
+const (
+	srvCacheTTL        = 30 * time.Second
+	maxSRVCacheEntries = 256
+)
 
 type srvLookup func(service, proto, name string) (string, []*net.SRV, error)
 
@@ -71,10 +74,14 @@ func (sc *srvCache) lookup(
 			return nil, resolveErr
 		}
 		if len(resolved) > 0 {
+			now := time.Now()
 			sc.mu.Lock()
+			if len(sc.entries) >= maxSRVCacheEntries {
+				sc.evictLocked(now)
+			}
 			sc.entries[key] = srvCacheEntry{
 				hosts:   slices.Clone(resolved),
-				expires: time.Now().Add(srvCacheTTL),
+				expires: now.Add(srvCacheTTL),
 			}
 			sc.mu.Unlock()
 		}
@@ -84,6 +91,26 @@ func (sc *srvCache) lookup(
 		return nil, err
 	}
 	return slices.Clone(hosts), nil
+}
+
+func (sc *srvCache) evictLocked(now time.Time) {
+	var oldestKey srvCacheKey
+	var oldestTime time.Time
+	hasOldest := false
+	for k, e := range sc.entries {
+		if !now.Before(e.expires) {
+			delete(sc.entries, k)
+			continue
+		}
+		if !hasOldest || e.expires.Before(oldestTime) {
+			oldestKey = k
+			oldestTime = e.expires
+			hasOldest = true
+		}
+	}
+	if len(sc.entries) >= maxSRVCacheEntries && hasOldest {
+		delete(sc.entries, oldestKey)
+	}
 }
 
 // GetKDCs returns available KDCs in preference order. Configured hosts take

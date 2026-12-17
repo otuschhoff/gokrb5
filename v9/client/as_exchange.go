@@ -34,7 +34,7 @@ func (cl *Client) ASExchangeContext(
 	}
 	var exchange asExchange
 	exchange.cl, exchange.realm, exchange.request = cl, realm, asReq
-	if err := exchange.prepare(); err != nil {
+	if err := exchange.prepare(ctx); err != nil {
 		return messages.ASRep{}, err
 	}
 	return exchange.run(ctx, referral)
@@ -58,9 +58,9 @@ type asExchange struct {
 	freshnessRetried bool
 }
 
-func (x *asExchange) prepare() error {
+func (x *asExchange) prepare(ctx context.Context) error {
 	var err error
-	x.fast, err = x.cl.newFASTState(x.realm, x.cl.settings.RequireFAST() || x.cl.settings.AssumePreAuthentication())
+	x.fast, err = x.cl.newFASTState(ctx, x.realm, x.cl.settings.RequireFAST() || x.cl.settings.AssumePreAuthentication())
 	if err != nil {
 		return krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: could not initialize FAST")
 	}
@@ -155,7 +155,7 @@ func (x *asExchange) handleError(ctx context.Context, cause error, referral int)
 		}
 		// RFC 6113 section 5.4.4: use the authenticated error, not the outer KRB-ERROR.
 		e, cause = inner, inner
-	} else if err := x.activateAdvertisedFAST(e); err != nil {
+	} else if err := x.activateAdvertisedFAST(ctx, e); err != nil {
 		return messages.ASRep{}, false, err
 	}
 	if !x.timeSynced {
@@ -174,11 +174,11 @@ func (x *asExchange) handleError(ctx context.Context, cause error, referral int)
 	)
 }
 
-func (x *asExchange) activateAdvertisedFAST(e messages.KRBError) error {
+func (x *asExchange) activateAdvertisedFAST(ctx context.Context, e messages.KRBError) error {
 	if x.fast == nil || !fastAdvertised(e) {
 		return nil
 	}
-	if err := x.fast.activate(x.cl, x.realm); err != nil {
+	if err := x.fast.activate(ctx, x.cl, x.realm); err != nil {
 		return krberror.Wrap(krberror.ErrKRBMsg, err, "AS Exchange Error: could not activate FAST")
 	}
 	return nil

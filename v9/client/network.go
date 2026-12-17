@@ -1,7 +1,6 @@
 package client
 
 import (
-	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -263,23 +262,25 @@ func exchangeTCP(conn net.Conn, b []byte) ([]byte, error) {
 		return nil, errors.New("KDC request exceeds the TCP frame size")
 	}
 	// RFC 4120 7.2.2 specifies the first 4 bytes indicate the length of the message in big endian order.
-	hb := make([]byte, kdcTCPHeaderSize, kdcTCPHeaderSize+len(b))
+	var hdr [kdcTCPHeaderSize]byte
 	length, err := clientUint32FromInt("KDC TCP frame length", len(b))
 	if err != nil {
 		return nil, err
 	}
-	binary.BigEndian.PutUint32(hb, length)
-	b = append(hb, b...)
+	binary.BigEndian.PutUint32(hdr[:], length)
 
-	if _, err := io.Copy(conn, bytes.NewReader(b)); err != nil {
+	if err := writeAll(conn, hdr[:]); err != nil {
+		return r, fmt.Errorf("error sending to KDC (%s): %w", conn.RemoteAddr().String(), err)
+	}
+	if err := writeAll(conn, b); err != nil {
 		return r, fmt.Errorf("error sending to KDC (%s): %w", conn.RemoteAddr().String(), err)
 	}
 
-	sh := make([]byte, kdcTCPHeaderSize)
-	if _, err := io.ReadFull(conn, sh); err != nil {
+	var sh [kdcTCPHeaderSize]byte
+	if _, err := io.ReadFull(conn, sh[:]); err != nil {
 		return r, fmt.Errorf("error reading response size header: %w", err)
 	}
-	s := binary.BigEndian.Uint32(sh)
+	s := binary.BigEndian.Uint32(sh[:])
 	if s == 0 {
 		return r, fmt.Errorf("no response data from KDC %s", conn.RemoteAddr().String())
 	}
@@ -292,6 +293,17 @@ func exchangeTCP(conn net.Conn, b []byte) ([]byte, error) {
 		return r, fmt.Errorf("error reading response: %w", err)
 	}
 	return rb, nil
+}
+
+func writeAll(conn net.Conn, data []byte) error {
+	n, err := conn.Write(data)
+	if err != nil {
+		return err
+	}
+	if n != len(data) {
+		return io.ErrShortWrite
+	}
+	return nil
 }
 
 // checkForKRBError checks if the response bytes from the KDC are a KRBError.

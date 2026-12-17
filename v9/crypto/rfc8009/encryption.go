@@ -73,14 +73,14 @@ func EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byte, [
 	defer clear(plainBytes)
 
 	// Derive key for encryption from usage
-	var k []byte
-	if usage != 0 {
-		k, err = e.DeriveKey(key, common.GetUsageKe(usage))
-		if err != nil {
-			return []byte{}, []byte{}, fmt.Errorf("error deriving key for encryption: %w", err)
-		}
-		defer clear(k)
+	if usage == 0 {
+		return nil, nil, errors.New("invalid key usage: 0")
 	}
+	k, err := e.DeriveKey(key, common.GetUsageKe(usage))
+	if err != nil {
+		return []byte{}, []byte{}, fmt.Errorf("error deriving key for encryption: %w", err)
+	}
+	defer clear(k)
 
 	// Encrypt the data
 	iv, b, err := e.EncryptData(k, plainBytes)

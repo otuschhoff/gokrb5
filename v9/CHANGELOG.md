@@ -1,5 +1,40 @@
 # Changelog
 
+## [v9.7.2] - 2026-12-17
+
+### Concurrency, Security & Performance
+
+- **Panic-safe `singleflight` & bounded DNS SRV cache**
+  (`v9/internal/singleflight`, `v9/config`):
+  - Recovered panics inside `singleflight.Group.run`, cleaned up in-flight
+    state, and re-panicked on caller goroutines so waiters never hang.
+  - Bounded `config.srvCache` to `256` entries with expired-entry sweeping and
+    oldest-entry eviction.
+- **FAST context propagation, KKDCP client reuse & zero-copy TCP framing**
+  (`v9/client`):
+  - Threaded `context.Context` through `newFASTState`, `fastState.activate`,
+    `activateAdvertisedFAST`, and `fastArmorForRealm` (`LoginContext`,
+    `ensureValidSessionContext`, `sessionTGTContext`).
+  - Cached the no-redirect KKDCP `*http.Client` once in `NewSettings` while
+    preserving the caller's original `*http.Client` reference.
+  - Eliminated per-request TCP framing buffer copies and header heap
+    allocations in `exchangeTCP`, and preserved `session.supportedEncTypes` if
+    renewal PA-data parsing fails.
+- **RFC 4121 `SecurityContext` key caching & hot-path allocation reduction**
+  (`v9/gssapi`, `v9/spnego`):
+  - Cached the resolved `etype.EType` and pre-derived the four RFC 4121
+    checksum usage keys on `SecurityContext` (zeroed on `Close()`), computing
+    integrity-only `Wrap`/`Unwrap`/`WrapSplit`/`GetMIC`/`VerifyMIC` HMACs
+    without re-deriving keys or allocating concatenated scratch buffers.
+  - Deduplicated `defaultReplayCacheMaxEntries` in `v9/spnego` and added
+    single-allocation `encodeNegotiateHeader` for SPNEGO HTTP headers.
+- **PKINIT KDF & crypto hardening** (`v9/pkinit`, `v9/crypto/rfc3961`,
+  `v9/crypto/rfc3962`, `v9/crypto/rfc8009`):
+  - Reused a single `hash.Hash` via `Reset()` and zeroed leftover tail digest
+    bytes in `pkinit.counterKDF`.
+  - Rejected `usage == 0` explicitly in `EncryptMessage` across RFC 3961,
+    RFC 3962, and RFC 8009, and used `slices.Concat` in RFC 3962.
+
 ## [v9.7.1] - 2026-12-17
 
 ### Concurrency, Security & Performance

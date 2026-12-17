@@ -171,18 +171,21 @@ func counterKDF(hashFunc func() hash.Hash, secret, otherInfo []byte, outputBytes
 		return nil, errors.New("PKINIT KDF output is too long")
 	}
 	output := make([]byte, 0, blocks*hashSize)
+	digest := hashFunc()
 	var counter [4]byte
 	for block := range blocks {
 		counterValue, err := pkinitUint32("KDF counter", block+1)
 		if err != nil {
+			clear(output)
 			return nil, err
 		}
 		binary.BigEndian.PutUint32(counter[:], counterValue)
-		digest := hashFunc()
+		digest.Reset()
 		digest.Write(counter[:])
 		digest.Write(secret)
 		digest.Write(otherInfo)
 		output = digest.Sum(output)
 	}
+	clear(output[outputBytes:])
 	return output[:outputBytes], nil
 }

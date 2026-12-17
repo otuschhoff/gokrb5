@@ -60,6 +60,11 @@ func WithExpiry(expiry time.Time) SecurityContextOption {
 // established AES Kerberos context.
 type SecurityContext struct {
 	key             types.EncryptionKey
+	enctype         etype.EType
+	sendSealKc      []byte
+	recvSealKc      []byte
+	sendSignKc      []byte
+	recvSignKc      []byte
 	initiator       bool
 	acceptorSubkey  bool
 	expiry          time.Time
@@ -115,17 +120,66 @@ func NewSecurityContextWithOptions(
 	key.KeyValue = append([]byte(nil), key.KeyValue...)
 	result := new(SecurityContext)
 	result.key = key
+	result.enctype = etype
 	result.initiator = initiator
 	result.acceptorSubkey = acceptorSubkey
 	result.sendSequence = sendSequence
 	result.receiveSequence = receiveSequence
 	result.baseSequence = receiveSequence
+	if err := result.initDerivedKeys(); err != nil {
+		result.key.Clear()
+		return nil, err
+	}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(result)
 		}
 	}
 	return result, nil
+}
+
+func (context *SecurityContext) initDerivedKeys() error {
+	var err error
+	if context.sendSealKc, err = deriveChecksumKey(context.enctype, context.key.KeyValue, context.sendSealUsage()); err != nil {
+		return err
+	}
+	if context.recvSealKc, err = deriveChecksumKey(context.enctype, context.key.KeyValue, context.receiveSealUsage()); err != nil {
+		clear(context.sendSealKc)
+		return err
+	}
+	if context.sendSignKc, err = deriveChecksumKey(context.enctype, context.key.KeyValue, context.sendSignUsage()); err != nil {
+		clear(context.sendSealKc)
+		clear(context.recvSealKc)
+		return err
+	}
+	if context.recvSignKc, err = deriveChecksumKey(context.enctype, context.key.KeyValue, context.receiveSignUsage()); err != nil {
+		clear(context.sendSealKc)
+		clear(context.recvSealKc)
+		clear(context.sendSignKc)
+		return err
+	}
+	return nil
+}
+
+func deriveChecksumKey(enctype etype.EType, key []byte, usage uint32) ([]byte, error) {
+	var usageBuf [keyUsageByteSize + 1]byte
+	binary.BigEndian.PutUint32(usageBuf[:keyUsageByteSize], usage)
+	usageBuf[keyUsageByteSize] = checksumKeyMarker
+	derived, err := enctype.DeriveKey(key, usageBuf[:])
+	if err != nil {
+		return nil, fmt.Errorf("derive RFC 4121 checksum key for usage %d: %w", usage, err)
+	}
+	return derived, nil
+}
+
+func computeTruncatedHMAC(enctype etype.EType, derivedKey, part1, part2 []byte, dst []byte) []byte {
+	mac := hmac.New(enctype.GetHashFunc(), derivedKey)
+	mac.Write(part1)
+	mac.Write(part2)
+	var sumBuf [maxMACDigestSize]byte
+	sum := mac.Sum(sumBuf[:0])
+	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
+	return append(dst, sum[:hmacLen]...)
 }
 
 // Expiry returns the context expiration time configured via [WithExpiry], or
@@ -147,6 +201,14 @@ func (context *SecurityContext) Close() error {
 	defer context.mu.Unlock()
 	context.closed = true
 	context.key.Clear()
+	clear(context.sendSealKc)
+	clear(context.recvSealKc)
+	clear(context.sendSignKc)
+	clear(context.recvSignKc)
+	context.sendSealKc = nil
+	context.recvSealKc = nil
+	context.sendSignKc = nil
+	context.recvSignKc = nil
 	return nil
 }
 
@@ -155,6 +217,7 @@ const (
 	bitsPerByte         = 8
 	wrapExEC            = 16
 	keyUsageByteSize    = 4
+	checksumKeyMarker   = 0x99
 	encryptionKeyMarker = 0xAA
 	integrityKeyMarker  = 0x55
 	maxMACDigestSize    = 64
@@ -174,11 +237,25 @@ func (context *SecurityContext) activeEtype(op string) (etype.EType, error) {
 	if context.closed {
 		return nil, errSecurityContextClosed
 	}
+	if context.enctype != nil && context.enctype.GetETypeID() == context.key.KeyType {
+		return context.enctype, nil
+	}
 	enctype, err := crypto.GetEtype(context.key.KeyType)
 	if err != nil {
 		return nil, fmt.Errorf("select RFC 4121 %s enctype: %w", op, err)
 	}
 	return enctype, nil
+}
+
+func (context *SecurityContext) cachedKeyMatches(enctype etype.EType, derived []byte) bool {
+	if len(derived) == 0 {
+		return false
+	}
+	expected := enctype.GetKeyByteSize()
+	if enctype.GetETypeID() == etypeid.AES256_CTS_HMAC_SHA384_192 {
+		expected = aes256KeyByteSize
+	}
+	return len(context.key.KeyValue) == expected
 }
 
 // Wrap protects a message with integrity and optional confidentiality.
@@ -218,24 +295,35 @@ func (context *SecurityContext) AppendWrap(dst, message []byte, confidential boo
 		return out, nil
 	}
 
-	checksumLength, err := gssUint16Length("checksum", enctype.GetHMACBitLength()/bitsPerByte)
+	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
+	checksumLength, err := gssUint16Length("checksum", hmacLen)
 	if err != nil {
 		return nil, err
 	}
-	checksumInput := make([]byte, len(message)+HdrLen)
-	defer clear(checksumInput)
-	copy(checksumInput, message)
-	writeWrapHeader(checksumInput[len(message):], flags, 0, 0, context.sendSequence)
-	checksum, err := enctype.GetChecksumHash(context.key.KeyValue, checksumInput, context.sendSealUsage())
-	if err != nil {
-		return nil, fmt.Errorf("compute RFC 4121 wrap checksum: %w", err)
-	}
+	var zeroHeader [HdrLen]byte
+	writeWrapHeader(zeroHeader[:], flags, 0, 0, context.sendSequence)
 	var header [HdrLen]byte
 	writeWrapHeader(header[:], flags, checksumLength, 0, context.sendSequence)
-	out := slices.Grow(dst, HdrLen+len(message)+len(checksum))
+	if !context.cachedKeyMatches(enctype, context.sendSealKc) {
+		checksumInput := make([]byte, len(message)+HdrLen)
+		defer clear(checksumInput)
+		copy(checksumInput, message)
+		copy(checksumInput[len(message):], zeroHeader[:])
+		checksum, cerr := enctype.GetChecksumHash(context.key.KeyValue, checksumInput, context.sendSealUsage())
+		if cerr != nil {
+			return nil, fmt.Errorf("compute RFC 4121 wrap checksum: %w", cerr)
+		}
+		out := slices.Grow(dst, HdrLen+len(message)+len(checksum))
+		out = append(out, header[:]...)
+		out = append(out, message...)
+		out = append(out, checksum...)
+		context.sendSequence++
+		return out, nil
+	}
+	out := slices.Grow(dst, HdrLen+len(message)+hmacLen)
 	out = append(out, header[:]...)
 	out = append(out, message...)
-	out = append(out, checksum...)
+	out = computeTruncatedHMAC(enctype, context.sendSealKc, message, zeroHeader[:], out)
 	context.sendSequence++
 	return out, nil
 }
@@ -296,20 +384,30 @@ func (context *SecurityContext) GetMIC(message []byte) ([]byte, error) {
 	}
 	context.mu.Lock()
 	defer context.mu.Unlock()
-	if context.closed {
-		return nil, errSecurityContextClosed
-	}
-	token := MICToken{
-		Flags: context.senderFlags(false), SndSeqNum: context.sendSequence, Payload: message, Checksum: nil,
-	}
-	if err := token.SetChecksum(context.key, context.sendSignUsage()); err != nil {
+	enctype, err := context.activeEtype("MIC")
+	if err != nil {
 		return nil, err
 	}
-	encoded, err := token.Marshal()
-	if err == nil {
-		context.sendSequence++
+	token := MICToken{
+		Flags: context.senderFlags(false), SndSeqNum: context.sendSequence,
 	}
-	return encoded, err
+	if !context.cachedKeyMatches(enctype, context.sendSignKc) {
+		token.Payload = message
+		if err := token.SetChecksum(context.key, context.sendSignUsage()); err != nil {
+			return nil, err
+		}
+		encoded, err := token.Marshal()
+		if err == nil {
+			context.sendSequence++
+		}
+		return encoded, err
+	}
+	hmacLen := enctype.GetHMACBitLength() / bitsPerByte
+	out := make([]byte, micHdrLen, micHdrLen+hmacLen)
+	token.writeHeader(out[:micHdrLen])
+	out = computeTruncatedHMAC(enctype, context.sendSignKc, message, out[:micHdrLen], out)
+	context.sendSequence++
+	return out, nil
 }
 
 // VerifyMIC verifies an RFC 4121 MIC token and its sequence number.
@@ -319,8 +417,9 @@ func (context *SecurityContext) VerifyMIC(message, encoded []byte) error {
 	}
 	context.mu.Lock()
 	defer context.mu.Unlock()
-	if context.closed {
-		return errSecurityContextClosed
+	enctype, err := context.activeEtype("MIC")
+	if err != nil {
+		return err
 	}
 	var token MICToken
 	if err := token.Unmarshal(encoded, context.initiator); err != nil {
@@ -332,10 +431,12 @@ func (context *SecurityContext) VerifyMIC(message, encoded []byte) error {
 	if err := context.checkReceiveSequence(token.SndSeqNum, "MIC"); err != nil {
 		return err
 	}
-	token.Payload = message
-	_, err := token.Verify(context.key, context.receiveSignUsage())
-	if err != nil {
-		return fmt.Errorf("invalid RFC 4121 MIC: %w", err)
+	var hdr [micHdrLen]byte
+	token.writeHeader(hdr[:])
+	var expectedBuf [maxMACDigestSize]byte
+	expected := computeTruncatedHMAC(enctype, context.recvSignKc, message, hdr[:], expectedBuf[:0])
+	if !hmac.Equal(token.Checksum, expected) {
+		return errors.New("invalid RFC 4121 MIC: checksum mismatch")
 	}
 	context.commitReceiveSequence(token.SndSeqNum)
 	return nil
@@ -371,9 +472,13 @@ func (context *SecurityContext) wrapDimensions() (int, int, bool) {
 	if context == nil {
 		return 0, 0, false
 	}
-	enctype, err := crypto.GetEtype(context.key.KeyType)
-	if err != nil {
-		return 0, 0, false
+	enctype := context.enctype
+	if enctype == nil {
+		var err error
+		enctype, err = crypto.GetEtype(context.key.KeyType)
+		if err != nil {
+			return 0, 0, false
+		}
 	}
 	return enctype.GetConfounderByteSize(), enctype.GetHMACBitLength() / bitsPerByte, true
 }
@@ -488,14 +593,23 @@ func (context *SecurityContext) verifyIntegrityWrap(header, body []byte, enctype
 		return nil, errors.New("invalid RFC 4121 integrity wrap lengths")
 	}
 	message, checksum := body[:len(body)-ec], body[len(body)-ec:]
-	checksumInput := make([]byte, len(message)+HdrLen)
-	defer clear(checksumInput)
-	copy(checksumInput, message)
-	copy(checksumInput[len(message):], header)
-	clear(checksumInput[len(message)+wrapECOffset : len(message)+wrapSeqOffset])
-	expected, err := enctype.GetChecksumHash(context.key.KeyValue, checksumInput, context.receiveSealUsage())
-	if err != nil {
-		return nil, fmt.Errorf("compute RFC 4121 wrap checksum: %w", err)
+	var zeroHeader [HdrLen]byte
+	copy(zeroHeader[:], header)
+	clear(zeroHeader[wrapECOffset:wrapSeqOffset])
+	var expected []byte
+	if !context.cachedKeyMatches(enctype, context.recvSealKc) {
+		checksumInput := make([]byte, len(message)+HdrLen)
+		defer clear(checksumInput)
+		copy(checksumInput, message)
+		copy(checksumInput[len(message):], zeroHeader[:])
+		var err error
+		expected, err = enctype.GetChecksumHash(context.key.KeyValue, checksumInput, context.receiveSealUsage())
+		if err != nil {
+			return nil, fmt.Errorf("compute RFC 4121 wrap checksum: %w", err)
+		}
+	} else {
+		var expectedBuf [maxMACDigestSize]byte
+		expected = computeTruncatedHMAC(enctype, context.recvSealKc, message, zeroHeader[:], expectedBuf[:0])
 	}
 	if !hmac.Equal(checksum, expected) {
 		return nil, errors.New("invalid RFC 4121 wrap checksum")

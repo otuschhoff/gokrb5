@@ -195,7 +195,9 @@ func (s *session) update(tgt messages.Ticket, dep messages.EncKDCRepPart) {
 	s.ticketFlags = dep.Flags
 	s.addresses = append([]types.HostAddress(nil), dep.CAddr...)
 	s.sessionKeyExpiration = dep.KeyExpiration
-	s.supportedEncTypes, _ = getSupportedEncTypes(dep.EncPAData)
+	if supported, err := getSupportedEncTypes(dep.EncPAData); err == nil {
+		s.supportedEncTypes = supported
+	}
 }
 
 func getSupportedEncTypes(paData types.PADataSequence) (msflags.SupportedEncTypes, error) {

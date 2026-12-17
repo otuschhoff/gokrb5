@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"encoding/asn1"
 	"errors"
 	"math"
@@ -39,7 +40,7 @@ func newFASTTestState(t *testing.T) (*Client, *fastState, messages.ASReq) {
 		FASTArmorWithIdentity(armorTicket, armorKey, cname, exchangeFixtureRealm),
 		DisablePAReqEncPARep(true),
 	)
-	state, err := cl.newFASTState(exchangeFixtureRealm, true)
+	state, err := cl.newFASTState(context.Background(), exchangeFixtureRealm, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +321,7 @@ func TestFASTStateActivatesFromRealmMetadata(t *testing.T) {
 	entry.realm = exchangeFixtureRealm
 	entry.supportedEncTypes = msflags.SupportedEncTypeFAST
 	cl.sessions.update(entry)
-	state, err := cl.newFASTState(exchangeFixtureRealm, false)
+	state, err := cl.newFASTState(context.Background(), exchangeFixtureRealm, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +336,7 @@ func TestFASTArmorKeytabAcquisitionFailures(t *testing.T) {
 	cfg.LibDefaults.DefaultTktEnctypeIDs = []int32{etypeid.AES128_CTS_HMAC_SHA1_96}
 
 	empty := mustNewWithPassword(t, "user", exchangeFixtureRealm, "password", cfg, FASTArmorFromKeytab(keytab.New()))
-	_, err := empty.newFASTState(exchangeFixtureRealm, true)
+	_, err := empty.newFASTState(context.Background(), exchangeFixtureRealm, true)
 	require.ErrorContains(t, err, "no principals")
 
 	client := mustNewWithPassword(t,
@@ -346,7 +347,7 @@ func TestFASTArmorKeytabAcquisitionFailures(t *testing.T) {
 		FASTArmorFromKeytab(phase5Keytab(t, etypeid.AES128_CTS_HMAC_SHA1_96)),
 	)
 	client.sendToKDCFunc = func([]byte, string) ([]byte, error) { return nil, errors.New("offline") }
-	if _, err := client.newFASTState(exchangeFixtureRealm, true); err == nil || !strings.Contains(
+	if _, err := client.newFASTState(context.Background(), exchangeFixtureRealm, true); err == nil || !strings.Contains(
 		err.Error(),
 		"acquire FAST armor TGT",
 	) {
@@ -369,12 +370,12 @@ func TestFASTExplicitArmorValidation(t *testing.T) {
 		ticket: s4uTestTicket(exchangeFixtureRealm, "HTTP/not-a-tgt"),
 		key:    types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")},
 	}
-	if err := state.activate(client, exchangeFixtureRealm); err == nil || !strings.Contains(err.Error(), "not a TGT") {
+	if err := state.activate(context.Background(), client, exchangeFixtureRealm); err == nil || !strings.Contains(err.Error(), "not a TGT") {
 		t.Fatalf("invalid armor ticket error = %v", err)
 	}
 	client.settings.fastArmor.ticket = s4uTestTicket(exchangeFixtureRealm, "krbtgt/EXAMPLE.ORG")
 	client.settings.fastArmor.key = types.EncryptionKey{KeyValue: nil, KeyType: -1}
-	if err := state.activate(client, exchangeFixtureRealm); err == nil || !strings.Contains(err.Error(), "session key") {
+	if err := state.activate(context.Background(), client, exchangeFixtureRealm); err == nil || !strings.Contains(err.Error(), "session key") {
 		t.Fatalf("invalid armor key error = %v", err)
 	}
 }

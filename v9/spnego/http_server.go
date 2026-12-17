@@ -47,17 +47,25 @@ const (
 	HTTPHeaderAuthResponseValueKey = "Negotiate"
 	// UnauthorizedMsg is the message returned in the body when authentication fails.
 	UnauthorizedMsg = "Unauthorised.\n"
-	// defaultReplayCacheMaxEntries bounds the default middleware replay cache
-	// to prevent unbounded memory growth under authenticator floods.
-	defaultReplayCacheMaxEntries = 65536
 )
+
+func encodeNegotiateHeader(token []byte) string {
+	if len(token) == 0 {
+		return HTTPHeaderAuthResponseValueKey
+	}
+	const prefix = HTTPHeaderAuthResponseValueKey + " "
+	buf := make([]byte, len(prefix)+base64.StdEncoding.EncodedLen(len(token)))
+	copy(buf, prefix)
+	base64.StdEncoding.Encode(buf[len(prefix):], token)
+	return string(buf)
+}
 
 // SPNEGOKRB5Authenticate is a Kerberos SPNEGO authentication HTTP handler wrapper.
 //
 //nolint:revive // Preserve the published middleware name.
 func SPNEGOKRB5Authenticate(inner http.Handler, kt *keytab.Keytab, settings ...service.Option) http.Handler {
 	handlerSettings := make([]service.Option, 0, len(settings)+1)
-	handlerSettings = append(handlerSettings, service.ReplayCache(service.NewReplayCacheWithLimit(0, defaultReplayCacheMaxEntries)))
+	handlerSettings = append(handlerSettings, service.ReplayCache(service.NewReplayCache(0)))
 	handlerSettings = append(handlerSettings, settings...)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		spnego := kerberosServiceForRequest(r.RemoteAddr, kt, handlerSettings)
@@ -136,9 +144,11 @@ type contextHTTPExchange struct {
 
 const (
 	contextHTTPExchangeCookie = "gokrb5_spnego_exchange"
+	// contextHTTPExchangeTTL bounds incomplete multi-round HTTP SPNEGO handshakes.
 	contextHTTPExchangeTTL    = 2 * time.Minute
 	contextHTTPExchangeIDSize = 16
-	maxContextHTTPExchanges   = 4096
+	// maxContextHTTPExchanges caps concurrent in-flight HTTP SPNEGO handshakes.
+	maxContextHTTPExchanges = 4096
 )
 
 type contextHTTPExchanges struct {
@@ -291,11 +301,7 @@ func (exchanges *contextHTTPExchanges) advance(
 		http.Error(writer, UnauthorizedMsg, http.StatusUnauthorized)
 		return nil, false
 	}
-	responseHeader := HTTPHeaderAuthResponseValueKey
-	if len(output) > 0 {
-		responseHeader += " " + base64.StdEncoding.EncodeToString(output)
-	}
-	writer.Header().Set(HTTPHeaderAuthResponse, responseHeader)
+	writer.Header().Set(HTTPHeaderAuthResponse, encodeNegotiateHeader(output))
 	if !done {
 		http.Error(writer, UnauthorizedMsg, http.StatusUnauthorized)
 		return nil, false

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"encoding/asn1"
 	"errors"
 	"fmt"
@@ -37,7 +38,7 @@ func (cl *Client) hasFASTArmor() bool {
 	return cl.settings.fastArmor != nil || cl.settings.fastArmorKeytab != nil
 }
 
-func (cl *Client) newFASTState(realm string, activate bool) (*fastState, error) {
+func (cl *Client) newFASTState(ctx context.Context, realm string, activate bool) (*fastState, error) {
 	if !cl.hasFASTArmor() {
 		if cl.settings.RequireFAST() {
 			return nil, errors.New("FAST is required but no armor credentials are configured")
@@ -49,7 +50,7 @@ func (cl *Client) newFASTState(realm string, activate bool) (*fastState, error) 
 	}
 	state := new(fastState)
 	if activate {
-		if err := state.activate(cl, realm); err != nil {
+		if err := state.activate(ctx, cl, realm); err != nil {
 			return nil, err
 		}
 	}
@@ -69,11 +70,11 @@ func (cl *Client) newTGSFASTState(realm string) *fastState {
 	return state
 }
 
-func (state *fastState) activate(cl *Client, realm string) error {
+func (state *fastState) activate(ctx context.Context, cl *Client, realm string) error {
 	if state.active {
 		return nil
 	}
-	armor, err := cl.fastArmorForRealm(realm)
+	armor, err := cl.fastArmorForRealm(ctx, realm)
 	if err != nil {
 		return err
 	}
@@ -133,7 +134,7 @@ func (cl *Client) buildFASTArmor(armor fastArmorCredentials) ([]byte, types.Encr
 	return armorValue, armorKey, nil
 }
 
-func (cl *Client) fastArmorForRealm(realm string) (fastArmorCredentials, error) {
+func (cl *Client) fastArmorForRealm(ctx context.Context, realm string) (fastArmorCredentials, error) {
 	if cl.settings.fastArmor != nil {
 		return *cl.settings.fastArmor, nil
 	}
@@ -160,18 +161,18 @@ func (cl *Client) fastArmorForRealm(realm string) (fastArmorCredentials, error) 
 		cl.fastArmorCl = armorCl
 		cl.fastArmorCl.credentials.WithKeytab(kt)
 		cl.fastArmorCl.sendToKDCFunc = cl.sendToKDCFunc
-		if err := cl.fastArmorCl.Login(); err != nil {
+		if err := cl.fastArmorCl.LoginContext(ctx); err != nil {
 			cl.fastArmorCl.Destroy()
 			cl.fastArmorCl = nil
 			return fastArmorCredentials{}, fmt.Errorf("acquire FAST armor TGT: %w", err)
 		}
 	}
 	if !types.RealmEqual(principal.Realm, realm) {
-		if err := cl.fastArmorCl.ensureValidSession(realm); err != nil {
+		if err := cl.fastArmorCl.ensureValidSessionContext(ctx, realm); err != nil {
 			return fastArmorCredentials{}, fmt.Errorf("acquire FAST cross-realm armor TGT: %w", err)
 		}
 	}
-	ticket, key, err := cl.fastArmorCl.sessionTGT(realm)
+	ticket, key, err := cl.fastArmorCl.sessionTGTContext(ctx, realm)
 	if err != nil {
 		return fastArmorCredentials{}, fmt.Errorf("read FAST armor TGT: %w", err)
 	}

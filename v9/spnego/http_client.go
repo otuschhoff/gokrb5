@@ -201,7 +201,7 @@ func (exchange *httpNegotiation) continueNegotiation(
 	if discardErr := discardAndClose(body); discardErr != nil {
 		return fmt.Errorf("discard HTTP 401 response: %w", discardErr)
 	}
-	exchange.authorization = HTTPHeaderAuthResponseValueKey + " " + base64.StdEncoding.EncodeToString(output)
+	exchange.authorization = encodeNegotiateHeader(output)
 	return nil
 }
 
