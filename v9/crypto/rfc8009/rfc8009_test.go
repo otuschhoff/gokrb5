@@ -165,4 +165,7 @@ func TestStringToKeyAndParameters(t *testing.T) {
 	if _, err := rfc8009.StringToKey([]byte("password"), "salt", "bad", etype); err == nil {
 		t.Fatal("StringToKey accepted malformed parameters")
 	}
+	if _, err := rfc8009.StringToKey([]byte("password"), "salt", "ffffffff", etype); err == nil {
+		t.Fatal("StringToKey accepted excessive PBKDF2 iterations")
+	}
 }

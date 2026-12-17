@@ -210,7 +210,7 @@ func buildTokenAPReq(
 func NewKRB5TokenAPREP(rep messages.APRep, raw bool) KRB5Token {
 	var token KRB5Token
 	token.OID = gssapi.OIDKRB5.OID()
-	token.tokID, _ = hex.DecodeString(TOK_ID_KRB_AP_REP)
+	token.tokID = []byte{0x02, 0x00}
 	token.APRep = rep
 	token.raw = raw
 	return token
@@ -253,11 +253,11 @@ func (m *KRB5Token) Unmarshal(b []byte) error {
 		switch b[0] {
 		case constructedApplication + asnapptag.APREQ:
 			m.raw = true
-			m.tokID, _ = hex.DecodeString(TOK_ID_KRB_AP_REQ)
+			m.tokID = []byte{0x01, 0x00}
 			return rawAPDecodeError("AP-REQ", m.APReq.Unmarshal(b))
 		case constructedApplication + asnapptag.APREP:
 			m.raw = true
-			m.tokID, _ = hex.DecodeString(TOK_ID_KRB_AP_REP)
+			m.tokID = []byte{0x02, 0x00}
 			return rawAPDecodeError("AP-REP", m.APRep.Unmarshal(b))
 		}
 	}

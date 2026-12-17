@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v9/crypto/internal/common"
@@ -76,8 +77,7 @@ func DES3EncryptMessage(key, message []byte, usage uint32, e etype.EType) ([]byt
 	if err != nil {
 		return iv, b, fmt.Errorf("error encrypting data: %w", err)
 	}
-	b = append(b, ih...)
-	return iv, b, nil
+	return iv, slices.Concat(b, ih), nil
 }
 
 // DES3DecryptData decrypts the data provided using DES3 and methods specific to the etype provided.

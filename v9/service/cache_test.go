@@ -8,20 +8,24 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
-func TestReplayCacheUpdatesAuthenticatorMetadata(t *testing.T) {
+func TestReplayCacheTracksDistinctTimestamps(t *testing.T) {
 	var cache Cache
 	name := types.NewPrincipalName(1, "user")
 	service := types.NewPrincipalName(2, "HTTP/host")
 	authenticator := replayTestAuthenticator(name, time.Now().UTC())
-	authenticator.SeqNumber = 1
 	cache.AddEntry(service, authenticator)
-	authenticator.SeqNumber = 2
 	authenticator.Cusec = 1
-	authenticator.SubKey = types.EncryptionKey{KeyType: 18, KeyValue: []byte("second key")}
 	cache.AddEntry(service, authenticator)
 	entry, ok := cache.entries[replayCacheClient{name: encodePrincipalKey([]string{"user"}), realm: ""}]
-	if !ok || entry.seqNumber != 2 || string(entry.subKey.KeyValue) != "second key" || len(entry.replayMap) != 2 {
+	if !ok || len(entry.replayMap) != 2 {
 		t.Fatalf("updated cache entry = %+v, found %v", entry, ok)
+	}
+}
+
+func TestNewReplayCacheDefaultsBounded(t *testing.T) {
+	rc := NewReplayCache(0)
+	if rc.maxEntries != defaultReplayCacheMaxEntries {
+		t.Fatalf("default maxEntries = %d, want %d", rc.maxEntries, defaultReplayCacheMaxEntries)
 	}
 }
 

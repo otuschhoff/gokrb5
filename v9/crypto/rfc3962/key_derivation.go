@@ -1,19 +1,20 @@
 package rfc3962
 
 import (
-	"crypto/pbkdf2"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"math"
+
+	"golang.org/x/crypto/pbkdf2"
 
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 )
 
 const (
-	s2kParamsZero  = 4294967296
-	s2kParamsBytes = 4
+	s2kParamsZero       = 4294967296
+	s2kParamsBytes      = 4
+	maxPBKDF2Iterations = 10_000_000
 )
 
 // StringToKey returns a key derived from the string provided according to the definition in RFC 3961.
@@ -27,14 +28,10 @@ func StringToKey(secret []byte, salt, s2kparams string, e etype.EType) ([]byte, 
 
 // StringToPBKDF2 derives key material from a passphrase and salt using PBKDF2 (PKCS #5 v2.0).
 func StringToPBKDF2(secret []byte, salt string, iterations int64, e etype.EType) ([]byte, error) {
-	if iterations <= 0 || iterations > math.MaxInt {
+	if iterations <= 0 || iterations > maxPBKDF2Iterations {
 		return nil, fmt.Errorf("invalid PBKDF2 iteration count %d", iterations)
 	}
-	key, err := pbkdf2.Key(e.GetHashFunc(), string(secret), []byte(salt), int(iterations), e.GetKeyByteSize())
-	if err != nil {
-		return nil, fmt.Errorf("derive PBKDF2 seed: %w", err)
-	}
-	return key, nil
+	return pbkdf2.Key(secret, []byte(salt), int(iterations), e.GetKeyByteSize(), e.GetHashFunc()), nil
 }
 
 // StringToKeyIter returns a key derived from the string provided according to the definition in RFC 3961.

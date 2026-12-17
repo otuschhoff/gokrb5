@@ -1,9 +1,11 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
@@ -289,7 +291,8 @@ func (cl *Client) getServiceTicketDirect(
 ) (messages.Ticket, types.EncryptionKey, error) {
 	var tkt messages.Ticket
 	var skey types.EncryptionKey
-	if cachedTkt, cachedSkey, ok := cl.GetCachedTicket(princ.PrincipalNameString()); ok {
+	spn := princ.PrincipalNameString()
+	if cachedTkt, cachedSkey, ok := cl.getCachedTicketContext(ctx, spn); ok {
 		// Already a valid ticket in the cache
 		return cachedTkt, cachedSkey, nil
 	}
@@ -303,15 +306,26 @@ func (cl *Client) getServiceTicketDirect(
 		realm = cl.credentials.Realm()
 	}
 
-	tgt, skey, err := cl.sessionTGT(realm)
+	flightKey := strings.ToUpper(realm) + "\x00" + spn
+	res, err := cl.tgsFlight.Do(ctx, flightKey, func(flightCtx context.Context) (tgsFlightResult, error) {
+		if cachedTkt, cachedSkey, ok := cl.getCachedTicketContext(flightCtx, spn); ok {
+			return tgsFlightResult{ticket: cachedTkt, key: cachedSkey}, nil
+		}
+		tgt, tgtKey, err := cl.sessionTGTContext(flightCtx, realm)
+		if err != nil {
+			return tgsFlightResult{}, err
+		}
+		_, tgsRep, err := cl.TGSREQGenerateAndExchangeContext(flightCtx, princ, realm, tgt, tgtKey, false)
+		if err != nil {
+			return tgsFlightResult{}, err
+		}
+		return tgsFlightResult{ticket: tgsRep.Ticket, key: tgsRep.DecryptedEncPart.Key}, nil
+	})
 	if err != nil {
 		return tkt, skey, err
 	}
-	_, tgsRep, err := cl.TGSREQGenerateAndExchangeContext(ctx, princ, realm, tgt, skey, false)
-	if err != nil {
-		return tkt, skey, err
-	}
-	return tgsRep.Ticket, tgsRep.DecryptedEncPart.Key, nil
+	res.key.KeyValue = bytes.Clone(res.key.KeyValue)
+	return res.ticket, res.key, nil
 }
 
 // GetDelegatedCredential requests a forwarded TGT and wraps it in a KRB-CRED
@@ -342,7 +356,7 @@ func (cl *Client) GetDelegatedCredentialContext(
 		}
 	}
 	realm := cl.credentials.Realm()
-	tgt, tgtKey, err := cl.sessionTGT(realm)
+	tgt, tgtKey, err := cl.sessionTGTContext(ctx, realm)
 	if err != nil {
 		return nil, err
 	}

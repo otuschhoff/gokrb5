@@ -20,6 +20,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/iana/adtype"
 	"github.com/otuschhoff/gokrb5/v9/iana/errorcode"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
+	"github.com/otuschhoff/gokrb5/v9/internal/singleflight"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
 	"github.com/otuschhoff/gokrb5/v9/krberror"
 	"github.com/otuschhoff/gokrb5/v9/messages"
@@ -44,7 +45,14 @@ type Client struct {
 	pkinitKeys    map[string]types.EncryptionKey
 	pkinitCreds   *pac.CredentialData
 	pkinitCredErr error
+	tgsFlight     singleflight.Group[string, tgsFlightResult]
+	sessionFlight singleflight.Group[string, struct{}]
 	sendToKDCFunc func([]byte, string) ([]byte, error)
+}
+
+type tgsFlightResult struct {
+	ticket messages.Ticket
+	key    types.EncryptionKey
 }
 
 // Credentials returns the client's credentials.
@@ -370,7 +378,10 @@ func (cl *Client) LoginWithOptions(options messages.ASReqOptions) error {
 func (cl *Client) LoginWithOptionsContext(ctx context.Context, options messages.ASReqOptions) error {
 	cl.loginMux.Lock()
 	defer cl.loginMux.Unlock()
+	return cl.loginWithOptionsLocked(ctx, options)
+}
 
+func (cl *Client) loginWithOptionsLocked(ctx context.Context, options messages.ASReqOptions) error {
 	if ok, err := cl.IsConfigured(); !ok {
 		return err
 	}
@@ -411,6 +422,11 @@ func intersectETypes(preferred, available []int32) []int32 {
 	return result
 }
 
+func (cl *Client) hasValidHomeSession() bool {
+	_, endTime, _, _, err := cl.sessionTimes(cl.credentials.Domain())
+	return err == nil && !time.Now().UTC().After(endTime)
+}
+
 // AffirmLogin will only perform an AS exchange with the KDC if the client does not already have a TGT.
 func (cl *Client) AffirmLogin() error {
 	return cl.AffirmLoginContext(context.Background())
@@ -419,17 +435,25 @@ func (cl *Client) AffirmLogin() error {
 // AffirmLoginContext performs an AS exchange with the KDC using ctx if the
 // client does not already hold a valid TGT.
 func (cl *Client) AffirmLoginContext(ctx context.Context) error {
-	_, endTime, _, _, err := cl.sessionTimes(cl.credentials.Domain())
-	if err != nil || time.Now().UTC().After(endTime) {
-		if lerr := cl.LoginContext(ctx); lerr != nil {
-			return fmt.Errorf("could not get valid TGT for client's realm: %w", lerr)
-		}
+	if cl.hasValidHomeSession() {
+		return nil
+	}
+	cl.loginMux.Lock()
+	defer cl.loginMux.Unlock()
+	if cl.hasValidHomeSession() {
+		return nil
+	}
+	var options messages.ASReqOptions
+	if lerr := cl.loginWithOptionsLocked(ctx, options); lerr != nil {
+		return fmt.Errorf("could not get valid TGT for client's realm: %w", lerr)
 	}
 	return nil
 }
 
 // Destroy stops the auto-renewal of all sessions and removes the sessions and cache entries from the client.
 func (cl *Client) Destroy() {
+	cl.loginMux.Lock()
+	defer cl.loginMux.Unlock()
 	creds := credentials.New("", "")
 	cl.fastArmorMux.Lock()
 	if cl.fastArmorCl != nil {
@@ -673,16 +697,17 @@ func (cl *Client) newASReqWithOptions(options messages.ASReqOptions) (messages.A
 
 // realmLogin obtains or renews a TGT and establishes a session for the realm specified.
 func (cl *Client) realmLogin(realm string) error {
+	return cl.realmLoginContext(context.Background(), realm)
+}
+
+func (cl *Client) realmLoginContext(ctx context.Context, realm string) error {
 	if types.RealmEqual(realm, cl.credentials.Domain()) {
-		return cl.Login()
+		return cl.LoginContext(ctx)
 	}
-	_, endTime, _, _, err := cl.sessionTimes(cl.credentials.Domain())
-	if err != nil || time.Now().UTC().After(endTime) {
-		if lerr := cl.Login(); lerr != nil {
-			return fmt.Errorf("could not get valid TGT for client's realm: %w", lerr)
-		}
+	if err := cl.AffirmLoginContext(ctx); err != nil {
+		return err
 	}
-	tgt, skey, err := cl.sessionTGT(cl.credentials.Domain())
+	tgt, skey, err := cl.sessionTGTContext(ctx, cl.credentials.Domain())
 	if err != nil {
 		return err
 	}
@@ -692,7 +717,7 @@ func (cl *Client) realmLogin(realm string) error {
 		NameString: []string{tgtServiceName, realm},
 	}
 
-	_, tgsRep, err := cl.TGSREQGenerateAndExchange(spn, cl.credentials.Domain(), tgt, skey, false)
+	_, tgsRep, err := cl.TGSREQGenerateAndExchangeContext(ctx, spn, cl.credentials.Domain(), tgt, skey, false)
 	if err != nil {
 		return err
 	}

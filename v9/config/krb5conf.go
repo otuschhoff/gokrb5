@@ -32,6 +32,7 @@ type Config struct {
 
 	unresolvedDirectives []string
 	warnings             []Warning
+	srvCache             *srvCache
 }
 
 // WeakETypeList is the historical list of weak enctype names, retained for
@@ -59,6 +60,7 @@ func New() *Config {
 		LibDefaults: newLibDefaults(),
 		Realms:      nil, // Preserve the JSON null when no realms are configured.
 		DomainRealm: d,
+		srvCache:    newSRVCache(),
 	}
 }
 

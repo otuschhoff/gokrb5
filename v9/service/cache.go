@@ -17,12 +17,14 @@ type ReplayStore interface {
 	IsReplay(sname types.PrincipalName, a types.Authenticator) bool
 }
 
+const defaultReplayCacheMaxEntries = 65536
+
 // Cache is an in-memory [ReplayStore] tracking authenticators keyed by client
 // principal, realm, service principal, and authenticator timestamp.
 type Cache struct {
 	entries      map[replayCacheClient]clientEntries
 	order        *list.List
-	mux          sync.RWMutex
+	mux          sync.Mutex
 	maxEntries   int
 	totalEntries int
 	stopCh       chan struct{}
@@ -48,8 +50,6 @@ type replayCacheKey struct {
 // clientEntries holds entries of client details sent to the service.
 type clientEntries struct {
 	replayMap map[replayCacheKey]replayCacheEntry
-	seqNumber int64
-	subKey    types.EncryptionKey
 }
 
 // Cache entry tracking client time values of tickets sent to the service.
@@ -85,10 +85,11 @@ func replayCacheKeys(sname types.PrincipalName, a types.Authenticator) (replayCa
 	return client, key
 }
 
-// NewReplayCache creates a [Cache] and starts a periodic cleanup goroutine
-// with interval d when d > 0. Call [Cache.Close] to stop the cleanup goroutine.
+// NewReplayCache creates a [Cache] bounded to [defaultReplayCacheMaxEntries]
+// entries and starts a periodic cleanup goroutine with interval d when d > 0.
+// Call [Cache.Close] to stop the cleanup goroutine.
 func NewReplayCache(d time.Duration) *Cache {
-	return NewReplayCacheWithLimit(d, 0)
+	return NewReplayCacheWithLimit(d, defaultReplayCacheMaxEntries)
 }
 
 // NewReplayCacheWithLimit creates a [Cache] bounded to at most maxEntries
@@ -136,9 +137,10 @@ func (c *Cache) Close() error {
 
 // AddEntry adds an entry to the Cache.
 func (c *Cache) AddEntry(sname types.PrincipalName, a types.Authenticator) {
+	client, key := replayCacheKeys(sname, a)
 	c.mux.Lock()
 	defer c.mux.Unlock()
-	c.addEntryLocked(sname, a)
+	c.addEntryWithKeysLocked(client, key)
 }
 
 // ClearOldEntries clears entries from the Cache that are older than the duration provided.
@@ -192,7 +194,6 @@ func (c *Cache) clearUnorderedEntriesLocked(now time.Time, d time.Duration) {
 			}
 		}
 		if len(ce.replayMap) == 0 {
-			ce.subKey.Clear()
 			delete(c.entries, ke)
 		}
 	}
@@ -209,31 +210,25 @@ func (c *Cache) removeReplayKeyLocked(client replayCacheClient, key replayCacheK
 	delete(ce.replayMap, key)
 	c.totalEntries--
 	if len(ce.replayMap) == 0 {
-		ce.subKey.Clear()
 		delete(c.entries, client)
 	}
 }
 
 // IsReplay reports whether the authenticator is already tracked and records it if not.
 func (c *Cache) IsReplay(sname types.PrincipalName, a types.Authenticator) bool {
+	client, key := replayCacheKeys(sname, a)
 	c.mux.Lock()
 	defer c.mux.Unlock()
-	client, key := replayCacheKeys(sname, a)
 	if ce, ok := c.entries[client]; ok {
 		if _, found := ce.replayMap[key]; found {
 			return true
 		}
 	}
-	c.addEntryWithKeysLocked(client, key, a)
+	c.addEntryWithKeysLocked(client, key)
 	return false
 }
 
-func (c *Cache) addEntryLocked(sname types.PrincipalName, a types.Authenticator) {
-	client, key := replayCacheKeys(sname, a)
-	c.addEntryWithKeysLocked(client, key, a)
-}
-
-func (c *Cache) addEntryWithKeysLocked(client replayCacheClient, key replayCacheKey, a types.Authenticator) {
+func (c *Cache) addEntryWithKeysLocked(client replayCacheClient, key replayCacheKey) {
 	if c.entries == nil {
 		c.entries = make(map[replayCacheClient]clientEntries)
 	}
@@ -259,8 +254,6 @@ func (c *Cache) addEntryWithKeysLocked(client replayCacheClient, key replayCache
 			presentedTime: now,
 			elem:          elem,
 		}
-		ce.seqNumber = a.SeqNumber
-		ce.subKey = a.SubKey
 		c.entries[client] = ce
 	} else {
 		c.entries[client] = clientEntries{
@@ -270,8 +263,6 @@ func (c *Cache) addEntryWithKeysLocked(client replayCacheClient, key replayCache
 					elem:          elem,
 				},
 			},
-			seqNumber: a.SeqNumber,
-			subKey:    a.SubKey,
 		}
 	}
 	if !keyExists {
@@ -303,7 +294,6 @@ func (c *Cache) evictOldestLocked() {
 		delete(ce.replayMap, ref.key)
 		c.totalEntries--
 		if len(ce.replayMap) == 0 {
-			ce.subKey.Clear()
 			delete(c.entries, ref.client)
 		}
 		return

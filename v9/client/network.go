@@ -24,10 +24,14 @@ var udpRecvBufPool = sync.Pool{
 }
 
 const (
+	// maxKDCResponseSize caps TCP-framed KDC responses (16 MiB) to bound memory use.
 	maxKDCResponseSize = 16 << 20
-	kdcTimeout         = 5 * time.Second
+	// kdcTimeout is the default per-attempt dial and I/O timeout for KDC exchanges.
+	kdcTimeout = 5 * time.Second
+	// maxUDPDatagramSize is the maximum IPv4 UDP datagram payload size (64 KiB - 1).
 	maxUDPDatagramSize = 65535
-	kdcTCPHeaderSize   = 4
+	// kdcTCPHeaderSize is the 4-byte big-endian length prefix required by RFC 4120 section 7.2.2.
+	kdcTCPHeaderSize = 4
 )
 
 // sendToKDC performs network actions to send data to the KDC.
@@ -44,9 +48,13 @@ func (cl *Client) sendToKDCContext(ctx context.Context, b []byte, realm string) 
 		// 1 means we should always use TCP
 		return cl.sendToKDCOnlyTCPContext(ctx, realm, b)
 	case len(b) <= limit:
-		return cl.sendToKDCUDPFirstContext(ctx, realm, b)
+		return cl.sendToKDCWithFallback(
+			ctx, realm, b, cl.sendKDCUDPContext, cl.sendKDCTCPContext, "UDP and TCP", true,
+		)
 	default:
-		return cl.sendToKDCTCPFirstContext(ctx, realm, b)
+		return cl.sendToKDCWithFallback(
+			ctx, realm, b, cl.sendKDCTCPContext, cl.sendKDCUDPContext, "TCP and UDP", false,
+		)
 	}
 }
 
@@ -61,46 +69,34 @@ func (cl *Client) sendToKDCOnlyTCPContext(ctx context.Context, realm string, b [
 	return reply, fmt.Errorf("communication error with KDC via TCP: %w", err)
 }
 
-func (cl *Client) sendToKDCUDPFirstContext(ctx context.Context, realm string, b []byte) ([]byte, error) {
-	reply, errudp := cl.sendKDCUDPContext(ctx, realm, b)
-	if errudp == nil {
+func (cl *Client) sendToKDCWithFallback(
+	ctx context.Context,
+	realm string,
+	b []byte,
+	primary, fallback func(context.Context, string, []byte) ([]byte, error),
+	label string,
+	retryOnResponseTooBig bool,
+) ([]byte, error) {
+	reply, primaryErr := primary(ctx, realm, b)
+	if primaryErr == nil {
 		return reply, nil
 	}
-	if e, ok := errors.AsType[messages.KRBError](errudp); ok && e.ErrorCode != errorcode.KRB_ERR_RESPONSE_TOO_BIG {
-		return reply, e
+	if e, ok := errors.AsType[messages.KRBError](primaryErr); ok {
+		if !retryOnResponseTooBig || e.ErrorCode != errorcode.KRB_ERR_RESPONSE_TOO_BIG {
+			return reply, e
+		}
 	}
 	if ctx.Err() != nil {
-		return reply, errudp
+		return reply, primaryErr
 	}
-	reply, errtcp := cl.sendKDCTCPContext(ctx, realm, b)
-	if errtcp == nil {
+	reply, fallbackErr := fallback(ctx, realm, b)
+	if fallbackErr == nil {
 		return reply, nil
 	}
-	if e, ok := errors.AsType[messages.KRBError](errtcp); ok {
+	if e, ok := errors.AsType[messages.KRBError](fallbackErr); ok {
 		return reply, e
 	}
-	return reply, fmt.Errorf("failed to communicate with KDC via UDP and TCP: %w", errors.Join(errudp, errtcp))
-}
-
-func (cl *Client) sendToKDCTCPFirstContext(ctx context.Context, realm string, b []byte) ([]byte, error) {
-	rb, errtcp := cl.sendKDCTCPContext(ctx, realm, b)
-	if errtcp == nil {
-		return rb, nil
-	}
-	if e, ok := errors.AsType[messages.KRBError](errtcp); ok {
-		return rb, e
-	}
-	if ctx.Err() != nil {
-		return rb, errtcp
-	}
-	rb, errudp := cl.sendKDCUDPContext(ctx, realm, b)
-	if errudp == nil {
-		return rb, nil
-	}
-	if e, ok := errors.AsType[messages.KRBError](errudp); ok {
-		return rb, e
-	}
-	return rb, fmt.Errorf("failed to communicate with KDC via TCP and UDP: %w", errors.Join(errtcp, errudp))
+	return reply, fmt.Errorf("failed to communicate with KDC via %s: %w", label, errors.Join(primaryErr, fallbackErr))
 }
 
 // sendKDCUDPContext sends bytes to the KDC via UDP.

@@ -1,5 +1,45 @@
 # Changelog
 
+## [v9.7.1] - 2026-12-17
+
+### Concurrency, Security & Performance
+
+- **Session lifecycle & concurrency hardening** (`v9/client`):
+  - Replaced `session.cancel chan bool` with idempotent `context.CancelFunc`
+    invoked outside `session.mux` to eliminate deadlocks on repeated
+    `destroy()`/`update()` calls.
+  - Added bounded exponential backoff (`1s` to `1m`) in `autoRenewSession` to
+    prevent tight KDC retry loops on renewal failure.
+  - Cloned `sessionKey.KeyValue` in `tgtDetails()` and synchronized
+    `(*Client).Destroy()` with `loginMux` to prevent key-zeroing races and
+    post-destroy session installation.
+  - Threaded `context.Context` through `getCachedTicketContext`,
+    `renewTicketContext`, `autoRenewSession`, `s4uRealmTGT`, and
+    `GetDelegatedCredentialContext`, and added `(*Client).RenewContext`.
+- **Request coalescing & DNS SRV caching** (`v9/internal/singleflight`,
+  `v9/client`, `v9/config`):
+  - Added a context-aware generic `singleflight.Group[K, V]` where one caller's
+    cancellation does not abort a shared flight while other callers remain.
+  - Coalesced concurrent `GetServiceTicketContext`, `ensureValidSessionContext`,
+    double-checked `AffirmLoginContext`, and DNS SRV lookups (with a 30s TTL
+    cache in `config.Config`).
+- **PBKDF2 DoS cap & `[]byte` derivation** (`v9/crypto/rfc3962`,
+  `v9/crypto/rfc8009`):
+  - Capped `StringToPBKDF2` at `10_000_000` iterations and switched from
+    stdlib `crypto/pbkdf2` (`string`) to `golang.org/x/crypto/pbkdf2` (`[]byte`)
+    so passphrases are not copied into unzeroable heap strings.
+- **Replay cache hardening & cleanup** (`v9/service`, `v9/client`, `v9/config`,
+  `v9/crypto`, `v9/spnego`):
+  - Bounded `service.NewReplayCache` to `65536` entries by default, removed
+    unused `subKey`/`seqNumber` retention, computed replay keys outside the
+    mutex, and switched from `sync.RWMutex` to `sync.Mutex`.
+  - Deduplicated UDP/TCP KDC fallback logic in `v9/client/network.go` and realm
+    lookup in `v9/config/hosts.go`, switched KDC host shuffling to
+    `math/rand/v2.Shuffle`, used `slices.Concat` for exact ciphertext+HMAC
+    allocation, used `subtle.ConstantTimeCompare` for DES3 weak-key checks, and
+    replaced runtime `hex.DecodeString` of fixed KRB5 token IDs with literal
+    bytes.
+
 ## [v9.7.0] - 2026-12-16
 
 ### Fixes & Hardening

@@ -2,6 +2,7 @@ package client
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"strings"
 	"testing"
@@ -54,7 +55,7 @@ func TestSessionStoreHandlesNilEntries(t *testing.T) {
 
 func TestSessionLifecycleHelpers(t *testing.T) {
 	now := time.Now().UTC()
-	oldCancel := make(chan bool, 1)
+	oldCtx, oldCancel := context.WithCancel(context.Background())
 	var old, replacement session
 	old.realm, old.authTime, old.endTime, old.cancel = "Example.Org", now.Add(-time.Hour), now.Add(time.Hour), oldCancel
 	var store sessions
@@ -67,10 +68,13 @@ func TestSessionLifecycleHelpers(t *testing.T) {
 	replacement.sessionKey = types.EncryptionKey{KeyType: 17, KeyValue: []byte("0123456789abcdef")}
 	store.update(&replacement)
 	select {
-	case <-oldCancel:
+	case <-oldCtx.Done():
 	default:
 		t.Fatal("replaced session was not cancelled")
 	}
+	// Repeated destroy calls must be idempotent and never deadlock.
+	old.destroy()
+	old.destroy()
 	got, ok := store.get(clientTestOrgRealm)
 	if !ok || got != &replacement {
 		t.Fatalf("replacement session = %p, %v", got, ok)

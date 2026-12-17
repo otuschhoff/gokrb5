@@ -65,7 +65,7 @@ func (cl *Client) GetServiceTicketForUserContext(
 	}
 	options := applyS4UOptions(optionFns)
 	service := types.NewPrincipalName(nametype.KRB_NT_PRINCIPAL, spn)
-	tgt, tgtKey, err := cl.s4uRealmTGT(userRealm)
+	tgt, tgtKey, err := cl.s4uRealmTGT(ctx, userRealm)
 	if err != nil {
 		return messages.Ticket{}, types.EncryptionKey{}, fmt.Errorf(
 			"obtain TGT for S4U2self user realm %s: %w", userRealm, err,
@@ -108,7 +108,7 @@ func (cl *Client) GetServiceTicketOnBehalfOfContext(
 	if targetRealm == "" {
 		targetRealm = cl.credentials.Realm()
 	}
-	tgt, tgtKey, err := cl.s4uRealmTGT(targetRealm)
+	tgt, tgtKey, err := cl.s4uRealmTGT(ctx, targetRealm)
 	if err != nil {
 		return messages.Ticket{}, types.EncryptionKey{}, fmt.Errorf(
 			"obtain TGT for S4U2proxy target realm %s: %w", targetRealm, err,
@@ -141,9 +141,9 @@ func applyS4UOptions(optionFns []S4UOption) s4uOptions {
 	return options
 }
 
-func (cl *Client) s4uRealmTGT(realm string) (messages.Ticket, types.EncryptionKey, error) {
+func (cl *Client) s4uRealmTGT(ctx context.Context, realm string) (messages.Ticket, types.EncryptionKey, error) {
 	homeRealm := cl.credentials.Realm()
-	homeTGT, homeKey, err := cl.sessionTGT(homeRealm)
+	homeTGT, homeKey, err := cl.sessionTGTContext(ctx, homeRealm)
 	if err != nil {
 		return messages.Ticket{}, types.EncryptionKey{}, err
 	}
@@ -151,7 +151,7 @@ func (cl *Client) s4uRealmTGT(realm string) (messages.Ticket, types.EncryptionKe
 		return homeTGT, homeKey, nil
 	}
 	tgs := types.PrincipalName{NameType: nametype.KRB_NT_SRV_INST, NameString: []string{tgtServiceName, realm}}
-	_, reply, err := cl.TGSREQGenerateAndExchange(tgs, homeRealm, homeTGT, homeKey, false)
+	_, reply, err := cl.TGSREQGenerateAndExchangeContext(ctx, tgs, homeRealm, homeTGT, homeKey, false)
 	if err != nil {
 		return messages.Ticket{}, types.EncryptionKey{}, err
 	}

@@ -117,10 +117,9 @@ func (e Aes256CtsHmacSha384192) DeriveRandom(protocolKey, usage []byte) ([]byte,
 }
 
 // VerifyIntegrity checks the integrity of the ciphertext message.
-// As the hash is calculated over the iv concatenated with the AES cipher output not the plaintext the plaintext
-// parameter of this interface method is not used. Pass any []byte.
+// RFC 8009 is Encrypt-then-MAC (the HMAC covers IV || ciphertext), so the
+// plaintext parameter required by [etype.EType] is unused.
 func (e Aes256CtsHmacSha384192) VerifyIntegrity(protocolKey, ct, _ []byte, usage uint32) bool {
-	// We don't need ib just there for the interface
 	return rfc8009.VerifyIntegrity(protocolKey, ct, usage, e)
 }
 

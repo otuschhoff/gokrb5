@@ -2,20 +2,22 @@ package rfc8009
 
 import (
 	"crypto/hmac"
-	"crypto/pbkdf2"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"math"
 
+	"golang.org/x/crypto/pbkdf2"
+
 	"github.com/otuschhoff/gokrb5/v9/crypto/etype"
 	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 )
 
 const (
-	s2kParamsZero = 32768
-	uint32Bytes   = 4
+	s2kParamsZero       = 32768
+	uint32Bytes         = 4
+	maxPBKDF2Iterations = 10_000_000
 )
 
 // DeriveRandom for key derivation as defined in RFC 8009
@@ -71,15 +73,11 @@ func StringToKeyIter(secret []byte, salt string, iterations int, e etype.EType) 
 
 // StringToPBKDF2 derives key material from a passphrase and salt using PBKDF2 (PKCS #5 v2.0).
 func StringToPBKDF2(secret []byte, salt string, iterations int, e etype.EType) ([]byte, error) {
-	if iterations <= 0 {
+	if iterations <= 0 || iterations > maxPBKDF2Iterations {
 		return nil, fmt.Errorf("invalid PBKDF2 iteration count %d", iterations)
 	}
 	kl := encryptionKeySize(e)
-	key, err := pbkdf2.Key(e.GetHashFunc(), string(secret), []byte(salt), iterations, kl)
-	if err != nil {
-		return nil, fmt.Errorf("derive PBKDF2 seed: %w", err)
-	}
-	return key, nil
+	return pbkdf2.Key(secret, []byte(salt), iterations, kl, e.GetHashFunc()), nil
 }
 
 // KDF_HMAC_SHA2 derives a key according to RFC 8009, section 3.

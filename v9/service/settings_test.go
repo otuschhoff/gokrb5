@@ -90,13 +90,9 @@ func TestReplayCacheClearOldEntries(t *testing.T) {
 				oldEntryKey: {presentedTime: oldTime},
 				newEntryKey: {presentedTime: newTime},
 			},
-			seqNumber: 0,
-			subKey:    types.EncryptionKey{KeyType: 0, KeyValue: nil},
 		},
 		expiredClientKey: {
 			replayMap: map[replayCacheKey]replayCacheEntry{oldEntryKey: {presentedTime: oldTime}},
-			seqNumber: 0,
-			subKey:    types.EncryptionKey{KeyType: 0, KeyValue: nil},
 		},
 	}
 	cache.ClearOldEntries(10 * time.Minute)

@@ -2,18 +2,89 @@ package config
 
 import (
 	"context"
-	crand "crypto/rand"
 	"fmt"
-	"math/big"
+	"math/rand/v2"
 	"net"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/otuschhoff/gokrb5/v9/internal/singleflight"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
+const srvCacheTTL = 30 * time.Second
+
 type srvLookup func(service, proto, name string) (string, []*net.SRV, error)
+
+type srvCacheKey struct {
+	kind   string
+	realm  string
+	adSite string
+	tcp    bool
+}
+
+type srvCacheEntry struct {
+	hosts   []string
+	expires time.Time
+}
+
+type srvCache struct {
+	mu      sync.RWMutex
+	entries map[srvCacheKey]srvCacheEntry
+	flight  singleflight.Group[srvCacheKey, []string]
+}
+
+func newSRVCache() *srvCache {
+	return &srvCache{
+		entries: make(map[srvCacheKey]srvCacheEntry),
+	}
+}
+
+func (sc *srvCache) lookup(
+	ctx context.Context,
+	key srvCacheKey,
+	resolve func(context.Context) ([]string, error),
+) ([]string, error) {
+	if sc == nil {
+		return resolve(ctx)
+	}
+	now := time.Now()
+	sc.mu.RLock()
+	entry, ok := sc.entries[key]
+	sc.mu.RUnlock()
+	if ok && now.Before(entry.expires) {
+		return slices.Clone(entry.hosts), nil
+	}
+
+	hosts, err := sc.flight.Do(ctx, key, func(flightCtx context.Context) ([]string, error) {
+		sc.mu.RLock()
+		cached, hit := sc.entries[key]
+		sc.mu.RUnlock()
+		if hit && time.Now().Before(cached.expires) {
+			return cached.hosts, nil
+		}
+		resolved, resolveErr := resolve(flightCtx)
+		if resolveErr != nil {
+			return nil, resolveErr
+		}
+		if len(resolved) > 0 {
+			sc.mu.Lock()
+			sc.entries[key] = srvCacheEntry{
+				hosts:   slices.Clone(resolved),
+				expires: time.Now().Add(srvCacheTTL),
+			}
+			sc.mu.Unlock()
+		}
+		return resolved, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return slices.Clone(hosts), nil
+}
 
 // GetKDCs returns available KDCs in preference order. Configured hosts take
 // precedence over DNS. DNS results follow [net.LookupSRV] ordering.
@@ -24,8 +95,17 @@ func (c *Config) GetKDCs(realm string, tcp bool) ([]string, error) {
 // GetKDCsContext returns available KDCs in preference order, using ctx for any
 // DNS SRV lookups.
 func (c *Config) GetKDCsContext(ctx context.Context, realm string, tcp bool) ([]string, error) {
-	return c.getKDCs(realm, tcp, func(service, proto, name string) (string, []*net.SRV, error) {
-		return net.DefaultResolver.LookupSRV(ctx, service, proto, name)
+	if realm == "" {
+		realm = c.LibDefaults.DefaultRealm
+	}
+	if r, ok := c.findRealm(realm); ok && len(r.KDC) > 0 {
+		return randServOrder(r.KDC), nil
+	}
+	key := srvCacheKey{kind: "kdc", realm: strings.ToUpper(realm), adSite: c.LibDefaults.ADSite, tcp: tcp}
+	return c.srvCache.lookup(ctx, key, func(lookupCtx context.Context) ([]string, error) {
+		return c.getKDCs(realm, tcp, func(service, proto, name string) (string, []*net.SRV, error) {
+			return net.DefaultResolver.LookupSRV(lookupCtx, service, proto, name)
+		})
 	})
 }
 
@@ -39,23 +119,32 @@ func (c *Config) GetKpasswdServers(realm string, tcp bool) ([]string, error) {
 // GetKpasswdServersContext returns password-change servers in preference order,
 // using ctx for any DNS SRV lookups.
 func (c *Config) GetKpasswdServersContext(ctx context.Context, realm string, tcp bool) ([]string, error) {
-	return c.getKpasswdServers(realm, tcp, func(service, proto, name string) (string, []*net.SRV, error) {
-		return net.DefaultResolver.LookupSRV(ctx, service, proto, name)
+	if r, ok := c.findRealm(realm); ok && len(r.KPasswdServer) > 0 {
+		return randServOrder(r.KPasswdServer), nil
+	}
+	key := srvCacheKey{kind: "kpasswd", realm: strings.ToUpper(realm), tcp: tcp}
+	return c.srvCache.lookup(ctx, key, func(lookupCtx context.Context) ([]string, error) {
+		return c.getKpasswdServers(realm, tcp, func(service, proto, name string) (string, []*net.SRV, error) {
+			return net.DefaultResolver.LookupSRV(lookupCtx, service, proto, name)
+		})
 	})
+}
+
+func (c *Config) findRealm(realm string) (*Realm, bool) {
+	for i := range c.Realms {
+		if types.RealmEqual(c.Realms[i].Realm, realm) {
+			return &c.Realms[i], true
+		}
+	}
+	return nil, false
 }
 
 func (c *Config) getKDCs(realm string, tcp bool, lookup srvLookup) ([]string, error) {
 	if realm == "" {
 		realm = c.LibDefaults.DefaultRealm
 	}
-	var configured []string
-	for _, r := range c.Realms {
-		if types.RealmEqual(r.Realm, realm) {
-			configured = r.KDC
-		}
-	}
-	if len(configured) > 0 {
-		return randServOrder(configured), nil
+	if r, ok := c.findRealm(realm); ok && len(r.KDC) > 0 {
+		return randServOrder(r.KDC), nil
 	}
 	if !c.LibDefaults.DNSLookupKDC {
 		return nil, fmt.Errorf("no KDCs defined in configuration for realm %s", realm)
@@ -79,12 +168,9 @@ func (c *Config) getKDCs(realm string, tcp bool, lookup srvLookup) ([]string, er
 
 func (c *Config) getKpasswdServers(realm string, tcp bool, lookup srvLookup) ([]string, error) {
 	var configured, adminServers []string
-	for _, r := range c.Realms {
-		if types.RealmEqual(r.Realm, realm) {
-			configured = r.KPasswdServer
-			adminServers = r.AdminServer
-			break
-		}
+	if r, ok := c.findRealm(realm); ok {
+		configured = r.KPasswdServer
+		adminServers = r.AdminServer
 	}
 	if len(configured) > 0 {
 		return randServOrder(configured), nil
@@ -156,13 +242,8 @@ func randServOrder(ks []string) []string {
 		return nil
 	}
 	ordered := slices.Clone(ks)
-	for i := len(ordered) - 1; i > 0; i-- {
-		index, err := crand.Int(crand.Reader, big.NewInt(int64(i+1)))
-		if err != nil {
-			return slices.Clone(ks)
-		}
-		j := int(index.Int64())
+	rand.Shuffle(len(ordered), func(i, j int) {
 		ordered[i], ordered[j] = ordered[j], ordered[i]
-	}
+	})
 	return ordered
 }

@@ -152,4 +152,7 @@ func TestS2KparamsToIterations(t *testing.T) {
 	if _, err := rfc3962.StringToKey([]byte("password"), "salt", "bad", krbcrypto.Aes128CtsHmacSha96{}); err == nil {
 		t.Fatal("StringToKey accepted malformed parameters")
 	}
+	if _, err := rfc3962.StringToKey([]byte("password"), "salt", "ffffffff", krbcrypto.Aes128CtsHmacSha96{}); err == nil {
+		t.Fatal("StringToKey accepted excessive PBKDF2 iterations")
+	}
 }

@@ -1,6 +1,7 @@
 package client
 
 import (
+	"context"
 	"encoding/asn1"
 	"encoding/json"
 	"errors"
@@ -144,18 +145,23 @@ func (c *Cache) clear() {
 // GetCachedTicket returns a ticket from the cache for the SPN.
 // Only a ticket that is currently valid will be returned.
 func (cl *Client) GetCachedTicket(spn string) (messages.Ticket, types.EncryptionKey, bool) {
+	return cl.getCachedTicketContext(context.Background(), spn)
+}
+
+func (cl *Client) getCachedTicketContext(ctx context.Context, spn string) (messages.Ticket, types.EncryptionKey, bool) {
 	var tkt messages.Ticket
 	var key types.EncryptionKey
 	e, ok := cl.cache.getEntry(spn)
 	if !ok {
 		return tkt, key, false
 	}
-	if time.Now().UTC().After(e.StartTime) && time.Now().UTC().Before(e.EndTime) {
+	now := time.Now().UTC()
+	if now.After(e.StartTime) && now.Before(e.EndTime) {
 		cl.Log("ticket received from cache for %s", spn)
 		return e.Ticket, e.SessionKey, true
 	}
-	if time.Now().UTC().Before(e.RenewTill) {
-		renewed, rerr := cl.renewTicket(e)
+	if now.Before(e.RenewTill) {
+		renewed, rerr := cl.renewTicketContext(ctx, e)
 		if rerr != nil {
 			return e.Ticket, e.SessionKey, false
 		}
@@ -259,11 +265,9 @@ func ticketsEqual(left, right messages.Ticket) bool {
 		string(left.EncPart.Cipher) == string(right.EncPart.Cipher)
 }
 
-// renewTicket renews a cache entry ticket.
-// To renew from outside the client package use GetCachedTicket
-func (cl *Client) renewTicket(e CacheEntry) (CacheEntry, error) {
+func (cl *Client) renewTicketContext(ctx context.Context, e CacheEntry) (CacheEntry, error) {
 	spn := e.Ticket.SName
-	_, _, err := cl.TGSREQGenerateAndExchange(spn, e.Ticket.Realm, e.Ticket, e.SessionKey, true)
+	_, _, err := cl.TGSREQGenerateAndExchangeContext(ctx, spn, e.Ticket.Realm, e.Ticket, e.SessionKey, true)
 	if err != nil {
 		return e, err
 	}

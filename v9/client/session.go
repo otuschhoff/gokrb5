@@ -1,6 +1,8 @@
 package client
 
 import (
+	"bytes"
+	"context"
 	"encoding/asn1"
 	"encoding/json"
 	"fmt"
@@ -21,6 +23,8 @@ const (
 	tgtServiceName      = "krbtgt"
 	renewalWindowParts  = 6
 	renewalElapsedParts = renewalWindowParts - 1
+	minRenewalBackoff   = time.Second
+	maxRenewalBackoff   = time.Minute
 )
 
 // sessions hold TGTs and are keyed on the realm name
@@ -90,9 +94,11 @@ func (s *sessions) update(sess *session) {
 	// if a session already exists for this, cancel its auto renew.
 	if previous := s.Entries[realmKey]; previous != nil && previous != sess {
 		previous.mux.Lock()
-		defer previous.mux.Unlock()
-		if previous.cancel != nil {
-			previous.cancel <- true
+		cancel := previous.cancel
+		previous.cancel = nil
+		previous.mux.Unlock()
+		if cancel != nil {
+			cancel()
 		}
 	}
 	s.Entries[realmKey] = sess
@@ -125,7 +131,7 @@ type session struct {
 	secondTicket         []byte
 	sessionKeyExpiration time.Time
 	supportedEncTypes    msflags.SupportedEncTypes
-	cancel               chan bool
+	cancel               context.CancelFunc
 	mux                  sync.RWMutex
 }
 
@@ -218,15 +224,17 @@ func (s *session) destroy() {
 		return
 	}
 	s.mux.Lock()
-	defer s.mux.Unlock()
-	if s.cancel != nil {
-		s.cancel <- true
-	}
+	cancel := s.cancel
+	s.cancel = nil
 	s.endTime = time.Now().UTC()
 	s.renewTill = s.endTime
 	s.sessionKeyExpiration = s.endTime
 	s.sessionKey.Clear()
 	s.tgt.DecryptedEncPart.Key.Clear()
+	s.mux.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // valid informs if the TGT is still within the valid time window
@@ -252,7 +260,9 @@ func (s *session) tgtDetails() (string, messages.Ticket, types.EncryptionKey) {
 	}
 	s.mux.RLock()
 	defer s.mux.RUnlock()
-	return s.realm, s.tgt, s.sessionKey
+	key := s.sessionKey
+	key.KeyValue = bytes.Clone(s.sessionKey.KeyValue)
+	return s.realm, s.tgt, key
 }
 
 // timeDetails is a thread safe way to get the session's validity time values
@@ -267,47 +277,76 @@ func (s *session) timeDetails() (string, time.Time, time.Time, time.Time, time.T
 
 // enableAutoSessionRenewal turns on the automatic renewal for the client's TGT session.
 func (cl *Client) enableAutoSessionRenewal(s *session) {
+	ctx, cancel := context.WithCancel(context.Background())
 	s.mux.Lock()
-	s.cancel = make(chan bool, 1)
+	if s.cancel != nil {
+		s.cancel()
+	}
+	s.cancel = cancel
 	s.mux.Unlock()
-	go cl.autoRenewSession(s)
+	go cl.autoRenewSession(ctx, s)
 }
 
-func (cl *Client) autoRenewSession(s *session) {
+func (cl *Client) autoRenewSession(ctx context.Context, s *session) {
+	var backoff time.Duration
 	for {
-		s.mux.RLock()
-		w := (s.endTime.Sub(time.Now().UTC()) * renewalElapsedParts) / renewalWindowParts
-		s.mux.RUnlock()
-		if w < 0 {
+		wait := nextRenewalWait(s, backoff)
+		if wait < 0 {
 			return
 		}
-		timer := time.NewTimer(w)
+		timer := time.NewTimer(wait)
 		select {
 		case <-timer.C:
-			renewal, err := cl.refreshSession(s)
+			renewal, err := cl.refreshSessionContext(ctx, s)
 			if err != nil {
 				cl.Log("error refreshing session: %v", err)
+				backoff = nextRenewalBackoff(backoff)
 				continue
 			}
+			backoff = 0
 			if !renewal {
 				// The new login started a replacement renewal goroutine.
 				return
 			}
-		case <-s.cancel:
+		case <-ctx.Done():
 			timer.Stop()
 			return
 		}
 	}
 }
 
+func nextRenewalWait(s *session, backoff time.Duration) time.Duration {
+	s.mux.RLock()
+	remaining := time.Until(s.endTime)
+	s.mux.RUnlock()
+	if remaining <= 0 {
+		return -1
+	}
+	if backoff > 0 {
+		return min(backoff, remaining)
+	}
+	return (remaining * renewalElapsedParts) / renewalWindowParts
+}
+
+func nextRenewalBackoff(current time.Duration) time.Duration {
+	if current <= 0 {
+		return minRenewalBackoff
+	}
+	return min(current*2, maxRenewalBackoff)
+}
+
 // renewTGT renews the client's TGT session.
 func (cl *Client) renewTGT(s *session) error {
+	return cl.renewTGTContext(context.Background(), s)
+}
+
+func (cl *Client) renewTGTContext(ctx context.Context, s *session) error {
 	realm, tgt, skey := s.tgtDetails()
 	spn := types.PrincipalName{
 		NameType:   nametype.KRB_NT_SRV_INST,
 		NameString: []string{tgtServiceName, realm},
 	}
-	_, tgsRep, err := cl.TGSREQGenerateAndExchange(spn, cl.credentials.Domain(), tgt, skey, true)
+	_, tgsRep, err := cl.TGSREQGenerateAndExchangeContext(ctx, spn, cl.credentials.Domain(), tgt, skey, true)
 	if err != nil {
 		return krberror.Wrap(krberror.ErrKRBMsg, err, "error renewing TGT for %s", realm)
 	}
@@ -319,62 +358,90 @@ func (cl *Client) renewTGT(s *session) error {
 
 // Renew renews the TGT session for the client's realm.
 func (cl *Client) Renew() error {
+	return cl.RenewContext(context.Background())
+}
+
+// RenewContext renews the TGT session for the client's realm using ctx for
+// cancellation and deadline propagation.
+func (cl *Client) RenewContext(ctx context.Context) error {
 	s, ok := cl.sessions.get(cl.credentials.Domain())
 	if !ok {
 		return fmt.Errorf("TGT session not found for realm %s", cl.credentials.Domain())
 	}
-	return cl.renewTGT(s)
+	return cl.renewTGTContext(ctx, s)
 }
 
 // refreshSession updates either through renewal or creating a new login.
 // The boolean indicates if the update was a renewal.
 func (cl *Client) refreshSession(s *session) (bool, error) {
+	return cl.refreshSessionContext(context.Background(), s)
+}
+
+func (cl *Client) refreshSessionContext(ctx context.Context, s *session) (bool, error) {
 	s.mux.RLock()
 	realm := s.realm
 	renewTill := s.renewTill
 	s.mux.RUnlock()
 	cl.Log("refreshing TGT session for %s", realm)
 	if time.Now().UTC().Before(renewTill) {
-		err := cl.renewTGT(s)
+		err := cl.renewTGTContext(ctx, s)
 		return true, err
 	}
-	err := cl.realmLogin(realm)
+	err := cl.realmLoginContext(ctx, realm)
 	return false, err
 }
 
 // ensureValidSession makes sure there is a valid session for the realm
 func (cl *Client) ensureValidSession(realm string) error {
-	s, ok := cl.sessions.get(realm)
-	if ok && s != nil {
-		s.mux.RLock()
-		d := s.endTime.Sub(s.authTime) / renewalWindowParts
-		if s.endTime.Sub(time.Now().UTC()) > d {
-			s.mux.RUnlock()
-			return nil
-		}
-		s.mux.RUnlock()
-		_, err := cl.refreshSession(s)
-		return err
+	return cl.ensureValidSessionContext(context.Background(), realm)
+}
+
+func (cl *Client) ensureValidSessionContext(ctx context.Context, realm string) error {
+	if cl.sessionWithinRenewalWindow(realm) {
+		return nil
 	}
-	return cl.realmLogin(realm)
+	_, err := cl.sessionFlight.Do(ctx, strings.ToUpper(realm), func(flightCtx context.Context) (struct{}, error) {
+		if cl.sessionWithinRenewalWindow(realm) {
+			return struct{}{}, nil
+		}
+		if s, ok := cl.sessions.get(realm); ok && s != nil {
+			_, err := cl.refreshSessionContext(flightCtx, s)
+			return struct{}{}, err
+		}
+		return struct{}{}, cl.realmLoginContext(flightCtx, realm)
+	})
+	return err
+}
+
+func (cl *Client) sessionWithinRenewalWindow(realm string) bool {
+	s, ok := cl.sessions.get(realm)
+	if !ok || s == nil {
+		return false
+	}
+	s.mux.RLock()
+	d := s.endTime.Sub(s.authTime) / renewalWindowParts
+	valid := time.Until(s.endTime) > d
+	s.mux.RUnlock()
+	return valid
 }
 
 // sessionTGTDetails is a thread safe way to get the TGT and session key values for a realm
 func (cl *Client) sessionTGT(realm string) (messages.Ticket, types.EncryptionKey, error) {
+	return cl.sessionTGTContext(context.Background(), realm)
+}
+
+func (cl *Client) sessionTGTContext(ctx context.Context, realm string) (messages.Ticket, types.EncryptionKey, error) {
 	var tgt messages.Ticket
 	var sessionKey types.EncryptionKey
-	var err error
-	err = cl.ensureValidSession(realm)
-	if err != nil {
+	if err := cl.ensureValidSessionContext(ctx, realm); err != nil {
 		return tgt, sessionKey, err
 	}
 	s, ok := cl.sessions.get(realm)
 	if !ok {
-		err = fmt.Errorf("could not find TGT session for %s", realm)
-		return tgt, sessionKey, err
+		return tgt, sessionKey, fmt.Errorf("could not find TGT session for %s", realm)
 	}
 	_, tgt, sessionKey = s.tgtDetails()
-	return tgt, sessionKey, err
+	return tgt, sessionKey, nil
 }
 
 // sessionTimes provides the timing information with regards to a session for the realm specified.
