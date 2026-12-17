@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -178,7 +179,7 @@ func (cl *Client) getCachedTicketContext(ctx context.Context, spn string) (messa
 	}
 	now := time.Now().UTC()
 	if now.After(e.StartTime) && now.Before(e.EndTime) {
-		cl.Log("ticket received from cache for %s", spn)
+		cl.LogAttrs(ctx, slog.LevelInfo, "ticket received from cache", slog.String("spn", spn))
 		return e.Ticket, e.SessionKey, true
 	}
 	if now.Before(e.RenewTill) {
@@ -234,7 +235,14 @@ func (cl *Client) GetCachedServiceTicketForUserInfo(
 	}
 	now := time.Now().UTC()
 	if now.After(entry.StartTime) && now.Before(entry.EndTime) {
-		cl.Log("S4U ticket received from cache for %s as %s@%s", spn, user.PrincipalNameString(), userRealm)
+		cl.LogAttrs(
+			context.Background(),
+			slog.LevelInfo,
+			"S4U ticket received from cache",
+			slog.String("spn", spn),
+			slog.String("user", user.PrincipalNameString()),
+			slog.String("user_realm", userRealm),
+		)
 		forwardable := len(entry.TicketFlags.Bytes) > flags.Forwardable/8 &&
 			types.IsFlagSet(&entry.TicketFlags, flags.Forwardable)
 		return S4UTicketInfo{
@@ -352,6 +360,12 @@ func (cl *Client) renewTicketContext(ctx context.Context, e CacheEntry) (CacheEn
 	if !ok {
 		return e, errors.New("ticket was not added to cache")
 	}
-	cl.Log("ticket renewed for %s (EndTime: %v)", spn.PrincipalNameString(), e.EndTime)
+	cl.LogAttrs(
+		ctx,
+		slog.LevelInfo,
+		"ticket renewed",
+		slog.String("spn", spn.PrincipalNameString()),
+		slog.Time("end_time", e.EndTime),
+	)
 	return e, nil
 }

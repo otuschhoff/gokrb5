@@ -217,6 +217,9 @@ func (s *Settings) ClientAddress() types.HostAddress {
 	return s.cAddr
 }
 
+//nolint:gochecknoglobals // Stateless shared discard logger avoiding per-call allocations when logging is disabled.
+var discardLogger = slog.New(slog.DiscardHandler)
+
 // Logger configures the service with a structured [*slog.Logger].
 // If not configured (or nil), logging is discarded via [slog.DiscardHandler].
 func Logger(l *slog.Logger) Option {
@@ -225,10 +228,15 @@ func Logger(l *slog.Logger) Option {
 	}
 }
 
-// Logger returns the configured service logger, or a discard logger if none was set.
+// HasLogger reports whether an explicit structured logger was configured.
+func (s *Settings) HasLogger() bool {
+	return s != nil && s.logger != nil
+}
+
+// Logger returns the configured service logger, or a shared discard logger if none was set.
 func (s *Settings) Logger() *slog.Logger {
-	if s.logger == nil {
-		return slog.New(slog.DiscardHandler)
+	if s == nil || s.logger == nil {
+		return discardLogger
 	}
 	return s.logger
 }

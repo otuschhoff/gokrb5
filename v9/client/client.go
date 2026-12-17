@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -482,7 +483,7 @@ func (cl *Client) Destroy() {
 		cl.credentials.Clear()
 	}
 	cl.credentials = creds
-	cl.Log("client destroyed")
+	cl.LogAttrs(context.Background(), slog.LevelInfo, "client destroyed")
 }
 
 // Diagnostics runs a set of checks that the client is properly configured and writes details to the io.Writer provided.
@@ -519,7 +520,7 @@ func writeDiagnosticText(w io.Writer, text string) error {
 // It logs encoding/output failures; use Diagnostics to receive these errors.
 func (cl *Client) Print(w io.Writer) {
 	if err := cl.print(w); err != nil {
-		cl.Log("could not print client details: %v", err)
+		cl.LogAttrs(context.Background(), slog.LevelWarn, "could not print client details", slog.Any("err", err))
 	}
 }
 
@@ -796,7 +797,7 @@ func (cl *Client) addLoginSession(ticket messages.Ticket, part messages.EncKDCRe
 		cl.pkinitMux.Lock()
 		cl.pkinitCredErr = err
 		cl.pkinitMux.Unlock()
-		cl.Log("could not retrieve PKINIT PAC credentials: %v", err)
+		cl.LogAttrs(context.Background(), slog.LevelWarn, "could not retrieve PKINIT PAC credentials", slog.Any("err", err))
 	}
 }
 

@@ -285,11 +285,27 @@ func (s *SPNEGO) ContinueSecContext(ct gssapi.ContextToken) (bool, context.Conte
 
 // Log writes a formatted message to the service's structured logger.
 func (s *SPNEGO) Log(format string, v ...any) {
+	if s == nil || s.serviceSettings == nil || !s.serviceSettings.HasLogger() {
+		return
+	}
 	logger := s.serviceSettings.Logger()
 	if !logger.Enabled(context.Background(), slog.LevelInfo) {
 		return
 	}
 	logger.Info(fmt.Sprintf(format, v...))
+}
+
+// LogAttrs emits a structured log record with zero-boxing [slog.Attr] fields
+// when a service logger is configured and enabled for level.
+func (s *SPNEGO) LogAttrs(ctx context.Context, level slog.Level, msg string, attrs ...slog.Attr) {
+	if s == nil || s.serviceSettings == nil || !s.serviceSettings.HasLogger() {
+		return
+	}
+	logger := s.serviceSettings.Logger()
+	if !logger.Enabled(ctx, level) {
+		return
+	}
+	logger.LogAttrs(ctx, level, msg, attrs...)
 }
 
 func (s *SPNEGO) verifyInitialToken(ct gssapi.ContextToken) (*KRB5Token, context.Context, bool, gssapi.Status) {

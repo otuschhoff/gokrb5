@@ -2,12 +2,14 @@ package spnego
 
 import (
 	"container/list"
+	"context"
 	"crypto/rand"
 	"encoding/asn1"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -69,11 +71,17 @@ func SPNEGOKRB5Authenticate(inner http.Handler, kt *keytab.Keytab, settings ...s
 	handlerSettings = append(handlerSettings, settings...)
 	baseSettings := service.NewSettings(kt, handlerSettings...)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		spnego := kerberosServiceForRequest(r.RemoteAddr, baseSettings)
+		spnego := kerberosServiceForRequest(r.Context(), r.RemoteAddr, baseSettings)
 		id, err := getSessionCredentials(spnego, r)
 		if err == nil && id.Authenticated() {
 			// There is an established session so bypass auth and serve
-			spnego.Log("%s - SPNEGO request served under session %s", r.RemoteAddr, id.SessionID())
+			spnego.LogAttrs(
+				r.Context(),
+				slog.LevelInfo,
+				"SPNEGO request served under session",
+				slog.String("remote_addr", r.RemoteAddr),
+				slog.String("session_id", id.SessionID()),
+			)
 			inner.ServeHTTP(w, credentials.AddToHTTPRequestContext(&id, r))
 			return
 		}
@@ -90,12 +98,18 @@ func SPNEGOKRB5Authenticate(inner http.Handler, kt *keytab.Keytab, settings ...s
 	})
 }
 
-func kerberosServiceForRequest(addr string, base *service.Settings) *SPNEGO {
+func kerberosServiceForRequest(ctx context.Context, addr string, base *service.Settings) *SPNEGO {
 	spnego := new(SPNEGO)
 	h, err := types.GetHostAddress(addr)
 	if err != nil {
 		spnego.serviceSettings = base
-		spnego.Log("%s - SPNEGO could not parse client address: %v", addr, err)
+		spnego.LogAttrs(
+			ctx,
+			slog.LevelWarn,
+			"SPNEGO could not parse client address",
+			slog.String("remote_addr", addr),
+			slog.Any("err", err),
+		)
 		return spnego
 	}
 	if len(base.ClientAddress().Address) > 0 {
@@ -112,30 +126,43 @@ func acceptKerberosRequest(
 	r *http.Request,
 	w http.ResponseWriter,
 ) *credentials.Credentials {
+	ctx := r.Context()
 	res := spnego.Accept(token)
 	switch res.Status.Code {
 	case gssapi.StatusContinueNeeded:
-		spnegoNegotiateKRB5MechType(spnego, w, "%s - SPNEGO GSS-API continue needed", r.RemoteAddr)
+		spnegoNegotiateKRB5MechType(
+			ctx, spnego, w, slog.LevelInfo, "SPNEGO GSS-API continue needed", slog.String("remote_addr", r.RemoteAddr),
+		)
 		return nil
 	case gssapi.StatusComplete:
 	default:
-		spnegoResponseReject(spnego, w, "%s - SPNEGO validation error: %v", r.RemoteAddr, res.Status)
+		spnegoResponseReject(
+			ctx, spnego, w, "SPNEGO validation error",
+			slog.String("remote_addr", r.RemoteAddr), slog.Any("status", res.Status),
+		)
 		return nil
 	}
 	if !res.Accepted {
-		spnegoResponseReject(spnego, w, "%s - SPNEGO Kerberos authentication failed", r.RemoteAddr)
+		spnegoResponseReject(
+			ctx, spnego, w, "SPNEGO Kerberos authentication failed", slog.String("remote_addr", r.RemoteAddr),
+		)
 		return nil
 	}
 	id := res.Identity
 	if id == nil {
-		spnegoResponseReject(spnego, w, "%s - SPNEGO authenticated context is missing credentials", r.RemoteAddr)
+		spnegoResponseReject(
+			ctx, spnego, w, "SPNEGO authenticated context is missing credentials", slog.String("remote_addr", r.RemoteAddr),
+		)
 		return nil
 	}
 	if err := newSession(spnego, r, w, id); err != nil {
 		return nil
 	}
 	spnegoResponseAcceptCompleted(
-		spnego, w, "%s %s@%s - SPNEGO authentication succeeded", r.RemoteAddr, id.UserName(), id.Domain(),
+		ctx, spnego, w, "SPNEGO authentication succeeded",
+		slog.String("remote_addr", r.RemoteAddr),
+		slog.String("user", id.UserName()),
+		slog.String("realm", id.Domain()),
 	)
 	return id
 }
@@ -358,7 +385,10 @@ func getAuthorizationNegotiationHeaderAsSPNEGOToken(
 	b, err := base64.StdEncoding.DecodeString(payload)
 	if err != nil {
 		err = fmt.Errorf("error in base64 decoding negotiation header: %w", err)
-		spnegoNegotiateKRB5MechType(spnego, w, "%s - SPNEGO %v", r.RemoteAddr, err)
+		spnegoNegotiateKRB5MechType(
+			r.Context(), spnego, w, slog.LevelWarn, "SPNEGO invalid negotiation header",
+			slog.String("remote_addr", r.RemoteAddr), slog.Any("err", err),
+		)
 		return nil, err
 	}
 	var st SPNEGOToken
@@ -368,7 +398,10 @@ func getAuthorizationNegotiationHeaderAsSPNEGOToken(
 		var k5t KRB5Token
 		if k5t.Unmarshal(b) != nil {
 			err = fmt.Errorf("error in unmarshaling SPNEGO token: %w", err)
-			spnegoNegotiateKRB5MechType(spnego, w, "%s - SPNEGO %v", r.RemoteAddr, err)
+			spnegoNegotiateKRB5MechType(
+				r.Context(), spnego, w, slog.LevelWarn, "SPNEGO invalid context token",
+				slog.String("remote_addr", r.RemoteAddr), slog.Any("err", err),
+			)
 			return nil, err
 		}
 		// Wrap it into an SPNEGO context token
@@ -403,51 +436,70 @@ func getSessionCredentials(spnego *SPNEGO, r *http.Request) (credentials.Credent
 
 func newSession(spnego *SPNEGO, r *http.Request, w http.ResponseWriter, id *credentials.Credentials) error {
 	if sm := spnego.serviceSettings.SessionManager(); sm != nil {
+		ctx := r.Context()
 		// create new session
 		idb, err := id.Marshal()
 		if err != nil {
-			spnegoInternalServerError(spnego, w, "SPNEGO could not marshal credentials to add to the session: %v", err)
+			spnegoInternalServerError(
+				ctx, spnego, w, "SPNEGO could not marshal session credentials", slog.Any("err", err),
+			)
 			return fmt.Errorf("encode HTTP session credentials: %w", err)
 		}
 		err = sm.New(w, r, sessionCredentials, idb)
 		if err != nil {
-			spnegoInternalServerError(spnego, w, "SPNEGO could not create new session: %v", err)
+			spnegoInternalServerError(
+				ctx, spnego, w, "SPNEGO could not create new session", slog.Any("err", err),
+			)
 			return fmt.Errorf("create HTTP session: %w", err)
 		}
-		spnego.Log("%s %s@%s - SPNEGO new session (%s) created", r.RemoteAddr, id.UserName(), id.Domain(), id.SessionID())
+		spnego.LogAttrs(
+			ctx,
+			slog.LevelInfo,
+			"SPNEGO new session created",
+			slog.String("remote_addr", r.RemoteAddr),
+			slog.String("user", id.UserName()),
+			slog.String("realm", id.Domain()),
+			slog.String("session_id", id.SessionID()),
+		)
 	}
 	return nil
 }
 
 // Log and respond to client for error conditions
 
-func spnegoNegotiateKRB5MechType(s *SPNEGO, w http.ResponseWriter, format string, v ...any) {
-	s.Log(format, v...)
+func spnegoNegotiateKRB5MechType(
+	ctx context.Context, s *SPNEGO, w http.ResponseWriter, level slog.Level, msg string, attrs ...slog.Attr,
+) {
+	s.LogAttrs(ctx, level, msg, attrs...)
 	w.Header().Set(HTTPHeaderAuthResponse, spnegoNegTokenRespIncompleteKRB5)
 	http.Error(w, UnauthorizedMsg, http.StatusUnauthorized)
 }
 
-func spnegoResponseReject(s *SPNEGO, w http.ResponseWriter, format string, v ...any) {
-	s.Log(format, v...)
+func spnegoResponseReject(ctx context.Context, s *SPNEGO, w http.ResponseWriter, msg string, attrs ...slog.Attr) {
+	s.LogAttrs(ctx, slog.LevelWarn, msg, attrs...)
 	w.Header().Set(HTTPHeaderAuthResponse, spnegoNegTokenRespReject)
 	http.Error(w, UnauthorizedMsg, http.StatusUnauthorized)
 }
 
-func spnegoResponseAcceptCompleted(s *SPNEGO, w http.ResponseWriter, format string, v ...any) {
-	s.Log(format, v...)
+func spnegoResponseAcceptCompleted(
+	ctx context.Context, s *SPNEGO, w http.ResponseWriter, msg string, attrs ...slog.Attr,
+) {
+	s.LogAttrs(ctx, slog.LevelInfo, msg, attrs...)
 	if token := s.ResponseToken(); token != nil {
 		b, err := token.Marshal()
 		if err != nil {
-			spnegoInternalServerError(s, w, "SPNEGO could not marshal response token: %v", err)
+			spnegoInternalServerError(
+				ctx, s, w, "SPNEGO could not marshal response token", slog.Any("err", err),
+			)
 			return
 		}
-		w.Header().Set(HTTPHeaderAuthResponse, "Negotiate "+base64.StdEncoding.EncodeToString(b))
+		w.Header().Set(HTTPHeaderAuthResponse, encodeNegotiateHeader(b))
 		return
 	}
 	w.Header().Set(HTTPHeaderAuthResponse, spnegoNegTokenRespKRBAcceptCompleted)
 }
 
-func spnegoInternalServerError(s *SPNEGO, w http.ResponseWriter, format string, v ...any) {
-	s.Log(format, v...)
+func spnegoInternalServerError(ctx context.Context, s *SPNEGO, w http.ResponseWriter, msg string, attrs ...slog.Attr) {
+	s.LogAttrs(ctx, slog.LevelError, msg, attrs...)
 	http.Error(w, "Internal Server Error", http.StatusInternalServerError)
 }

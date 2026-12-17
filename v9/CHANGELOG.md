@@ -1,5 +1,21 @@
 # Changelog
 
+## [v9.7.10] - 2026-12-17
+
+### Performance & Logging
+
+- **Zero-allocation discard logging & structured `slog.Attr` records**
+  (`v9/client`, `v9/service`, `v9/spnego`):
+  - Reused a shared stateless `discardLogger` in `(*client.Settings).Logger()`
+    and `(*service.Settings).Logger()` and added
+    `(*service.Settings).HasLogger()` so unconfigured logging avoids per-call
+    `*slog.Logger` allocations on the HTTP/SPNEGO hot path.
+  - Added `(*client.Client).LogAttrs` and `(*spnego.SPNEGO).LogAttrs` and
+    migrated internal `client` and `spnego` log events to structured `slog.Attr`
+    fields with request/operation context propagation while preserving `Log`.
+  - Reused `encodeNegotiateHeader` in `spnegoResponseAcceptCompleted` and
+    `SetSPNEGOHeaderWithOptions`.
+
 ## [v9.7.9] - 2026-12-17
 
 ### Performance & Logging

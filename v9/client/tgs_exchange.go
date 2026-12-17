@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/otuschhoff/gokrb5/v9/iana/flags"
@@ -168,7 +169,13 @@ func (cl *Client) cacheTGSReply(reply messages.TGSRep) {
 		false,
 		nil,
 	)
-	cl.Log("ticket added to cache for %s (EndTime: %v)", ticket.SName.PrincipalNameString(), part.EndTime)
+	cl.LogAttrs(
+		context.Background(),
+		slog.LevelInfo,
+		"ticket added to cache",
+		slog.String("spn", ticket.SName.PrincipalNameString()),
+		slog.Time("end_time", part.EndTime),
+	)
 }
 
 func newTGSExchangeError(message string) error {

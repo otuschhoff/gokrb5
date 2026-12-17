@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"slices"
 	"strings"
@@ -79,7 +80,13 @@ func (cl *Client) getServiceTicketCNAMEFallback(
 
 		tkt, skey, candErr := cl.getServiceTicketDirect(ctx, candidatePrinc, explicitRealm)
 		if candErr == nil {
-			cl.Log("service ticket for %s obtained via CNAME fallback %s", spn, candidateSPN)
+			cl.LogAttrs(
+				ctx,
+				slog.LevelInfo,
+				"service ticket obtained via CNAME fallback",
+				slog.String("spn", spn),
+				slog.String("canonical_spn", candidateSPN),
+			)
 			return tkt, skey, nil
 		}
 		if !isPrincipalUnknownError(candErr) {
@@ -106,7 +113,14 @@ func (cl *Client) lookupNextCNAMEHop(
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return "", false, fmt.Errorf("CNAME fallback for %s cancelled: %w", spn, ctxErr)
 		}
-		cl.Log("CNAME lookup for %s failed during fallback for %s: %v", current, spn, lookupErr)
+		cl.LogAttrs(
+			ctx,
+			slog.LevelWarn,
+			"CNAME lookup failed during fallback",
+			slog.String("host", current),
+			slog.String("spn", spn),
+			slog.Any("err", lookupErr),
+		)
 		return "", false, nil
 	}
 	next, valid := normalizeCanonicalHost(target)

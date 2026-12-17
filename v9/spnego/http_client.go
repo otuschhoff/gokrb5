@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -558,7 +559,7 @@ func setSPNEGOHeaderWithOptions(
 		}
 		spn = pn.PrincipalNameString()
 	}
-	cl.Log("using SPN %s", spn)
+	cl.LogAttrs(r.Context(), slog.LevelInfo, "using SPN", slog.String("spn", spn))
 	s := NewInitiatorWithOptions(cl, spn, options)
 	err := s.AcquireCredContext(r.Context())
 	if err != nil {
@@ -572,7 +573,7 @@ func setSPNEGOHeaderWithOptions(
 	if err != nil {
 		return nil, krberror.Wrap(krberror.ErrEncoding, err, "could not marshal SPNEGO")
 	}
-	hs := "Negotiate " + base64.StdEncoding.EncodeToString(nb)
+	hs := encodeNegotiateHeader(nb)
 	if r.Header == nil {
 		r.Header = make(http.Header)
 	}

@@ -311,6 +311,9 @@ func (s *Settings) resolverForCNAME() CNAMEResolver {
 	return net.DefaultResolver
 }
 
+//nolint:gochecknoglobals // Stateless shared discard logger avoiding per-call allocations when logging is disabled.
+var discardLogger = slog.New(slog.DiscardHandler)
+
 // Logger configures the client with a structured [*slog.Logger].
 // If not configured (or nil), logging is discarded via [slog.DiscardHandler].
 func Logger(l *slog.Logger) Option {
@@ -319,19 +322,32 @@ func Logger(l *slog.Logger) Option {
 	}
 }
 
-// Logger returns the configured client logger, or a discard logger if none was set.
+// Logger returns the configured client logger, or a shared discard logger if none was set.
 func (s *Settings) Logger() *slog.Logger {
-	if s.logger == nil {
-		return slog.New(slog.DiscardHandler)
+	if s == nil || s.logger == nil {
+		return discardLogger
 	}
 	return s.logger
 }
 
 // Log writes a formatted message to the client's structured logger.
 func (cl *Client) Log(format string, v ...any) {
-	if cl.settings.logger != nil && cl.settings.logger.Enabled(context.Background(), slog.LevelInfo) {
+	if cl != nil && cl.settings != nil && cl.settings.logger != nil &&
+		cl.settings.logger.Enabled(context.Background(), slog.LevelInfo) {
 		cl.settings.logger.Info(fmt.Sprintf(format, v...))
 	}
+}
+
+// LogAttrs emits a structured log record with zero-boxing [slog.Attr] fields
+// when a client logger is configured and enabled for level.
+func (cl *Client) LogAttrs(ctx context.Context, level slog.Level, msg string, attrs ...slog.Attr) {
+	if cl == nil || cl.settings == nil || cl.settings.logger == nil {
+		return
+	}
+	if !cl.settings.logger.Enabled(ctx, level) {
+		return
+	}
+	cl.settings.logger.LogAttrs(ctx, level, msg, attrs...)
 }
 
 // JSON returns a JSON representation of the settings.

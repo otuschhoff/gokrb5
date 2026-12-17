@@ -6,6 +6,7 @@ import (
 	"encoding/asn1"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"sync"
@@ -154,7 +155,13 @@ func (cl *Client) addSession(tgt messages.Ticket, dep messages.EncKDCRepPart) {
 	realm := tgt.SName.NameString[len(tgt.SName.NameString)-1]
 	supportedEncTypes, err := getSupportedEncTypes(dep.EncPAData)
 	if err != nil {
-		cl.Log("could not parse PA-SUPPORTED-ENCTYPES for %s: %v", realm, err)
+		cl.LogAttrs(
+			context.Background(),
+			slog.LevelWarn,
+			"could not parse PA-SUPPORTED-ENCTYPES",
+			slog.String("realm", realm),
+			slog.Any("err", err),
+		)
 	}
 	s := &session{
 		realm:                realm,
@@ -176,7 +183,13 @@ func (cl *Client) addSession(tgt messages.Ticket, dep messages.EncKDCRepPart) {
 	}
 	cl.sessions.update(s)
 	cl.enableAutoSessionRenewal(s)
-	cl.Log("TGT session added for %s (EndTime: %v)", realm, dep.EndTime)
+	cl.LogAttrs(
+		context.Background(),
+		slog.LevelInfo,
+		"TGT session added",
+		slog.String("realm", realm),
+		slog.Time("end_time", dep.EndTime),
+	)
 }
 
 // update overwrites the session details with those from the TGT and decrypted encPart
@@ -301,7 +314,7 @@ func (cl *Client) autoRenewSession(ctx context.Context, s *session) {
 		case <-timer.C:
 			renewal, err := cl.refreshSessionContext(ctx, s)
 			if err != nil {
-				cl.Log("error refreshing session: %v", err)
+				cl.LogAttrs(ctx, slog.LevelWarn, "error refreshing session", slog.Any("err", err))
 				backoff = nextRenewalBackoff(backoff)
 				continue
 			}
@@ -354,7 +367,13 @@ func (cl *Client) renewTGTContext(ctx context.Context, s *session) error {
 	}
 	s.update(tgsRep.Ticket, tgsRep.DecryptedEncPart)
 	cl.sessions.update(s)
-	cl.Log("TGT session renewed for %s (EndTime: %v)", realm, tgsRep.DecryptedEncPart.EndTime)
+	cl.LogAttrs(
+		ctx,
+		slog.LevelInfo,
+		"TGT session renewed",
+		slog.String("realm", realm),
+		slog.Time("end_time", tgsRep.DecryptedEncPart.EndTime),
+	)
 	return nil
 }
 
@@ -384,7 +403,7 @@ func (cl *Client) refreshSessionContext(ctx context.Context, s *session) (bool, 
 	realm := s.realm
 	renewTill := s.renewTill
 	s.mux.RUnlock()
-	cl.Log("refreshing TGT session for %s", realm)
+	cl.LogAttrs(ctx, slog.LevelInfo, "refreshing TGT session", slog.String("realm", realm))
 	if time.Now().UTC().Before(renewTill) {
 		err := cl.renewTGTContext(ctx, s)
 		return true, err

@@ -2,11 +2,13 @@ package spnego
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -89,19 +91,20 @@ func TestLegacyHTTPHelperResponses(t *testing.T) {
 		require.NoError(t, err)
 	}
 
+	ctx := context.Background()
 	continueResponse := httptest.NewRecorder()
-	spnegoNegotiateKRB5MechType(mechanism, continueResponse, "continue")
+	spnegoNegotiateKRB5MechType(ctx, mechanism, continueResponse, slog.LevelInfo, "continue")
 	require.Equal(t, http.StatusUnauthorized, continueResponse.Code)
 	require.Equal(t, spnegoNegTokenRespIncompleteKRB5, continueResponse.Header().Get(HTTPHeaderAuthResponse))
 	rejectResponse := httptest.NewRecorder()
-	spnegoResponseReject(mechanism, rejectResponse, "reject")
+	spnegoResponseReject(ctx, mechanism, rejectResponse, "reject")
 	require.Equal(t, http.StatusUnauthorized, rejectResponse.Code)
 	require.Equal(t, spnegoNegTokenRespReject, rejectResponse.Header().Get(HTTPHeaderAuthResponse))
 	acceptResponse := httptest.NewRecorder()
-	spnegoResponseAcceptCompleted(mechanism, acceptResponse, "accept")
+	spnegoResponseAcceptCompleted(ctx, mechanism, acceptResponse, "accept")
 	require.Equal(t, spnegoNegTokenRespKRBAcceptCompleted, acceptResponse.Header().Get(HTTPHeaderAuthResponse))
 	internalResponse := httptest.NewRecorder()
-	spnegoInternalServerError(mechanism, internalResponse, "failure")
+	spnegoInternalServerError(ctx, mechanism, internalResponse, "failure")
 	require.Equal(t, http.StatusInternalServerError, internalResponse.Code)
 }
 
