@@ -71,20 +71,9 @@ func (context *SecurityContext) WrapEx(buffers []IOVBuffer) ([]byte, error) {
 	writeWrapHeader(encHeader, flags, wrapExEC, 0, context.sendSequence)
 
 	usage := context.sendSealUsage()
-	var encUsage [keyUsageByteSize + 1]byte
-	fillKeyUsageBytes(&encUsage, usage, encryptionKeyMarker)
-	ke, err := enctype.DeriveKey(context.key.KeyValue, encUsage[:])
+	ciphertext, err := context.encryptWrapExPlaintext(enctype, usage, cipherPlaintext)
 	if err != nil {
-		return nil, fmt.Errorf("derive RFC 4121 WrapEx encryption key: %w", err)
-	}
-	defer clear(ke)
-
-	_, ciphertext, err := enctype.EncryptData(ke, cipherPlaintext)
-	if err != nil {
-		return nil, fmt.Errorf("encrypt RFC 4121 WrapEx buffers: %w", err)
-	}
-	if len(ciphertext) != totalPlainLen {
-		return nil, fmt.Errorf("unexpected RFC 4121 WrapEx ciphertext length %d, want %d", len(ciphertext), totalPlainLen)
+		return nil, err
 	}
 	encConfounder := ciphertext[:confounderLen]
 	encSealed := ciphertext[confounderLen : confounderLen+sealedLen]
@@ -250,16 +239,41 @@ func assembleWrapExCiphertext(encConfounder []byte, buffers []IOVBuffer, sealedL
 	return ciphertext
 }
 
+func (context *SecurityContext) encryptWrapExPlaintext(
+	enctype etype.EType, usage uint32, plain []byte,
+) ([]byte, error) {
+	ke, ownedKe, err := context.resolveWrapExKey(
+		enctype, context.sendSealKe, usage, encryptionKeyMarker, "WrapEx encryption",
+	)
+	if err != nil {
+		return nil, err
+	}
+	if ownedKe {
+		defer clear(ke)
+	}
+
+	_, ciphertext, err := enctype.EncryptData(ke, plain)
+	if err != nil {
+		return nil, fmt.Errorf("encrypt RFC 4121 WrapEx buffers: %w", err)
+	}
+	if len(ciphertext) != len(plain) {
+		return nil, fmt.Errorf("unexpected RFC 4121 WrapEx ciphertext length %d, want %d", len(ciphertext), len(plain))
+	}
+	return ciphertext, nil
+}
+
 func (context *SecurityContext) decryptWrapExCiphertext(
 	enctype etype.EType, usage uint32, ciphertext []byte,
 ) ([]byte, error) {
-	var encUsage [keyUsageByteSize + 1]byte
-	fillKeyUsageBytes(&encUsage, usage, encryptionKeyMarker)
-	ke, err := enctype.DeriveKey(context.key.KeyValue, encUsage[:])
+	ke, ownedKe, err := context.resolveWrapExKey(
+		enctype, context.recvSealKe, usage, encryptionKeyMarker, "UnwrapEx decryption",
+	)
 	if err != nil {
-		return nil, fmt.Errorf("derive RFC 4121 UnwrapEx decryption key: %w", err)
+		return nil, err
 	}
-	defer clear(ke)
+	if ownedKe {
+		defer clear(ke)
+	}
 
 	plaintext, err := enctype.DecryptData(ke, ciphertext)
 	if err != nil {
@@ -330,6 +344,31 @@ func resolveWrapExRotation(rrc, ec, hmacLen int) (int, error) {
 	}
 }
 
+func (context *SecurityContext) cachedSealIntegrityKey(usage uint32) []byte {
+	if usage == context.sendSealUsage() {
+		return context.sendSealKi
+	}
+	if usage == context.receiveSealUsage() {
+		return context.recvSealKi
+	}
+	return nil
+}
+
+func (context *SecurityContext) resolveWrapExKey(
+	enctype etype.EType, cached []byte, usage uint32, marker byte, label string,
+) ([]byte, bool, error) {
+	if context.cachedKeyMatches(enctype, cached) {
+		return cached, false, nil
+	}
+	var usageBuf [keyUsageByteSize + 1]byte
+	fillKeyUsageBytes(&usageBuf, usage, marker)
+	derived, err := enctype.DeriveKey(context.key.KeyValue, usageBuf[:])
+	if err != nil {
+		return nil, false, fmt.Errorf("derive RFC 4121 %s key: %w", label, err)
+	}
+	return derived, true, nil
+}
+
 func (context *SecurityContext) computeWrapExMACRFC3962(
 	enctype etype.EType,
 	usage uint32,
@@ -338,13 +377,15 @@ func (context *SecurityContext) computeWrapExMACRFC3962(
 	plainSealed, ecFiller, encHeader []byte,
 	dst *[maxMACDigestSize]byte,
 ) ([]byte, error) {
-	var kiUsage [keyUsageByteSize + 1]byte
-	fillKeyUsageBytes(&kiUsage, usage, integrityKeyMarker)
-	ki, err := enctype.DeriveKey(context.key.KeyValue, kiUsage[:])
+	ki, ownedKi, err := context.resolveWrapExKey(
+		enctype, context.cachedSealIntegrityKey(usage), usage, integrityKeyMarker, "WrapEx integrity",
+	)
 	if err != nil {
-		return nil, fmt.Errorf("derive RFC 4121 WrapEx integrity key: %w", err)
+		return nil, err
 	}
-	defer clear(ki)
+	if ownedKi {
+		defer clear(ki)
+	}
 
 	mac := hmac.New(enctype.GetHashFunc(), ki)
 	mac.Write(confounder)
@@ -363,13 +404,15 @@ func (context *SecurityContext) computeWrapExMACRFC8009(
 	encSealed, encTail []byte,
 	dst *[maxMACDigestSize]byte,
 ) ([]byte, error) {
-	var kiUsage [keyUsageByteSize + 1]byte
-	fillKeyUsageBytes(&kiUsage, usage, integrityKeyMarker)
-	ki, err := enctype.DeriveKey(context.key.KeyValue, kiUsage[:])
+	ki, ownedKi, err := context.resolveWrapExKey(
+		enctype, context.cachedSealIntegrityKey(usage), usage, integrityKeyMarker, "WrapEx integrity",
+	)
 	if err != nil {
-		return nil, fmt.Errorf("derive RFC 4121 WrapEx integrity key: %w", err)
+		return nil, err
 	}
-	defer clear(ki)
+	if ownedKi {
+		defer clear(ki)
+	}
 
 	var zeroIV [16]byte
 	mac := hmac.New(enctype.GetHashFunc(), ki)

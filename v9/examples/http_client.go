@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -44,7 +43,7 @@ const (
 )
 
 func main() {
-	l := log.New(os.Stderr, "GOKRB5 Client: ", log.LstdFlags)
+	l := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
 	// defer profile.Start(profile.TraceProfile).Stop()
 	// Load the keytab
@@ -52,13 +51,15 @@ func main() {
 	kt := keytab.New()
 	err := kt.Unmarshal(kb)
 	if err != nil {
-		l.Fatalf("could not load client keytab: %v", err)
+		l.Error("could not load client keytab", "err", err)
+		os.Exit(1)
 	}
 
 	// Load the client krb5 config
 	conf, err := config.NewFromString(kRB5CONF)
 	if err != nil {
-		l.Fatalf("could not load krb5.conf: %v", err)
+		l.Error("could not load krb5.conf", "err", err)
+		os.Exit(1)
 	}
 	addr := os.Getenv("TEST_KDC_ADDR")
 	if addr != "" {
@@ -66,22 +67,25 @@ func main() {
 	}
 
 	// Create the client with the keytab
-	cl, err := client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, conf, client.Logger(slog.Default()), client.DisablePAReqEncPARep(true))
+	cl, err := client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, conf, client.Logger(l), client.DisablePAReqEncPARep(true))
 	if err != nil {
-		l.Fatalf("could not create client: %v", err)
+		l.Error("could not create client", "err", err)
+		os.Exit(1)
 	}
 
 	// Log in the client
 	err = cl.Login()
 	if err != nil {
-		l.Fatalf("could not login client: %v", err)
+		l.Error("could not login client", "err", err)
+		os.Exit(1)
 	}
 
 	// Form the request
 	url := "http://localhost" + port
 	r, err := http.NewRequest("GET", url, nil)
 	if err != nil {
-		l.Fatalf("could create request: %v", err)
+		l.Error("could not create request", "err", err)
+		os.Exit(1)
 	}
 
 	spnegoCl := spnego.NewClient(cl, nil, "HTTP/host.test.gokrb5")
@@ -89,11 +93,13 @@ func main() {
 	// Make the request
 	resp, err := spnegoCl.Do(r)
 	if err != nil {
-		l.Fatalf("error making request: %v", err)
+		l.Error("error making request", "err", err)
+		os.Exit(1)
 	}
 	b, err := io.ReadAll(resp.Body)
 	if err != nil {
-		l.Fatalf("error reading response body: %v", err)
+		l.Error("error reading response body", "err", err)
+		os.Exit(1)
 	}
 	fmt.Println(string(b))
 }

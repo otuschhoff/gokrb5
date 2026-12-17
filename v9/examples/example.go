@@ -8,7 +8,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
-	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -34,7 +33,8 @@ func main() {
 	c.LibDefaults.NoAddresses = true
 	cl, err := client.NewWithKeytab("testuser1", "TEST.GOKRB5", kt, c)
 	if err != nil {
-		log.Fatalf("could not create client: %v", err)
+		slog.Error("could not create client", "err", err)
+		os.Exit(1)
 	}
 	httpRequest(s.URL, cl)
 
@@ -45,26 +45,27 @@ func main() {
 	c.LibDefaults.NoAddresses = true
 	cl, err = client.NewWithKeytab("testuser2", "TEST.GOKRB5", kt, c)
 	if err != nil {
-		log.Fatalf("could not create client: %v", err)
+		slog.Error("could not create client", "err", err)
+		os.Exit(1)
 	}
 	httpRequest(s.URL, cl)
 }
 
 func httpRequest(url string, cl *client.Client) {
-	l := log.New(os.Stderr, "GOKRB5 Client: ", log.Ldate|log.Ltime|log.Lshortfile)
+	l := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
 	err := cl.Login()
 	if err != nil {
-		l.Printf("Error on AS_REQ: %v\n", err)
+		l.Error("AS_REQ failed", "err", err)
 	}
 	r, _ := http.NewRequest("GET", url, nil)
 	err = spnego.SetSPNEGOHeader(cl, r, "HTTP/host.test.gokrb5")
 	if err != nil {
-		l.Printf("Error setting client SPNEGO header: %v", err)
+		l.Error("setting client SPNEGO header failed", "err", err)
 	}
 	httpResp, err := http.DefaultClient.Do(r)
 	if err != nil {
-		l.Printf("Request error: %v\n", err)
+		l.Error("request failed", "err", err)
 	}
 	fmt.Fprintf(os.Stdout, "Response Code: %v\n", httpResp.StatusCode)
 	content, _ := io.ReadAll(httpResp.Body)

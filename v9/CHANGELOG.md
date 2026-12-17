@@ -1,5 +1,19 @@
 # Changelog
 
+## [v9.7.9] - 2026-12-17
+
+### Performance & Logging
+
+- **Cached `Ke`/`Ki` key reuse in `WrapEx`/`UnwrapEx`** (`v9/gssapi`):
+  - Reused pre-derived `sendSealKe`/`sendSealKi` and `recvSealKe`/`recvSealKi`
+    keys in `WrapEx`, `decryptWrapExCiphertext`, `computeWrapExMACRFC3962`, and
+    `computeWrapExMACRFC8009` via `resolveWrapExKey`, and extracted
+    `encryptWrapExPlaintext` to keep cognitive complexity low.
+- **Consistent `log/slog` usage in examples** (`v9/examples`):
+  - Migrated remaining stdlib `log` usages across `example.go`,
+    `example_ad.go`, `http_client.go`, `http_server.go`, and
+    `long_running_client.go` to `log/slog`.
+
 ## [v9.7.8] - 2026-12-17
 
 ### Lint & Code Quality

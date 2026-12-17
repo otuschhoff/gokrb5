@@ -7,9 +7,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/http"
+	"os"
 
 	"github.com/gorilla/sessions"
 
@@ -40,7 +40,10 @@ func main() {
 	mux.Handle("/", spnego.SPNEGOKRB5Authenticate(th, kt, service.Logger(slog.Default()), service.SessionManager(NewSessionMgr("gokrb5"))))
 
 	// Start up the web server
-	log.Fatal(http.ListenAndServe(port, mux))
+	if err := http.ListenAndServe(port, mux); err != nil {
+		slog.Error("HTTP server failed", "err", err)
+		os.Exit(1)
+	}
 }
 
 // Simple application specific handler

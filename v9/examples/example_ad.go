@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -29,35 +28,36 @@ func main() {
 	s := httpServer()
 	defer s.Close()
 	fmt.Printf("Listening on %s\n", s.URL)
-	l := log.New(os.Stderr, "GOKRB5 Client: ", log.Ldate|log.Ltime|log.Lshortfile)
+	l := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
 	b, _ := hex.DecodeString(testdata.KEYTAB_TESTUSER1_USER_GOKRB5)
 	kt := keytab.New()
 	kt.Unmarshal(b)
 	c, _ := config.NewFromString(testdata.KRB5_CONF)
-	cl, err := client.NewWithKeytab("testuser1", "USER.GOKRB5", kt, c, client.DisablePAReqEncPARep(true), client.Logger(slog.Default()))
+	cl, err := client.NewWithKeytab("testuser1", "USER.GOKRB5", kt, c, client.DisablePAReqEncPARep(true), client.Logger(l))
 	if err != nil {
-		l.Fatalf("could not create client: %v", err)
+		l.Error("could not create client", "err", err)
+		os.Exit(1)
 	}
-	httpRequest(s.URL, cl)
+	httpRequest(s.URL, cl, l)
 
 	b, _ = hex.DecodeString(testdata.KEYTAB_TESTUSER2_USER_GOKRB5)
 	kt = keytab.New()
 	kt.Unmarshal(b)
 	c, _ = config.NewFromString(testdata.KRB5_CONF)
-	cl, err = client.NewWithKeytab("testuser2", "USER.GOKRB5", kt, c, client.DisablePAReqEncPARep(true), client.Logger(slog.Default()))
+	cl, err = client.NewWithKeytab("testuser2", "USER.GOKRB5", kt, c, client.DisablePAReqEncPARep(true), client.Logger(l))
 	if err != nil {
-		l.Fatalf("could not create client: %v", err)
+		l.Error("could not create client", "err", err)
+		os.Exit(1)
 	}
-	httpRequest(s.URL, cl)
+	httpRequest(s.URL, cl, l)
 }
 
-func httpRequest(url string, cl *client.Client) {
-	l := log.New(os.Stderr, "GOKRB5 Client: ", log.Ldate|log.Ltime|log.Lshortfile)
-
+func httpRequest(url string, cl *client.Client, l *slog.Logger) {
 	err := cl.Login()
 	if err != nil {
-		l.Fatalf("Error on AS_REQ: %v\n", err)
+		l.Error("AS_REQ failed", "err", err)
+		os.Exit(1)
 	}
 
 	spnegoCl := spnego.NewClient(cl, nil, "HTTP/host.res.gokrb5")
@@ -66,7 +66,8 @@ func httpRequest(url string, cl *client.Client) {
 	r, _ := http.NewRequest("GET", url, nil)
 	httpResp, err := spnegoCl.Do(r)
 	if err != nil {
-		l.Fatalf("error making request: %v", err)
+		l.Error("error making request", "err", err)
+		os.Exit(1)
 	}
 	fmt.Fprintf(os.Stdout, "Response Code: %v\n", httpResp.StatusCode)
 	content, _ := io.ReadAll(httpResp.Body)
@@ -75,7 +76,8 @@ func httpRequest(url string, cl *client.Client) {
 	// Make the request again which should use the session
 	httpResp, err = spnegoCl.Do(r)
 	if err != nil {
-		l.Fatalf("error making request: %v", err)
+		l.Error("error making request", "err", err)
+		os.Exit(1)
 	}
 	fmt.Fprintf(os.Stdout, "Response Code: %v\n", httpResp.StatusCode)
 	content, _ = io.ReadAll(httpResp.Body)
