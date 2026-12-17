@@ -21,7 +21,9 @@ func (kt *Keytab) Read(r io.Reader) error {
 
 // Marshal keytab into byte slice
 func (kt *Keytab) Marshal() ([]byte, error) {
-	b := []byte{keytabFirstByte, kt.version}
+	b := make([]byte, 2, 2+len(kt.Entries)*64)
+	b[0] = keytabFirstByte
+	b[1] = kt.version
 	endian := kt.byteOrder
 	if endian == nil || kt.version == keytabVersion2 {
 		endian = binary.BigEndian

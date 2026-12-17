@@ -67,8 +67,9 @@ func SPNEGOKRB5Authenticate(inner http.Handler, kt *keytab.Keytab, settings ...s
 	handlerSettings := make([]service.Option, 0, len(settings)+1)
 	handlerSettings = append(handlerSettings, service.ReplayCache(service.NewReplayCache(0)))
 	handlerSettings = append(handlerSettings, settings...)
+	baseSettings := service.NewSettings(kt, handlerSettings...)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		spnego := kerberosServiceForRequest(r.RemoteAddr, kt, handlerSettings)
+		spnego := kerberosServiceForRequest(r.RemoteAddr, baseSettings)
 		id, err := getSessionCredentials(spnego, r)
 		if err == nil && id.Authenticated() {
 			// There is an established session so bypass auth and serve
@@ -89,15 +90,20 @@ func SPNEGOKRB5Authenticate(inner http.Handler, kt *keytab.Keytab, settings ...s
 	})
 }
 
-func kerberosServiceForRequest(addr string, kt *keytab.Keytab, settings []service.Option) *SPNEGO {
+func kerberosServiceForRequest(addr string, base *service.Settings) *SPNEGO {
+	spnego := new(SPNEGO)
 	h, err := types.GetHostAddress(addr)
 	if err != nil {
-		spnego := NewAcceptor(kt, settings...)
+		spnego.serviceSettings = base
 		spnego.Log("%s - SPNEGO could not parse client address: %v", addr, err)
 		return spnego
 	}
-	// Explicit settings can override the address derived from the request.
-	return NewAcceptor(kt, append([]service.Option{service.ClientAddress(h)}, settings...)...)
+	if len(base.ClientAddress().Address) > 0 {
+		spnego.serviceSettings = base
+		return spnego
+	}
+	spnego.serviceSettings = base.CloneWithClientAddress(h)
+	return spnego
 }
 
 func acceptKerberosRequest(

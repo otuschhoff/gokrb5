@@ -72,6 +72,33 @@ func NewSettings(kt *keytab.Keytab, settings ...Option) *Settings {
 	return s
 }
 
+// CloneWithClientAddress returns a shallow copy of s with its client address
+// set to addr when s does not already have an explicit client address. The
+// shared replay store is initialized and reused across clones.
+func (s *Settings) CloneWithClientAddress(addr types.HostAddress) *Settings {
+	store := s.ReplayCache()
+	cAddr := s.cAddr
+	if len(cAddr.Address) == 0 {
+		cAddr = addr
+	}
+	return &Settings{
+		Keytab:             s.Keytab,
+		ktprinc:            s.ktprinc,
+		sname:              s.sname,
+		requireHostAddr:    s.requireHostAddr,
+		disablePACDecoding: s.disablePACDecoding,
+		cAddr:              cAddr,
+		maxClockSkew:       s.maxClockSkew,
+		logger:             s.logger,
+		sessionMgr:         s.sessionMgr,
+		extendedProtection: s.extendedProtection,
+		channelBindings:    s.channelBindings,
+		servicePrincipals:  s.servicePrincipals,
+		replayStore:        store,
+		ticketKeyProvider:  s.ticketKeyProvider,
+	}
+}
+
 // ReplayCache configures the [ReplayStore] used by [VerifyAPREQ].
 // If not set, Settings lazily creates an owned in-memory [Cache].
 func ReplayCache(store ReplayStore) Option {

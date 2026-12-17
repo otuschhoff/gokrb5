@@ -151,11 +151,16 @@ func (context *SecurityContext) UnwrapSplit(header, payload []byte) ([]byte, boo
 	if err != nil {
 		return nil, false, err
 	}
-	defer clear(message)
 	context.commitReceiveSequence(binary.BigEndian.Uint64(wireHeader[wrapSeqOffset:HdrLen]))
+	if confidential {
+		// message is a freshly decrypted plaintext slice; clear only the stripped
+		// trailing encrypted header/EC bytes and return it without an extra copy.
+		clear(message[len(message):cap(message)])
+		return message, true, nil
+	}
 	out := make([]byte, len(message))
 	copy(out, message)
-	return out, confidential, nil
+	return out, false, nil
 }
 
 func validateSplitWrapHeaderLen(headerLen int, confidential bool, ec, confounderLen, hmacLen int) error {

@@ -2,6 +2,7 @@ package pkinit
 
 import (
 	"bytes"
+	"context"
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/pem"
@@ -58,6 +59,16 @@ type CertificateChainPolicy struct {
 // ValidateCertificateChain verifies a CMS signer against configured trust
 // anchors without imposing PKINIT KDC EKU or name requirements.
 func ValidateCertificateChain(signed *VerifiedSignedData, policy CertificateChainPolicy) ([]*x509.Certificate, error) {
+	return ValidateCertificateChainContext(context.Background(), signed, policy)
+}
+
+// ValidateCertificateChainContext verifies a CMS signer against configured
+// trust anchors, using ctx for any OCSP or CRL HTTP revocation requests.
+func ValidateCertificateChainContext(
+	ctx context.Context,
+	signed *VerifiedSignedData,
+	policy CertificateChainPolicy,
+) ([]*x509.Certificate, error) {
 	if signed == nil || signed.Signer == nil || policy.Roots == nil {
 		return nil, errors.New("PKINIT signer and trust anchors are required")
 	}
@@ -84,7 +95,7 @@ func ValidateCertificateChain(signed *VerifiedSignedData, policy CertificateChai
 		return nil, fmt.Errorf("verify PKINIT certificate chain: %w", err)
 	}
 	chain := chains[0]
-	if err := checkChainRevocation(chain, policy); err != nil {
+	if err := checkChainRevocation(ctx, chain, policy); err != nil {
 		return nil, err
 	}
 	return chain, nil
@@ -92,7 +103,17 @@ func ValidateCertificateChain(signed *VerifiedSignedData, policy CertificateChai
 
 // ValidateKDCCertificate validates the signer and returns its verified chain.
 func ValidateKDCCertificate(signed *VerifiedSignedData, policy KDCCertificatePolicy) ([]*x509.Certificate, error) {
-	chains, err := ValidateCertificateChain(signed, CertificateChainPolicy{
+	return ValidateKDCCertificateContext(context.Background(), signed, policy)
+}
+
+// ValidateKDCCertificateContext validates the signer and returns its verified
+// chain, using ctx for any OCSP or CRL HTTP revocation requests.
+func ValidateKDCCertificateContext(
+	ctx context.Context,
+	signed *VerifiedSignedData,
+	policy KDCCertificatePolicy,
+) ([]*x509.Certificate, error) {
+	chains, err := ValidateCertificateChainContext(ctx, signed, CertificateChainPolicy{
 		Roots: policy.Roots, Intermediates: policy.Intermediates,
 		RequireRevocation: policy.RequireRevocation, CurrentTime: policy.CurrentTime,
 		HTTPClient: policy.HTTPClient,
@@ -148,14 +169,18 @@ func validateKDCName(certificate *x509.Certificate, hostname, realm string) erro
 	return fmt.Errorf("PKINIT KDC certificate does not identify %s", hostname)
 }
 
-func checkChainRevocation(chain []*x509.Certificate, policy CertificateChainPolicy) error {
+func checkChainRevocation(ctx context.Context, chain []*x509.Certificate, policy CertificateChainPolicy) error {
 	client := policy.HTTPClient
 	if client == nil {
-		client = new(http.Client)
-		client.Timeout = defaultRevocationTimeout
+		client = &http.Client{
+			Timeout: defaultRevocationTimeout,
+			CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
 	}
 	for index := 0; index+1 < len(chain); index++ {
-		if err := checkCertificateRevocation(client, chain[index], chain[index+1], policy); err != nil {
+		if err := checkCertificateRevocation(ctx, client, chain[index], chain[index+1], policy); err != nil {
 			return err
 		}
 	}
@@ -163,18 +188,19 @@ func checkChainRevocation(chain []*x509.Certificate, policy CertificateChainPoli
 }
 
 func checkCertificateRevocation(
+	ctx context.Context,
 	client *http.Client,
 	certificate, issuer *x509.Certificate,
 	policy CertificateChainPolicy,
 ) error {
-	checked, err := checkOCSP(client, certificate, issuer, policy.CurrentTime)
+	checked, err := checkOCSP(ctx, client, certificate, issuer, policy.CurrentTime)
 	if err != nil && policy.RequireRevocation {
 		return err
 	}
 	if err == nil && checked {
 		return nil
 	}
-	checked, err = checkCRLs(client, certificate, issuer, policy.CurrentTime)
+	checked, err = checkCRLs(ctx, client, certificate, issuer, policy.CurrentTime)
 	if !policy.RequireRevocation {
 		return nil
 	}
@@ -184,7 +210,12 @@ func checkCertificateRevocation(
 	return fmt.Errorf("PKINIT revocation status is unavailable for %q", certificate.Subject)
 }
 
-func checkOCSP(client *http.Client, certificate, issuer *x509.Certificate, now time.Time) (bool, error) {
+func checkOCSP(
+	ctx context.Context,
+	client *http.Client,
+	certificate, issuer *x509.Certificate,
+	now time.Time,
+) (bool, error) {
 	if len(certificate.OCSPServer) == 0 {
 		return false, nil
 	}
@@ -193,7 +224,10 @@ func checkOCSP(client *http.Client, certificate, issuer *x509.Certificate, now t
 		return false, fmt.Errorf("create PKINIT OCSP request: %w", err)
 	}
 	for _, endpoint := range certificate.OCSPServer {
-		body, ok := fetchOCSPResponse(client, endpoint, requestDER)
+		if ctx.Err() != nil {
+			return false, fmt.Errorf("PKINIT OCSP check cancelled: %w", ctx.Err())
+		}
+		body, ok := fetchOCSPResponse(ctx, client, endpoint, requestDER)
 		if !ok {
 			continue
 		}
@@ -220,11 +254,11 @@ func isHTTPRevocationEndpoint(endpoint string) bool {
 	return strings.EqualFold(parsed.Scheme, "http") || strings.EqualFold(parsed.Scheme, "https")
 }
 
-func fetchOCSPResponse(client *http.Client, endpoint string, requestDER []byte) ([]byte, bool) {
+func fetchOCSPResponse(ctx context.Context, client *http.Client, endpoint string, requestDER []byte) ([]byte, bool) {
 	if !isHTTPRevocationEndpoint(endpoint) {
 		return nil, false
 	}
-	request, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(requestDER))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(requestDER))
 	if err != nil {
 		return nil, false
 	}
@@ -240,15 +274,27 @@ func fetchOCSPResponse(client *http.Client, endpoint string, requestDER []byte) 
 	return body, true
 }
 
-func checkCRLs(client *http.Client, certificate, issuer *x509.Certificate, now time.Time) (bool, error) {
+func checkCRLs(
+	ctx context.Context,
+	client *http.Client,
+	certificate, issuer *x509.Certificate,
+	now time.Time,
+) (bool, error) {
 	if len(certificate.CRLDistributionPoints) == 0 {
 		return false, nil
 	}
 	for _, endpoint := range certificate.CRLDistributionPoints {
+		if ctx.Err() != nil {
+			return false, fmt.Errorf("PKINIT CRL check cancelled: %w", ctx.Err())
+		}
 		if !isHTTPRevocationEndpoint(endpoint) {
 			continue
 		}
-		response, err := client.Get(endpoint) //nolint:bodyclose // readRevocationBody owns and closes the body on every path.
+		request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+		if err != nil {
+			continue
+		}
+		response, err := client.Do(request) //nolint:bodyclose // readRevocationBody owns and closes the body on every path.
 		if err != nil {
 			continue
 		}

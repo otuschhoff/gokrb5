@@ -1,5 +1,30 @@
 # Changelog
 
+## [v9.7.3] - 2026-12-17
+
+### Concurrency, Security & Performance
+
+- **Sharded replay cache & middleware settings reuse** (`v9/service`,
+  `v9/spnego`):
+  - Sharded `service.NewReplayCache` and `service.NewReplayCacheWithLimit`
+    across 32 FNV-1a buckets (for unbounded caches or limits >= 32) to reduce
+    lock contention under concurrent Kerberos/SPNEGO authentication.
+  - Added `(*service.Settings).CloneWithClientAddress` and pre-built the base
+    `*service.Settings` once in `spnego.SPNEGOKRB5Authenticate` instead of
+    rebuilding options per HTTP request.
+- **PKINIT revocation context propagation & redirect hardening** (`v9/pkinit`):
+  - Added `ValidateCertificateChainContext` and `ValidateKDCCertificateContext`
+    and threaded `context.Context` into OCSP and CRL HTTP fetches via
+    `http.NewRequestWithContext`.
+  - Disabled HTTP redirects on the default revocation `http.Client`.
+  - Replaced redundant `asn1.Unmarshal(cert.Raw, ...)` in
+    `matchSignerCertificate` with `asn1.RawValue{FullBytes: cert.Raw}`.
+- **GSS-API & keytab allocation reductions** (`v9/gssapi`, `v9/keytab`):
+  - Eliminated the duplicate plaintext allocation and copy in confidential
+    `(*gssapi.SecurityContext).UnwrapSplit` (clearing stripped tail bytes in
+    place) and documented `cachedKeyMatches`.
+  - Pre-sized the output slice in `(*keytab.Keytab).Marshal`.
+
 ## [v9.7.2] - 2026-12-17
 
 ### Concurrency, Security & Performance

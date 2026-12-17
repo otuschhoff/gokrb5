@@ -17,19 +17,29 @@ type ReplayStore interface {
 	IsReplay(sname types.PrincipalName, a types.Authenticator) bool
 }
 
-const defaultReplayCacheMaxEntries = 65536
+const (
+	defaultReplayCacheMaxEntries = 65536
+	replayShardCount             = 32
+	fnvOffset32                  = 2166136261
+	fnvPrime32                   = 16777619
+)
 
-// Cache is an in-memory [ReplayStore] tracking authenticators keyed by client
-// principal, realm, service principal, and authenticator timestamp.
-type Cache struct {
+type replayShard struct {
 	entries      map[replayCacheClient]clientEntries
 	order        *list.List
 	mux          sync.Mutex
 	maxEntries   int
 	totalEntries int
-	stopCh       chan struct{}
-	doneCh       chan struct{}
-	closeOnce    sync.Once
+}
+
+// Cache is an in-memory [ReplayStore] tracking authenticators keyed by client
+// principal, realm, service principal, and authenticator timestamp.
+type Cache struct {
+	replayShard
+	shards    []replayShard
+	stopCh    chan struct{}
+	doneCh    chan struct{}
+	closeOnce sync.Once
 }
 
 type replayOrderEntry struct {
@@ -97,8 +107,21 @@ func NewReplayCache(d time.Duration) *Cache {
 // maxEntries <= 0, the cache size is unbounded.
 func NewReplayCacheWithLimit(d time.Duration, maxEntries int) *Cache {
 	c := &Cache{
-		entries:    make(map[replayCacheClient]clientEntries),
-		maxEntries: maxEntries,
+		replayShard: replayShard{
+			entries:    make(map[replayCacheClient]clientEntries),
+			maxEntries: maxEntries,
+		},
+	}
+	if maxEntries <= 0 || maxEntries >= replayShardCount {
+		perShard := 0
+		if maxEntries > 0 {
+			perShard = maxEntries / replayShardCount
+		}
+		c.shards = make([]replayShard, replayShardCount)
+		for i := range c.shards {
+			c.shards[i].entries = make(map[replayCacheClient]clientEntries)
+			c.shards[i].maxEntries = perShard
+		}
 	}
 	if d > 0 {
 		c.stopCh = make(chan struct{})
@@ -106,6 +129,24 @@ func NewReplayCacheWithLimit(d time.Duration, maxEntries int) *Cache {
 		go c.cleanupLoop(d)
 	}
 	return c
+}
+
+func (c *Cache) shardFor(client replayCacheClient) *replayShard {
+	if len(c.shards) == 0 {
+		return &c.replayShard
+	}
+	h := uint32(fnvOffset32)
+	for i := range len(client.name) {
+		h ^= uint32(client.name[i])
+		h *= fnvPrime32
+	}
+	h ^= 0
+	h *= fnvPrime32
+	for i := range len(client.realm) {
+		h ^= uint32(client.realm[i])
+		h *= fnvPrime32
+	}
+	return &c.shards[int(h%uint32(len(c.shards)))] // #nosec G115 -- len(c.shards) is replayShardCount (32).
 }
 
 func (c *Cache) cleanupLoop(d time.Duration) {
@@ -138,69 +179,80 @@ func (c *Cache) Close() error {
 // AddEntry adds an entry to the Cache.
 func (c *Cache) AddEntry(sname types.PrincipalName, a types.Authenticator) {
 	client, key := replayCacheKeys(sname, a)
-	c.mux.Lock()
-	defer c.mux.Unlock()
-	c.addEntryWithKeysLocked(client, key)
+	s := c.shardFor(client)
+	s.mux.Lock()
+	defer s.mux.Unlock()
+	s.addEntryWithKeysLocked(client, key)
 }
 
 // ClearOldEntries clears entries from the Cache that are older than the duration provided.
 func (c *Cache) ClearOldEntries(d time.Duration) {
-	c.mux.Lock()
-	defer c.mux.Unlock()
 	now := time.Now().UTC()
-	if c.order != nil {
-		c.clearOrderedEntriesLocked(now, d)
+	if len(c.shards) == 0 {
+		c.clearOldEntries(now, d)
 		return
 	}
-	c.clearUnorderedEntriesLocked(now, d)
+	for i := range c.shards {
+		c.shards[i].clearOldEntries(now, d)
+	}
 }
 
-func (c *Cache) clearOrderedEntriesLocked(now time.Time, d time.Duration) {
-	for front := c.order.Front(); front != nil; {
+func (s *replayShard) clearOldEntries(now time.Time, d time.Duration) {
+	s.mux.Lock()
+	defer s.mux.Unlock()
+	if s.order != nil {
+		s.clearOrderedEntriesLocked(now, d)
+		return
+	}
+	s.clearUnorderedEntriesLocked(now, d)
+}
+
+func (s *replayShard) clearOrderedEntriesLocked(now time.Time, d time.Duration) {
+	for front := s.order.Front(); front != nil; {
 		next := front.Next()
-		if !c.pruneOrderedElementLocked(front, now, d) {
+		if !s.pruneOrderedElementLocked(front, now, d) {
 			break
 		}
 		front = next
 	}
 }
 
-func (c *Cache) pruneOrderedElementLocked(elem *list.Element, now time.Time, d time.Duration) bool {
+func (s *replayShard) pruneOrderedElementLocked(elem *list.Element, now time.Time, d time.Duration) bool {
 	ref, ok := elem.Value.(replayOrderEntry)
 	if !ok {
-		c.order.Remove(elem)
+		s.order.Remove(elem)
 		return true
 	}
-	ce, exists := c.entries[ref.client]
+	ce, exists := s.entries[ref.client]
 	entry, keyExists := ce.replayMap[ref.key]
 	if !exists || !keyExists {
-		c.order.Remove(elem)
+		s.order.Remove(elem)
 		return true
 	}
 	if now.Sub(entry.presentedTime) <= d {
 		return false
 	}
-	c.order.Remove(elem)
-	c.removeReplayKeyLocked(ref.client, ref.key)
+	s.order.Remove(elem)
+	s.removeReplayKeyLocked(ref.client, ref.key)
 	return true
 }
 
-func (c *Cache) clearUnorderedEntriesLocked(now time.Time, d time.Duration) {
-	for ke, ce := range c.entries {
+func (s *replayShard) clearUnorderedEntriesLocked(now time.Time, d time.Duration) {
+	for ke, ce := range s.entries {
 		for k, e := range ce.replayMap {
 			if now.Sub(e.presentedTime) > d {
 				delete(ce.replayMap, k)
-				c.totalEntries--
+				s.totalEntries--
 			}
 		}
 		if len(ce.replayMap) == 0 {
-			delete(c.entries, ke)
+			delete(s.entries, ke)
 		}
 	}
 }
 
-func (c *Cache) removeReplayKeyLocked(client replayCacheClient, key replayCacheKey) {
-	ce, exists := c.entries[client]
+func (s *replayShard) removeReplayKeyLocked(client replayCacheClient, key replayCacheKey) {
+	ce, exists := s.entries[client]
 	if !exists {
 		return
 	}
@@ -208,55 +260,56 @@ func (c *Cache) removeReplayKeyLocked(client replayCacheClient, key replayCacheK
 		return
 	}
 	delete(ce.replayMap, key)
-	c.totalEntries--
+	s.totalEntries--
 	if len(ce.replayMap) == 0 {
-		delete(c.entries, client)
+		delete(s.entries, client)
 	}
 }
 
 // IsReplay reports whether the authenticator is already tracked and records it if not.
 func (c *Cache) IsReplay(sname types.PrincipalName, a types.Authenticator) bool {
 	client, key := replayCacheKeys(sname, a)
-	c.mux.Lock()
-	defer c.mux.Unlock()
-	if ce, ok := c.entries[client]; ok {
+	s := c.shardFor(client)
+	s.mux.Lock()
+	defer s.mux.Unlock()
+	if ce, ok := s.entries[client]; ok {
 		if _, found := ce.replayMap[key]; found {
 			return true
 		}
 	}
-	c.addEntryWithKeysLocked(client, key)
+	s.addEntryWithKeysLocked(client, key)
 	return false
 }
 
-func (c *Cache) addEntryWithKeysLocked(client replayCacheClient, key replayCacheKey) {
-	if c.entries == nil {
-		c.entries = make(map[replayCacheClient]clientEntries)
+func (s *replayShard) addEntryWithKeysLocked(client replayCacheClient, key replayCacheKey) {
+	if s.entries == nil {
+		s.entries = make(map[replayCacheClient]clientEntries)
 	}
-	if c.order == nil {
-		c.order = list.New()
+	if s.order == nil {
+		s.order = list.New()
 	}
-	ce, clientExists := c.entries[client]
+	ce, clientExists := s.entries[client]
 	existing, keyExists := ce.replayMap[key]
-	if !keyExists && c.maxEntries > 0 && c.totalEntries >= c.maxEntries {
-		c.evictOldestLocked()
-		ce, clientExists = c.entries[client]
+	if !keyExists && s.maxEntries > 0 && s.totalEntries >= s.maxEntries {
+		s.evictOldestLocked()
+		ce, clientExists = s.entries[client]
 	}
 	now := time.Now().UTC()
 	var elem *list.Element
 	if keyExists && existing.elem != nil {
-		c.order.MoveToBack(existing.elem)
+		s.order.MoveToBack(existing.elem)
 		elem = existing.elem
 	} else {
-		elem = c.order.PushBack(replayOrderEntry{client: client, key: key})
+		elem = s.order.PushBack(replayOrderEntry{client: client, key: key})
 	}
 	if clientExists {
 		ce.replayMap[key] = replayCacheEntry{
 			presentedTime: now,
 			elem:          elem,
 		}
-		c.entries[client] = ce
+		s.entries[client] = ce
 	} else {
-		c.entries[client] = clientEntries{
+		s.entries[client] = clientEntries{
 			replayMap: map[replayCacheKey]replayCacheEntry{
 				key: {
 					presentedTime: now,
@@ -266,23 +319,23 @@ func (c *Cache) addEntryWithKeysLocked(client replayCacheClient, key replayCache
 		}
 	}
 	if !keyExists {
-		c.totalEntries++
+		s.totalEntries++
 	}
 }
 
-func (c *Cache) evictOldestLocked() {
-	if c.order == nil {
+func (s *replayShard) evictOldestLocked() {
+	if s.order == nil {
 		return
 	}
-	for front := c.order.Front(); front != nil; {
+	for front := s.order.Front(); front != nil; {
 		next := front.Next()
-		c.order.Remove(front)
+		s.order.Remove(front)
 		ref, ok := front.Value.(replayOrderEntry)
 		if !ok {
 			front = next
 			continue
 		}
-		ce, exists := c.entries[ref.client]
+		ce, exists := s.entries[ref.client]
 		if !exists {
 			front = next
 			continue
@@ -292,9 +345,9 @@ func (c *Cache) evictOldestLocked() {
 			continue
 		}
 		delete(ce.replayMap, ref.key)
-		c.totalEntries--
+		s.totalEntries--
 		if len(ce.replayMap) == 0 {
-			delete(c.entries, ref.client)
+			delete(s.entries, ref.client)
 		}
 		return
 	}

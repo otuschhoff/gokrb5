@@ -1,6 +1,7 @@
 package pkinit
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -136,13 +137,19 @@ func TestCheckOCSP(t *testing.T) {
 	signer.OCSPServer = []string{server.URL}
 
 	responseDER = mustOCSPResponse(t, root, signer, rootKey, ocsp.Good, now)
-	checked, err := checkOCSP(server.Client(), signer, root, now)
+	checked, err := checkOCSP(context.Background(), server.Client(), signer, root, now)
 	require.NoError(t, err)
 	require.True(t, checked)
 
 	responseDER = mustOCSPResponse(t, root, signer, rootKey, ocsp.Revoked, now)
-	checked, err = checkOCSP(server.Client(), signer, root, now)
+	checked, err = checkOCSP(context.Background(), server.Client(), signer, root, now)
 	require.ErrorContains(t, err, "revoked")
+	require.False(t, checked)
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	checked, err = checkOCSP(cancelled, server.Client(), signer, root, now)
+	require.ErrorIs(t, err, context.Canceled)
 	require.False(t, checked)
 }
 
@@ -157,7 +164,7 @@ func TestCheckCRLs(t *testing.T) {
 	signer.CRLDistributionPoints = []string{server.URL}
 
 	responseDER = mustCRL(t, root, rootKey, now, nil)
-	checked, err := checkCRLs(server.Client(), signer, root, now)
+	checked, err := checkCRLs(context.Background(), server.Client(), signer, root, now)
 	require.NoError(t, err)
 	require.True(t, checked)
 
@@ -165,8 +172,14 @@ func TestCheckCRLs(t *testing.T) {
 	entry.SerialNumber = signer.SerialNumber
 	entry.RevocationTime = now.Add(-time.Minute)
 	responseDER = mustCRL(t, root, rootKey, now, []x509.RevocationListEntry{entry})
-	checked, err = checkCRLs(server.Client(), signer, root, now)
+	checked, err = checkCRLs(context.Background(), server.Client(), signer, root, now)
 	require.ErrorContains(t, err, "revoked")
+	require.False(t, checked)
+
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+	checked, err = checkCRLs(cancelled, server.Client(), signer, root, now)
+	require.ErrorIs(t, err, context.Canceled)
 	require.False(t, checked)
 }
 
@@ -182,14 +195,14 @@ func TestCheckCRLsPEMAndIssuerKeyUsage(t *testing.T) {
 	signer.CRLDistributionPoints = []string{server.URL}
 
 	// PEM-encoded CRL signed by a CA with KeyUsageCRLSign succeeds.
-	checked, err := checkCRLs(server.Client(), signer, root, now)
+	checked, err := checkCRLs(context.Background(), server.Client(), signer, root, now)
 	require.NoError(t, err)
 	require.True(t, checked)
 
 	// RFC 5280: issuer without KeyUsageCRLSign must be rejected by CheckSignatureFrom.
 	issuer := *root
 	issuer.KeyUsage = x509.KeyUsageCertSign
-	checked, err = checkCRLs(server.Client(), signer, &issuer, now)
+	checked, err = checkCRLs(context.Background(), server.Client(), signer, &issuer, now)
 	require.Error(t, err)
 	require.False(t, checked)
 }

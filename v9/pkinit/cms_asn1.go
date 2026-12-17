@@ -464,11 +464,10 @@ func matchSignerCertificate(chain []*x509.Certificate, signer crypto.Signer) (*x
 		if cert == nil {
 			continue
 		}
-		var rawCert asn1.RawValue
-		if _, uerr := asn1.Unmarshal(cert.Raw, &rawCert); uerr != nil {
-			return nil, nil, fmt.Errorf("parse signer chain certificate: %w", uerr)
+		if len(cert.Raw) == 0 {
+			return nil, nil, errors.New("signer chain certificate has empty DER encoding")
 		}
-		rawCerts = append(rawCerts, rawCert)
+		rawCerts = append(rawCerts, asn1.RawValue{FullBytes: cert.Raw})
 		certPubDER, merr := x509.MarshalPKIXPublicKey(cert.PublicKey)
 		if merr != nil {
 			return nil, nil, fmt.Errorf("marshal chain certificate public key: %w", merr)

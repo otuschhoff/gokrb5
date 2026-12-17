@@ -247,6 +247,10 @@ func (context *SecurityContext) activeEtype(op string) (etype.EType, error) {
 	return enctype, nil
 }
 
+// cachedKeyMatches reports whether the pre-derived checksum key can be reused
+// for the current session key. It validates context.key.KeyValue's length
+// (rather than derived's length, which is 24 bytes for AES256-SHA384) so
+// callers/tests mutating context.key.KeyValue fall back to live derivation.
 func (context *SecurityContext) cachedKeyMatches(enctype etype.EType, derived []byte) bool {
 	if len(derived) == 0 {
 		return false
