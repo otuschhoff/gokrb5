@@ -1,5 +1,26 @@
 # Changelog
 
+## [v9.7.5] - 2026-12-17
+
+### Concurrency, Security & Context Control
+
+- **Ticket cache key isolation & bounds** (`v9/client`):
+  - Cloned `SessionKey.KeyValue` and `Ticket.DecryptedEncPart.Key.KeyValue` on
+    both cache insertion and lookup in `v9/client/cache.go` so concurrent
+    eviction or `(*Client).Destroy()` cannot race with active callers.
+  - Bounded the service ticket cache to `4096` entries and purged expired
+    entries on miss in `getCachedTicketContext` when past `RenewTill`.
+- **Isolated DNS SRV cache on config clone** (`v9/config`):
+  - Initialized a fresh `srvCache` in `(*Config).Clone()` so cloned
+    configurations do not share mutable SRV cache state with their parent.
+- **Signal-aware cancellation & cleanup in `gokinit`** (`v9/cmd/gokinit`,
+  `v9/credentials`):
+  - Wired `signal.NotifyContext` (`SIGINT`/`SIGTERM`) in `gokinit`, threaded
+    `context.Context` into `LoginWithOptionsContext`, `ChangePasswdContext`,
+    `LoadCCacheContext`, and `RenewContext`, and added `defer cl.Destroy()`.
+  - Checked `ctx.Err()` per entry during `DIR:` credential cache directory
+    listing (`listDirCCachesContext`).
+
 ## [v9.7.4] - 2026-12-17
 
 ### Concurrency, Security & Performance

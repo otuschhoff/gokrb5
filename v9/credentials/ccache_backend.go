@@ -275,7 +275,7 @@ func ListCCachesContext(ctx context.Context, name string) ([]string, error) {
 	case CCacheSchemeMemory:
 		return listMemoryCCaches(), nil
 	case CCacheSchemeDir:
-		return listDirCCaches(ref.Residual)
+		return listDirCCachesContext(ctx, ref.Residual)
 	case CCacheSchemeKCM:
 		return listKCMCCachesContext(ctx)
 	case CCacheSchemeKeyring:

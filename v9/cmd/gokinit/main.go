@@ -4,6 +4,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/x509"
 	"encoding/pem"
 	"errors"
@@ -11,8 +12,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/client"
@@ -79,10 +82,16 @@ type initOptions struct {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(runContext(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runContext(context.Background(), args, stdin, stdout, stderr)
+}
+
+func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	opts, err := parseArgs(args, stderr)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -107,12 +116,13 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 	}
 	if opts.renew {
-		return renewCredentials(cacheName, cfg, opts.verbose, stdout, stderr)
+		return renewCredentials(ctx, cacheName, cfg, opts.verbose, stdout, stderr)
 	}
-	return acquireCredentials(opts, cfg, cacheName, stdin, stdout, stderr)
+	return acquireCredentials(ctx, opts, cfg, cacheName, stdin, stdout, stderr)
 }
 
 func acquireCredentials(
+	ctx context.Context,
 	opts initOptions, cfg *config.Config, cacheName string, stdin io.Reader, stdout, stderr io.Writer,
 ) int {
 	principal, err := krbcli.ResolvePrincipal(opts.principal, cacheName, opts.useKeytab, opts.enterprise, cfg)
@@ -134,6 +144,7 @@ func acquireCredentials(
 	if err != nil {
 		return fail(stderr, err, "creating kerberos client")
 	}
+	defer cl.Destroy()
 	if opts.useKeytab {
 		kt, loadErr := loadKeytab(opts, cfg)
 		if loadErr != nil {
@@ -154,23 +165,24 @@ func acquireCredentials(
 	if err != nil {
 		return fail(stderr, err, "parsing options")
 	}
-	if !loginWithPasswordRetry(cl, requestOptions, opts, principal, passwordInput, stderr) {
+	if !loginWithPasswordRetry(ctx, cl, requestOptions, opts, principal, passwordInput, stderr) {
 		return 1
 	}
 	return writeCache(cl, cacheName, opts.verbose, stdout, stderr)
 }
 
 func loginWithPasswordRetry(
+	ctx context.Context,
 	cl *client.Client, request messages.ASReqOptions, opts initOptions,
 	principal keytab.Principal, stdin io.Reader, stderr io.Writer,
 ) bool {
-	err := cl.LoginWithOptions(request)
+	err := cl.LoginWithOptionsContext(ctx, request)
 	if err != nil && !opts.useKeytab && isPasswordExpired(err) {
-		if changeErr := changeExpiredPassword(cl, principal.String(), stdin, stderr, opts.passwordStdin); changeErr != nil {
+		if changeErr := changeExpiredPassword(ctx, cl, principal.String(), stdin, stderr, opts.passwordStdin); changeErr != nil {
 			fail(stderr, changeErr, "while changing password")
 			return false
 		}
-		err = cl.LoginWithOptions(request)
+		err = cl.LoginWithOptionsContext(ctx, request)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "kinit: %s while getting initial credentials\n",
@@ -535,7 +547,7 @@ func isPasswordExpired(err error) bool {
 }
 
 func changeExpiredPassword(
-	cl *client.Client, principal string, stdin io.Reader, stderr io.Writer, passwordStdin bool,
+	ctx context.Context, cl *client.Client, principal string, stdin io.Reader, stderr io.Writer, passwordStdin bool,
 ) error {
 	if _, err := fmt.Fprintln(stderr, "Password expired.  You must change it now."); err != nil {
 		return fmt.Errorf("write password expiration notice: %w", err)
@@ -553,7 +565,7 @@ func changeExpiredPassword(
 	if !bytes.Equal(first, second) {
 		return errors.New("password mismatch")
 	}
-	ok, err := cl.ChangePasswd(first)
+	ok, err := cl.ChangePasswdContext(ctx, first)
 	if err != nil {
 		return fmt.Errorf("change expired password: %w", err)
 	}
@@ -586,8 +598,10 @@ func writeCache(cl *client.Client, cacheName string, verbose bool, stdout, stder
 	return 0
 }
 
-func renewCredentials(cacheName string, cfg *config.Config, verbose bool, stdout, stderr io.Writer) int {
-	cache, err := credentials.LoadCCache(cacheName)
+func renewCredentials(
+	ctx context.Context, cacheName string, cfg *config.Config, verbose bool, stdout, stderr io.Writer,
+) int {
+	cache, err := credentials.LoadCCacheContext(ctx, cacheName)
 	if err != nil {
 		return fail(stderr, err, "while renewing credentials")
 	}
@@ -595,7 +609,8 @@ func renewCredentials(cacheName string, cfg *config.Config, verbose bool, stdout
 	if err != nil {
 		return fail(stderr, err, "while renewing credentials")
 	}
-	if err := cl.Renew(); err != nil {
+	defer cl.Destroy()
+	if err := cl.RenewContext(ctx); err != nil {
 		return fail(stderr, err, "while renewing credentials")
 	}
 	return writeCache(cl, cacheName, verbose, stdout, stderr)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -506,7 +507,9 @@ func TestLoadDefaultKeytabVariants(t *testing.T) {
 
 func TestRenewAndPasswordChangeFailures(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	code := renewCredentials(filepath.Join(t.TempDir(), "missing.ccache"), config.New(), false, &stdout, &stderr)
+	code := renewCredentials(
+		context.Background(), filepath.Join(t.TempDir(), "missing.ccache"), config.New(), false, &stdout, &stderr,
+	)
 	if code != 1 || !strings.Contains(stderr.String(), "while renewing credentials") {
 		t.Fatalf("missing renewal cache = %d, %q", code, stderr.String())
 	}
@@ -520,7 +523,7 @@ func TestRenewAndPasswordChangeFailures(t *testing.T) {
 		t.Fatal(writeErr)
 	}
 	stderr.Reset()
-	code = renewCredentials(cachePath, config.New(), false, &stdout, &stderr)
+	code = renewCredentials(context.Background(), cachePath, config.New(), false, &stdout, &stderr)
 	if code != 1 || !strings.Contains(stderr.String(), "while renewing credentials") {
 		t.Fatalf("offline renewal = %d, %q", code, stderr.String())
 	}
@@ -530,7 +533,7 @@ func TestRenewAndPasswordChangeFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	stderr.Reset()
-	err = changeExpiredPassword(cl, exampleUser, strings.NewReader("first\nsecond\n"), &stderr, true)
+	err = changeExpiredPassword(context.Background(), cl, exampleUser, strings.NewReader("first\nsecond\n"), &stderr, true)
 	assert.EqualError(t, err, "password mismatch")
 }
 

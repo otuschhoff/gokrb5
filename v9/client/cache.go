@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/asn1"
 	"encoding/json"
@@ -86,13 +87,21 @@ func (c *Cache) RemoveEntry(spn string) {
 	delete(c.Entries, spn)
 }
 
-// getEntry returns a cache entry that matches the SPN.
+// getEntry returns a cache entry that matches the SPN with cloned key slices
+// so concurrent cache eviction or Clear cannot race with the caller.
 func (c *Cache) getEntry(spn string) (CacheEntry, bool) {
 	c.mux.RLock()
 	defer c.mux.RUnlock()
 	e, ok := c.Entries[spn]
-	return e, ok
+	if !ok {
+		return e, false
+	}
+	e.SessionKey.KeyValue = bytes.Clone(e.SessionKey.KeyValue)
+	e.Ticket.DecryptedEncPart.Key.KeyValue = bytes.Clone(e.Ticket.DecryptedEncPart.Key.KeyValue)
+	return e, true
 }
+
+const maxServiceCacheEntries = 4096
 
 // addEntry adds a ticket to the cache.
 func (c *Cache) addEntry(
@@ -109,26 +118,38 @@ func (c *Cache) addEntryWithDetails(
 	authData []types.AuthorizationDataEntry, isSKey bool, secondTicket []byte,
 ) CacheEntry {
 	spn := tkt.SName.PrincipalNameString()
+	now := time.Now().UTC()
+	storedKey := sessionKey
+	storedKey.KeyValue = bytes.Clone(sessionKey.KeyValue)
+	storedTkt := tkt
+	storedTkt.DecryptedEncPart.Key.KeyValue = bytes.Clone(tkt.DecryptedEncPart.Key.KeyValue)
+
 	c.mux.Lock()
 	defer c.mux.Unlock()
+	if _, exists := c.Entries[spn]; !exists && len(c.Entries) >= maxServiceCacheEntries {
+		c.evictLocked(now, maxServiceCacheEntries)
+	}
 	var userName types.PrincipalName
-	c.Entries[spn] = CacheEntry{
+	entry := CacheEntry{
 		SPN:          spn,
 		UserName:     userName,
 		UserRealm:    "",
-		Ticket:       tkt,
+		Ticket:       storedTkt,
 		AuthTime:     authTime,
 		StartTime:    startTime,
 		EndTime:      endTime,
 		RenewTill:    renewTill,
-		SessionKey:   sessionKey,
+		SessionKey:   storedKey,
 		TicketFlags:  ticketFlags,
 		Addresses:    append([]types.HostAddress(nil), addresses...),
 		AuthData:     append([]types.AuthorizationDataEntry(nil), authData...),
 		IsSKey:       isSKey,
 		SecondTicket: append([]byte(nil), secondTicket...),
 	}
-	return c.Entries[spn]
+	c.Entries[spn] = entry
+	entry.SessionKey.KeyValue = bytes.Clone(entry.SessionKey.KeyValue)
+	entry.Ticket.DecryptedEncPart.Key.KeyValue = bytes.Clone(entry.Ticket.DecryptedEncPart.Key.KeyValue)
+	return entry
 }
 
 // clear deletes all the cache entries and zeroes their cached session keys.
@@ -166,6 +187,9 @@ func (cl *Client) getCachedTicketContext(ctx context.Context, spn string) (messa
 			return e.Ticket, e.SessionKey, false
 		}
 		return renewed.Ticket, renewed.SessionKey, true
+	}
+	if !now.Before(e.EndTime) {
+		cl.cache.evictExpiredEntry(spn, now)
 	}
 	return tkt, key, false
 }
@@ -244,6 +268,11 @@ func (cl *Client) addS4UCacheEntry(user types.PrincipalName, userRealm, spn stri
 	part := tgsRep.DecryptedEncPart
 	key := s4uCacheKey(user, userRealm, spn)
 	now := time.Now().UTC()
+	storedKey := part.Key
+	storedKey.KeyValue = bytes.Clone(part.Key.KeyValue)
+	storedTkt := tgsRep.Ticket
+	storedTkt.DecryptedEncPart.Key.KeyValue = bytes.Clone(tgsRep.Ticket.DecryptedEncPart.Key.KeyValue)
+
 	cl.s4uCache.mux.Lock()
 	defer cl.s4uCache.mux.Unlock()
 	if _, exists := cl.s4uCache.Entries[key]; !exists && len(cl.s4uCache.Entries) >= maxS4UCacheEntries {
@@ -253,12 +282,12 @@ func (cl *Client) addS4UCacheEntry(user types.PrincipalName, userRealm, spn stri
 		SPN:          spn,
 		UserName:     user,
 		UserRealm:    userRealm,
-		Ticket:       tgsRep.Ticket,
+		Ticket:       storedTkt,
 		AuthTime:     part.AuthTime,
 		StartTime:    part.StartTime,
 		EndTime:      part.EndTime,
 		RenewTill:    part.RenewTill,
-		SessionKey:   part.Key,
+		SessionKey:   storedKey,
 		TicketFlags:  part.Flags,
 		Addresses:    append([]types.HostAddress(nil), part.CAddr...),
 		AuthData:     nil,

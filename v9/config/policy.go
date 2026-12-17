@@ -103,6 +103,7 @@ func (c *Config) Clone() *Config {
 	}
 	cp.unresolvedDirectives = slices.Clone(c.unresolvedDirectives)
 	cp.warnings = slices.Clone(c.warnings)
+	cp.srvCache = newSRVCache()
 	return &cp
 }
 
