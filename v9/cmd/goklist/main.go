@@ -3,11 +3,14 @@ package main
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/otuschhoff/gokrb5/v9/cmd/internal/krbcli"
@@ -30,10 +33,16 @@ type listOptions struct {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(runContext(ctx, os.Args[1:], os.Stdout, os.Stderr))
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	return runContext(context.Background(), args, stdout, stderr)
+}
+
+func runContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	opts, err := parseArgs(args, stderr)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -47,7 +56,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if opts.keytab {
 		return listKeytab(opts, stdout, stderr)
 	}
-	return listCache(opts, stdout, stderr)
+	return listCache(ctx, opts, stdout, stderr)
 }
 
 func parseArgs(args []string, stderr io.Writer) (listOptions, error) {
@@ -100,7 +109,7 @@ func listKeytab(opts listOptions, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func listCache(opts listOptions, stdout, stderr io.Writer) int {
+func listCache(ctx context.Context, opts listOptions, stdout, stderr io.Writer) int {
 	name := cmp.Or(opts.cacheName, opts.name)
 	if name == "" {
 		cfg, err := krbcli.LoadConfig()
@@ -113,7 +122,7 @@ func listCache(opts listOptions, stdout, stderr io.Writer) int {
 		}
 		name = defaultName
 	}
-	cache, err := credentials.LoadCCache(name)
+	cache, err := credentials.LoadCCacheContext(ctx, name)
 	if err != nil {
 		return fail(stderr, err, opts.silent)
 	}

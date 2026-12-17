@@ -1,5 +1,21 @@
 # Changelog
 
+## [v9.7.6] - 2026-12-17
+
+### Security & Context Control
+
+- **`MEMORY:` ccache secret zeroing** (`v9/credentials`):
+  - Zeroed cloned temporary buffers after unmarshaling in `loadMemoryCCache`,
+    replaced cache bytes in `writeMemoryCCache`, and deleted cache bytes in
+    `destroyMemoryCCache`.
+- **Active KCM cancellation & CLI signal handling** (`v9/credentials`,
+  `v9/cmd/goklist`, `v9/cmd/gokdestroy`):
+  - Registered `context.AfterFunc` deadline interruption on active KCM socket
+    reads/writes in `kcmClient.callContext`.
+  - Wired `signal.NotifyContext` (`SIGINT`/`SIGTERM`) into `goklist` and
+    `gokdestroy`, threading `context.Context` into `LoadCCacheContext` and
+    `DestroyCCacheContext`.
+
 ## [v9.7.5] - 2026-12-17
 
 ### Concurrency, Security & Context Control

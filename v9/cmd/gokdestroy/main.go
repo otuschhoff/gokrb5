@@ -2,12 +2,15 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/otuschhoff/gokrb5/v9/cmd/internal/krbcli"
 	"github.com/otuschhoff/gokrb5/v9/credentials"
@@ -22,10 +25,16 @@ type destroyOptions struct {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stderr))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(runContext(ctx, os.Args[1:], os.Stderr))
 }
 
 func run(args []string, stderr io.Writer) int {
+	return runContext(context.Background(), args, stderr)
+}
+
+func runContext(ctx context.Context, args []string, stderr io.Writer) int {
 	opts, err := parseArgs(args, stderr)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -48,7 +57,7 @@ func run(args []string, stderr io.Writer) int {
 			return fail(stderr, err, opts.quiet)
 		}
 	}
-	if err := credentials.DestroyCCache(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := credentials.DestroyCCacheContext(ctx, name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fail(stderr, err, opts.quiet)
 	}
 	return 0

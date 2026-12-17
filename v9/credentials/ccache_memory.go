@@ -27,6 +27,7 @@ func loadMemoryCCache(residual string) (*CCache, error) {
 	if !ok {
 		return new(CCache), fmt.Errorf("read memory credential cache: %w", fs.ErrNotExist)
 	}
+	defer clear(raw)
 	c := new(CCache)
 	if err := c.Unmarshal(raw); err != nil {
 		return c, err
@@ -41,6 +42,9 @@ func writeMemoryCCache(residual string, c *CCache) error {
 		return err
 	}
 	defaultMemoryCCacheStore.mu.Lock()
+	if prev, ok := defaultMemoryCCacheStore.caches[residual]; ok {
+		clear(prev)
+	}
 	defaultMemoryCCacheStore.caches[residual] = b
 	defaultMemoryCCacheStore.mu.Unlock()
 	c.Path = CCacheSchemeMemory + ":" + residual
@@ -49,8 +53,9 @@ func writeMemoryCCache(residual string, c *CCache) error {
 
 func destroyMemoryCCache(residual string) error {
 	defaultMemoryCCacheStore.mu.Lock()
-	_, ok := defaultMemoryCCacheStore.caches[residual]
+	prev, ok := defaultMemoryCCacheStore.caches[residual]
 	if ok {
+		clear(prev)
 		delete(defaultMemoryCCacheStore.caches, residual)
 	}
 	defaultMemoryCCacheStore.mu.Unlock()
