@@ -195,7 +195,11 @@ func (cl *Client) followTGSReferralContext(
 	part, ticket := rep.DecryptedEncPart, rep.Ticket
 	cl.addSession(ticket, part)
 	components := ticket.SName.NameString
-	realm, err := referralRealm(part.EncPAData, components[len(components)-1])
+	var fallbackRealm string
+	if len(components) > 0 {
+		fallbackRealm = components[len(components)-1]
+	}
+	realm, err := referralRealm(part.EncPAData, fallbackRealm)
 	if err != nil {
 		return req, rep, krberror.Wrap(krberror.ErrEncoding, err, "TGS Exchange Error: invalid PA-SVR-REFERRAL-INFO")
 	}

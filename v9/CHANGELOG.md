@@ -1,5 +1,29 @@
 # Changelog
 
+## [v9.7.11] - 2026-12-17
+
+### Panic Safety & Defensive Bounds
+
+- **Proactive bounds & nil guards across wire and API paths** (`v9/messages`,
+  `v9/client`, `v9/spnego`, `v9/keytab`, `v9/service`, `v9/gssapi`, `v9/pkinit`,
+  `v9/examples`):
+  - Guarded empty `NameString` slices in `authenticatorKeyUsage`,
+    `(*Client).addSession`, `(*Client).spnRealm`, `followTGSReferralContext`,
+    and `s4uReferralRealm`.
+  - Guarded nil receivers/dependencies and empty/nil slice entries in
+    `(*SPNEGO).AcquireCredContext`, `(*SPNEGO).InitSecContextContext`,
+    `(*keytab.Keytab).Version`/`Principals`/`ETypesForPrincipal`/`GetEntry`,
+    `verifyServiceAPREQ`, `preferredArmorPrincipal`, `gssapi.TLSServerEndPoint`,
+    and `pkinit.ValidateCertificateChainContext`.
+  - Replaced unchecked `ADCredentials` type assertion in `examples/example_ad.go`
+    with a comma-`ok` check.
+- **Graceful panic recovery in concurrency & background loops**
+  (`v9/internal/singleflight`, `v9/client`, `v9/service`):
+  - Converted recovered panics in `singleflight.Group.run` into returned errors
+    instead of re-panicking across waiting callers.
+  - Added `recover()` boundaries to `(*Client).autoRenewSession` and
+    `(*service.Cache).cleanupLoop`.
+
 ## [v9.7.10] - 2026-12-17
 
 ### Performance & Logging

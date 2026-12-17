@@ -13,6 +13,7 @@ import (
 	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
+	"github.com/otuschhoff/gokrb5/v9/messages"
 	"github.com/otuschhoff/gokrb5/v9/pac"
 	"github.com/otuschhoff/gokrb5/v9/types"
 )
@@ -242,6 +243,13 @@ func TestClientPrintWithEmptyState(t *testing.T) {
 	if !strings.Contains(output.String(), "Service ticket cache:") {
 		t.Fatalf("Print output = %q", output.String())
 	}
+	var emptyTicket messages.Ticket
+	var emptyPart messages.EncKDCRepPart
+	client.addSession(emptyTicket, emptyPart)
+	if got := client.spnRealm(types.PrincipalName{}); got != "" {
+		t.Fatalf("spnRealm(empty) = %q, want empty", got)
+	}
+	_ = preferredArmorPrincipal(nil)
 }
 
 func TestClientDiagnosticsConfiguredKeytab(t *testing.T) {

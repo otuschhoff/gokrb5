@@ -180,6 +180,9 @@ func (cl *Client) fastArmorForRealm(ctx context.Context, realm string) (fastArmo
 }
 
 func preferredArmorPrincipal(principals []keytab.Principal) keytab.Principal {
+	if len(principals) == 0 {
+		return keytab.Principal{}
+	}
 	for _, candidate := range principals {
 		if len(candidate.Components) == 1 && strings.HasSuffix(candidate.Components[0], "$") {
 			return candidate

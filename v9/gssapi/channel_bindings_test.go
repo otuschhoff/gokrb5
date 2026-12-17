@@ -14,6 +14,11 @@ func TestTLSChannelBindings(t *testing.T) {
 	if _, err := TLSServerEndPoint(emptyState); err == nil {
 		t.Fatal("missing peer certificate accepted")
 	}
+	var nilCertState tls.ConnectionState
+	nilCertState.PeerCertificates = []*x509.Certificate{nil}
+	if _, err := TLSServerEndPoint(nilCertState); err == nil {
+		t.Fatal("nil peer certificate accepted")
+	}
 	for algorithm, digestBytes := range map[x509.SignatureAlgorithm]int{
 		x509.SHA256WithRSA: 32,
 		x509.SHA384WithRSA: 48,

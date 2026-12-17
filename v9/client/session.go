@@ -148,7 +148,7 @@ type jsonSession struct {
 // AddSession adds a session for a realm with a TGT to the client's session cache.
 // A goroutine is started to automatically renew the TGT before expiry.
 func (cl *Client) addSession(tgt messages.Ticket, dep messages.EncKDCRepPart) {
-	if strings.ToLower(tgt.SName.NameString[0]) != tgtServiceName {
+	if len(tgt.SName.NameString) == 0 || !strings.EqualFold(tgt.SName.NameString[0], tgtServiceName) {
 		// Not a TGT
 		return
 	}
@@ -303,6 +303,11 @@ func (cl *Client) enableAutoSessionRenewal(s *session) {
 }
 
 func (cl *Client) autoRenewSession(ctx context.Context, s *session) {
+	defer func() {
+		if r := recover(); r != nil {
+			cl.LogAttrs(ctx, slog.LevelError, "recovered panic in TGT auto-renewal", slog.Any("panic", r))
+		}
+	}()
 	var backoff time.Duration
 	for {
 		wait := nextRenewalWait(s, backoff)
@@ -483,5 +488,8 @@ func (cl *Client) sessionTimes(realm string) (time.Time, time.Time, time.Time, t
 
 // spnRealm resolves the realm name of a service principal name
 func (cl *Client) spnRealm(spn types.PrincipalName) string {
+	if cl == nil || cl.config == nil || len(spn.NameString) == 0 {
+		return ""
+	}
 	return cl.config.ResolveRealm(spn.NameString[len(spn.NameString)-1])
 }

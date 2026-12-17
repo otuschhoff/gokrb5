@@ -84,7 +84,7 @@ func writeChannelBindingAddress(h hash.Hash, address ChannelBindingAddress) erro
 
 // TLSServerEndPoint creates a tls-server-end-point channel binding.
 func TLSServerEndPoint(state tls.ConnectionState) (ChannelBindings, error) {
-	if len(state.PeerCertificates) == 0 {
+	if len(state.PeerCertificates) == 0 || state.PeerCertificates[0] == nil {
 		return ChannelBindings{}, errors.New("TLS connection has no peer certificate")
 	}
 	certificate := state.PeerCertificates[0]

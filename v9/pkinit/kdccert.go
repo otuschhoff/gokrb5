@@ -99,6 +99,9 @@ func ValidateCertificateChainContext(
 	if err != nil {
 		return nil, fmt.Errorf("verify PKINIT certificate chain: %w", err)
 	}
+	if len(chains) == 0 {
+		return nil, errors.New("verify PKINIT certificate chain: no verified chains returned")
+	}
 	chain := chains[0]
 	if err := checkChainRevocation(ctx, chain, policy); err != nil {
 		return nil, err

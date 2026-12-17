@@ -84,6 +84,9 @@ func verifyServiceAPREQ(apReq *messages.APReq, s *Settings) error {
 	if apReq == nil {
 		return errors.New("service AP-REQ is nil")
 	}
+	if s == nil {
+		return errors.New("service settings are nil")
+	}
 	ticket := &apReq.Ticket
 	if !servicePrincipalAllowed(ticket.SName, ticket.Realm, s) {
 		return serviceTicketError(ticket, errorcode.KRB_AP_ERR_NOT_US, "ticket service principal is not accepted")

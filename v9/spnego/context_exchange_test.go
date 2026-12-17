@@ -467,6 +467,10 @@ func TestDCEContextExchange(t *testing.T) {
 	require.True(t, authenticated)
 	require.Equal(t, gssapi.StatusComplete, status.Code)
 	requireSecurityContextsExchange(t, initiator, acceptor)
+
+	require.Error(t, acceptor.AcquireCred())
+	_, initErr := acceptor.InitSecContext()
+	require.Error(t, initErr)
 }
 
 func requireSecurityContextsExchange(t *testing.T, initiator, acceptor *SPNEGO) {

@@ -108,4 +108,9 @@ func TestAPReqDecryptAndVerify(t *testing.T) {
 	if ok, err := request.Verify(kt, time.Minute, address, nil); ok || err == nil {
 		t.Fatalf("skewed authenticator verification = %v, %v", ok, err)
 	}
+
+	var emptySNameReq APReq
+	if err := emptySNameReq.DecryptAuthenticator(wrongKey); err == nil {
+		t.Fatal("empty SName authenticator decryption unexpectedly succeeded")
+	}
 }

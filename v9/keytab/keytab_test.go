@@ -517,6 +517,13 @@ func TestUnmarshalResetsEntries(t *testing.T) {
 		t.Fatal("expected malformed keytab error")
 	}
 	assert.Empty(t, kt.Entries)
+
+	var nilKT *Keytab
+	assert.Zero(t, nilKT.Version())
+	assert.Nil(t, nilKT.Principals())
+	assert.Nil(t, nilKT.ETypesForPrincipal(Principal{Realm: "R", Components: []string{"u"}}))
+	_, err = nilKT.GetEntry(Principal{Realm: "R", Components: []string{"u"}}, 0, 0)
+	assert.ErrorIs(t, err, ErrNotFound)
 }
 
 func TestUnmarshalTruncatedPrincipalReturnsError(t *testing.T) {

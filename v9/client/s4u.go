@@ -282,7 +282,11 @@ func validateS4USelfReply(reply messages.TGSRep, user types.PrincipalName, userR
 
 func s4uReferralRealm(reply messages.TGSRep) (string, error) {
 	components := reply.Ticket.SName.NameString
-	return referralRealm(reply.DecryptedEncPart.EncPAData, components[len(components)-1])
+	var fallbackRealm string
+	if len(components) > 0 {
+		fallbackRealm = components[len(components)-1]
+	}
+	return referralRealm(reply.DecryptedEncPart.EncPAData, fallbackRealm)
 }
 
 func (cl *Client) s4u2ProxyExchange(

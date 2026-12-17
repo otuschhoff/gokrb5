@@ -133,19 +133,15 @@ func TestGroupCancelsFlightWhenAllCallersCancel(t *testing.T) {
 	}
 }
 
-func TestGroupPropagatesPanicAndCleansUp(t *testing.T) {
+func TestGroupRecoversPanicAsErrorAndCleansUp(t *testing.T) {
 	t.Parallel()
 
 	var group Group[string, int]
-	var recovered any
-	func() {
-		defer func() { recovered = recover() }()
-		_, _ = group.Do(context.Background(), "boom", func(context.Context) (int, error) {
-			panic("flight exploded")
-		})
-	}()
-	if recovered != "flight exploded" {
-		t.Fatalf("recovered = %v, want %q", recovered, "flight exploded")
+	val, err := group.Do(context.Background(), "boom", func(context.Context) (int, error) {
+		panic("flight exploded")
+	})
+	if err == nil || val != 0 {
+		t.Fatalf("panicking flight = (%d, %v), want (0, error)", val, err)
 	}
 
 	got, err := group.Do(context.Background(), "boom", func(context.Context) (int, error) {

@@ -106,6 +106,9 @@ func (s *SPNEGO) AcquireCred() error {
 // AcquireCredContext acquires client credentials via Kerberos using ctx for
 // cancellation and deadline propagation.
 func (s *SPNEGO) AcquireCredContext(ctx context.Context) error {
+	if s == nil || s.client == nil {
+		return errors.New("acquire SPNEGO initiator credentials: kerberos client is nil")
+	}
 	if err := s.client.AffirmLoginContext(ctx); err != nil {
 		return fmt.Errorf("acquire SPNEGO initiator credentials: %w", err)
 	}
@@ -125,6 +128,9 @@ func (s *SPNEGO) InitSecContext() (gssapi.ContextToken, error) {
 //
 //nolint:ireturn // Returns either a SPNEGO token or a raw Kerberos token.
 func (s *SPNEGO) InitSecContextContext(ctx context.Context) (gssapi.ContextToken, error) {
+	if s == nil || s.client == nil {
+		return &SPNEGOToken{}, errors.New("initialize SPNEGO security context: kerberos client is nil")
+	}
 	s.securityContext = nil
 	s.expiry = time.Time{}
 	tkt, key, err := s.client.GetServiceTicketContext(ctx, s.spn)

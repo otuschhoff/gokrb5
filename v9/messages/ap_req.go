@@ -101,7 +101,7 @@ func (a *APReq) DecryptAuthenticatorWithKeyUsage(sessionKey types.EncryptionKey,
 }
 
 func authenticatorKeyUsage(pn types.PrincipalName) uint32 {
-	if pn.NameString[0] == ticketGrantingService {
+	if len(pn.NameString) > 0 && pn.NameString[0] == ticketGrantingService {
 		return keyusage.TGS_REQ_PA_TGS_REQ_AP_REQ_AUTHENTICATOR
 	}
 	return keyusage.AP_REQ_AUTHENTICATOR

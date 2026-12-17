@@ -146,11 +146,17 @@ func New() *Keytab {
 
 // Version returns the keytab file format version.
 func (kt *Keytab) Version() uint8 {
+	if kt == nil {
+		return 0
+	}
 	return kt.version
 }
 
 // Principals returns the distinct principals in entry order.
 func (kt *Keytab) Principals() []Principal {
+	if kt == nil {
+		return nil
+	}
 	principals := make([]Principal, 0)
 	for _, entry := range kt.Entries {
 		seen := false
@@ -172,6 +178,9 @@ func (kt *Keytab) Principals() []Principal {
 // ETypesForPrincipal returns the distinct encryption types available for p in
 // keytab entry order.
 func (kt *Keytab) ETypesForPrincipal(p Principal) []int32 {
+	if kt == nil {
+		return nil
+	}
 	etypes := make([]int32, 0)
 	seen := make(map[int32]struct{})
 	for _, entry := range kt.Entries {
@@ -191,6 +200,9 @@ func (kt *Keytab) ETypesForPrincipal(p Principal) []int32 {
 // Enctype zero is a wildcard; similar enctype matching is not supported.
 func (kt *Keytab) GetEntry(p Principal, kvno uint32, etype int32) (Entry, error) {
 	var lookup entryLookup
+	if kt == nil {
+		return lookup.result(p, kvno, etype)
+	}
 	if idx := kt.principalIndex(); idx != nil {
 		for _, i := range idx.byComponents[componentsKey(p.Components)] {
 			candidate := kt.Entries[i]

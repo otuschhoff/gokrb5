@@ -151,6 +151,7 @@ func (c *Cache) shardFor(client replayCacheClient) *replayShard {
 
 func (c *Cache) cleanupLoop(d time.Duration) {
 	defer close(c.doneCh)
+	defer func() { _ = recover() }()
 	ticker := time.NewTicker(d)
 	defer ticker.Stop()
 	for {
