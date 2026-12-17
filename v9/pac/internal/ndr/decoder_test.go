@@ -192,3 +192,25 @@ func TestDeferredReferentTagMatchesGenericSerialization(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeNilReceiverAndRecoveredPanic(t *testing.T) {
+	t.Parallel()
+
+	var nilDec *Decoder
+	var out uint32
+	if err := nilDec.Decode(&out); err == nil {
+		t.Fatal("nil Decoder.Decode succeeded")
+	}
+
+	input := []byte{
+		1, 0x10, 8, 0, 0xcc, 0xcc, 0xcc, 0xcc,
+		4, 0, 0, 0, 0, 0, 0, 0,
+		1, 0, 0, 0, 7, 0, 0, 0,
+	}
+	var aliasTarget struct {
+		Value fillAlias
+	}
+	if err := NewDecoderBytes(input).Decode(&aliasTarget); err == nil {
+		t.Fatal("Decode into incompatible defined scalar did not return recovered error")
+	}
+}

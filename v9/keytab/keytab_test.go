@@ -520,10 +520,10 @@ func TestUnmarshalResetsEntries(t *testing.T) {
 
 	var nilKT *Keytab
 	assert.Zero(t, nilKT.Version())
-	assert.Nil(t, nilKT.Principals())
-	assert.Nil(t, nilKT.ETypesForPrincipal(Principal{Realm: "R", Components: []string{"u"}}))
-	_, err = nilKT.GetEntry(Principal{Realm: "R", Components: []string{"u"}}, 0, 0)
-	assert.ErrorIs(t, err, ErrNotFound)
+	assert.Empty(t, nilKT.Principals())
+	assert.Empty(t, nilKT.ETypesForPrincipal(Principal{Realm: "R", Components: []string{"u"}}))
+	_, getErr := nilKT.GetEntry(Principal{Realm: "R", Components: []string{"u"}}, 0, 0)
+	assert.ErrorIs(t, getErr, ErrNotFound)
 }
 
 func TestUnmarshalTruncatedPrincipalReturnsError(t *testing.T) {

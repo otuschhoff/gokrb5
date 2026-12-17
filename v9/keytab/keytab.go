@@ -154,10 +154,10 @@ func (kt *Keytab) Version() uint8 {
 
 // Principals returns the distinct principals in entry order.
 func (kt *Keytab) Principals() []Principal {
-	if kt == nil {
-		return nil
-	}
 	principals := make([]Principal, 0)
+	if kt == nil {
+		return principals
+	}
 	for _, entry := range kt.Entries {
 		seen := false
 		for _, p := range principals {
@@ -178,10 +178,10 @@ func (kt *Keytab) Principals() []Principal {
 // ETypesForPrincipal returns the distinct encryption types available for p in
 // keytab entry order.
 func (kt *Keytab) ETypesForPrincipal(p Principal) []int32 {
-	if kt == nil {
-		return nil
-	}
 	etypes := make([]int32, 0)
+	if kt == nil {
+		return etypes
+	}
 	seen := make(map[int32]struct{})
 	for _, entry := range kt.Entries {
 		if !principalMatches(entry.Principal, p) {

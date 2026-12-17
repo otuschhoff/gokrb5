@@ -100,6 +100,24 @@ func NewDecoderBytes(b []byte) *Decoder {
 
 // Decode unmarshals the NDR encoded bytes into the pointer of a struct provided.
 func (dec *Decoder) Decode(s any) error {
+	if dec == nil {
+		return Errorf("NDR decoder is nil")
+	}
+	var err error
+	runDecodeRecover(func() error { return dec.decode(s) }, &err)
+	return err
+}
+
+func runDecodeRecover(fn func() error, dst *error) {
+	defer func() {
+		if r := recover(); r != nil {
+			*dst = Errorf("NDR decode panic: %v", r)
+		}
+	}()
+	*dst = fn()
+}
+
+func (dec *Decoder) decode(s any) error {
 	target := getReflectValue(s)
 	if !target.IsValid() || !target.CanSet() {
 		return Errorf("NDR decode target must be a non-nil pointer or settable reflect.Value")

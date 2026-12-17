@@ -1,6 +1,7 @@
 package messages
 
 import (
+	"bytes"
 	"encoding/asn1"
 	"fmt"
 	"time"
@@ -110,10 +111,13 @@ func (k *KRBPriv) DecryptEncPart(key types.EncryptionKey) error {
 	if err != nil {
 		return fmt.Errorf("error decrypting KRBPriv EncPart: %w", err)
 	}
+	defer clear(b)
 	err = k.DecryptedEncPart.Unmarshal(b)
 	if err != nil {
-		clear(b)
 		return fmt.Errorf("error unmarshaling encrypted part: %w", err)
 	}
+	k.DecryptedEncPart.UserData = bytes.Clone(k.DecryptedEncPart.UserData)
+	k.DecryptedEncPart.SAddress.Address = bytes.Clone(k.DecryptedEncPart.SAddress.Address)
+	k.DecryptedEncPart.RAddress.Address = bytes.Clone(k.DecryptedEncPart.RAddress.Address)
 	return nil
 }

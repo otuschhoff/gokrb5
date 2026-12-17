@@ -1,6 +1,7 @@
 package messages
 
 import (
+	"bytes"
 	"encoding/asn1"
 	"errors"
 	"time"
@@ -146,7 +147,6 @@ func (k *KRBCred) EncryptEncPart(key types.EncryptionKey) error {
 // DecryptEncPart decrypts the encrypted part of a KRB_CRED.
 func (k *KRBCred) DecryptEncPart(key types.EncryptionKey) error {
 	var b []byte
-	decrypted := false
 	if k.EncPart.EType == 0 {
 		b = k.EncPart.Cipher
 	} else {
@@ -155,18 +155,29 @@ func (k *KRBCred) DecryptEncPart(key types.EncryptionKey) error {
 		if err != nil {
 			return krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting KRB_CRED EncPart")
 		}
-		decrypted = true
+		defer clear(b)
 	}
 	var denc EncKrbCredPart
 	err := denc.Unmarshal(b)
 	if err != nil {
-		if decrypted {
-			clear(b)
-		}
 		return krberror.Wrap(krberror.ErrEncoding, err, "error unmarshaling encrypted part of KRB_CRED")
 	}
+	detachEncKrbCredPart(&denc)
 	k.DecryptedEncPart = denc
 	return nil
+}
+
+func detachEncKrbCredPart(part *EncKrbCredPart) {
+	part.SAddress.Address = bytes.Clone(part.SAddress.Address)
+	part.RAddress.Address = bytes.Clone(part.RAddress.Address)
+	for i := range part.TicketInfo {
+		info := &part.TicketInfo[i]
+		info.Key.KeyValue = bytes.Clone(info.Key.KeyValue)
+		info.Flags.Bytes = bytes.Clone(info.Flags.Bytes)
+		for j := range info.CAddr {
+			info.CAddr[j].Address = bytes.Clone(info.CAddr[j].Address)
+		}
+	}
 }
 
 // Unmarshal bytes b into the encrypted part of KRB_CRED.

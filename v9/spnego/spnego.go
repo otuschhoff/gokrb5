@@ -137,11 +137,7 @@ func (s *SPNEGO) InitSecContextContext(ctx context.Context) (gssapi.ContextToken
 	if err != nil {
 		return &SPNEGOToken{}, fmt.Errorf("obtain SPNEGO service ticket: %w", err)
 	}
-	if endTime, ok := s.client.CachedTicketEndTime(tkt.SName.PrincipalNameString()); ok {
-		s.expiry = endTime
-	} else if s.client != nil && s.client.Config() != nil {
-		s.expiry = time.Now().UTC().Add(s.client.Config().LibDefaults.TicketLifetime)
-	}
+	s.expiry = s.resolveInitiatorExpiry(tkt)
 	negTokenInit, err := NewNegTokenInitKRB5WithOptions(s.client, tkt, key, s.initiatorOptions)
 	if err != nil {
 		return &SPNEGOToken{}, fmt.Errorf("could not create NegTokenInit: %w", err)
@@ -150,6 +146,33 @@ func (s *SPNEGO) InitSecContextContext(ctx context.Context) (gssapi.ContextToken
 	if !ok || mechanismToken == nil {
 		return &SPNEGOToken{}, errors.New("could not create NegTokenInit: mechanism token is not a Kerberos token")
 	}
+	if err := s.recordInitiatorTokenState(negTokenInit, mechanismToken, key); err != nil {
+		return &SPNEGOToken{}, err
+	}
+	if contextFlagSet(s.initiatorOptions.GSSAPIFlags, gssapi.ContextFlagDCEStyle) &&
+		!s.initiatorOptions.SPNEGOFramedDCE {
+		mechanismToken.raw = true
+		return mechanismToken, nil
+	}
+	return &SPNEGOToken{
+		Init:         true,
+		NegTokenInit: negTokenInit,
+	}, nil
+}
+
+func (s *SPNEGO) resolveInitiatorExpiry(tkt messages.Ticket) time.Time {
+	if endTime, ok := s.client.CachedTicketEndTime(tkt.SName.PrincipalNameString()); ok {
+		return endTime
+	}
+	if cfg := s.client.Config(); cfg != nil {
+		return time.Now().UTC().Add(cfg.LibDefaults.TicketLifetime)
+	}
+	return time.Time{}
+}
+
+func (s *SPNEGO) recordInitiatorTokenState(
+	negTokenInit NegTokenInit, mechanismToken *KRB5Token, key types.EncryptionKey,
+) error {
 	s.offeredMechTypes = append([]asn1.ObjectIdentifier(nil), negTokenInit.MechTypes...)
 	s.requireMechMIC = len(negTokenInit.MechListMIC) > 0
 	s.authenticator = mechanismToken.APReq.Authenticator
@@ -165,18 +188,10 @@ func (s *SPNEGO) InitSecContextContext(ctx context.Context) (gssapi.ContextToken
 		s.contextReceive = 0
 		s.acceptorSubkey = false
 		if err := s.completeSecurityContext(true); err != nil {
-			return &SPNEGOToken{}, fmt.Errorf("could not create security context: %w", err)
+			return fmt.Errorf("could not create security context: %w", err)
 		}
 	}
-	if contextFlagSet(s.initiatorOptions.GSSAPIFlags, gssapi.ContextFlagDCEStyle) &&
-		!s.initiatorOptions.SPNEGOFramedDCE {
-		mechanismToken.raw = true
-		return mechanismToken, nil
-	}
-	return &SPNEGOToken{
-		Init:         true,
-		NegTokenInit: negTokenInit,
-	}, nil
+	return nil
 }
 
 // Accept verifies the context token provided by the client and returns a typed

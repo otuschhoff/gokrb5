@@ -1,6 +1,7 @@
 package messages
 
 import (
+	"bytes"
 	"encoding/asn1"
 	"time"
 
@@ -129,10 +130,11 @@ func (a *APRep) DecryptEncPart(key types.EncryptionKey) error {
 	if err != nil {
 		return krberror.Wrap(krberror.ErrDecrypting, err, "error decrypting AP_REP encrypted part")
 	}
+	defer clear(b)
 	if err := a.DecryptedEncPart.Unmarshal(b); err != nil {
-		clear(b)
 		return err
 	}
+	a.DecryptedEncPart.Subkey.KeyValue = bytes.Clone(a.DecryptedEncPart.Subkey.KeyValue)
 	return nil
 }
 

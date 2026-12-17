@@ -1,5 +1,23 @@
 # Changelog
 
+## [v9.7.12] - 2026-12-17
+
+### Security, Panic Safety & Lint
+
+- **Decrypted DER buffer zeroing on success** (`v9/messages`):
+  - Cloned ASN.1-aliased byte slices and cleared decrypted plaintext DER
+    buffers via `defer clear(b)` in `(*APRep).DecryptEncPart`,
+    `(*KRBPriv).DecryptEncPart`, and `(*KRBCred).DecryptEncPart`.
+- **NDR decoder nil & panic safety** (`v9/pac/internal/ndr`):
+  - Guarded nil `*Decoder` receivers and wrapped `(*Decoder).Decode` with a
+    `recover()` boundary converting reflection panics into `ndr.MalformedError`.
+- **CI lint fixes** (`v9/spnego`, `v9/keytab`):
+  - Extracted `resolveInitiatorExpiry` and `recordInitiatorTokenState` from
+    `(*SPNEGO).InitSecContextContext` (`gocognit`).
+  - Returned non-nil empty slices for nil `*Keytab` in `Principals()` and
+    `ETypesForPrincipal()` (`nilaway`) and removed `err` shadowing in
+    `keytab_test.go`.
+
 ## [v9.7.11] - 2026-12-17
 
 ### Panic Safety & Defensive Bounds
