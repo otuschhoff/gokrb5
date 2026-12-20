@@ -1,5 +1,15 @@
 # Changelog
 
+## [v9.7.14] - 2026-12-20
+
+### Lint & Performance
+
+- **SPNEGO bootstrap complexity & allocation cleanup** (`v9/spnego`):
+  - Flattened `runBootstrapIteration` in `v9/spnego/http_session.go` to resolve
+    `gocognit` and `nestif` CI lint findings.
+  - Reused `encodeNegotiateHeader` in `advanceBootstrapRound` for
+    single-allocation `Authorization: Negotiate` header construction.
+
 ## [v9.7.13] - 2026-12-20
 
 ### Fixes

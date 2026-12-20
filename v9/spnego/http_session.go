@@ -2,7 +2,6 @@ package spnego
 
 import (
 	"context"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io"
@@ -275,20 +274,16 @@ func runBootstrapIteration(
 	// Only bind the TCP connection once an authenticated SPNEGO token has been
 	// sent; servers such as Microsoft-HTTPAPI/2.0 routinely send Connection: close
 	// on the initial unauthenticated 401 challenge before any security context exists.
-	if state.sentToken {
-		if state.boundConn != nil && roundConn != state.boundConn {
-			if drainErr := drainBoundedBody(resp.Body, cfg.maxBodyBytes); drainErr != nil {
-				return nil, nil, false, drainErr
-			}
-			if resetErr := state.reset(factory); resetErr != nil {
-				return nil, nil, false, resetErr
-			}
-			return nil, nil, false, nil
+	if state.sentToken && state.boundConn != nil && roundConn != state.boundConn {
+		if drainErr := drainBoundedBody(resp.Body, cfg.maxBodyBytes); drainErr != nil {
+			return nil, nil, false, drainErr
 		}
-		if state.boundConn == nil {
-			state.boundConn = roundConn
+		if resetErr := state.reset(factory); resetErr != nil {
+			return nil, nil, false, resetErr
 		}
-	} else if resp.StatusCode != http.StatusUnauthorized && state.boundConn == nil {
+		return nil, nil, false, nil
+	}
+	if state.boundConn == nil && (state.sentToken || resp.StatusCode != http.StatusUnauthorized) {
 		state.boundConn = roundConn
 	}
 	session, done, stepErr := advanceBootstrapRound(clonedClient, resp, target, state, cfg)
@@ -396,7 +391,7 @@ func advanceBootstrapRound(
 	if len(output) == 0 {
 		return nil, false, errors.New("HTTP SPNEGO mechanism produced no token for 401 challenge")
 	}
-	state.authorization = HTTPHeaderAuthResponseValueKey + " " + base64.StdEncoding.EncodeToString(output)
+	state.authorization = encodeNegotiateHeader(output)
 	state.sentToken = true
 	return nil, false, nil
 }
