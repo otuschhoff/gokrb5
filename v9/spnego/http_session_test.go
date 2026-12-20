@@ -179,6 +179,63 @@ func TestBootstrapHTTPSessionMultiRoundAndPostBootstrapConnCheck(t *testing.T) {
 	require.NoError(t, session.Close())
 }
 
+func TestBootstrapHTTPSessionUnauthenticated401ConnectionCloseSucceeds(t *testing.T) {
+	t.Parallel()
+
+	mechOID := asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 2, 99}
+	key := types.EncryptionKey{KeyType: etypeid.AES128_CTS_HMAC_SHA1_96, KeyValue: []byte("0123456789abcdef")}
+
+	var round atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n := round.Add(1)
+		switch n {
+		case 1:
+			// Simulate Microsoft-HTTPAPI/2.0 closing the TCP connection on the
+			// initial unauthenticated 401 challenge.
+			assert.Empty(t, r.Header.Get(HTTPHeaderAuthRequest))
+			w.Header().Set("Connection", "close")
+			w.Header().Set(HTTPHeaderAuthResponse, "Negotiate")
+			w.WriteHeader(http.StatusUnauthorized)
+		case 2:
+			assert.NotEmpty(t, r.Header.Get(HTTPHeaderAuthRequest))
+			w.Header().Set(HTTPHeaderAuthResponse, newStubSPNEGOResponse(t, NegStateAcceptCompleted, mechOID, []byte("ok")))
+			w.WriteHeader(http.StatusOK)
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	}))
+	defer srv.Close()
+
+	reqFactory := func(ctx context.Context) (*http.Request, error) {
+		return http.NewRequestWithContext(ctx, http.MethodPost, srv.URL, nil)
+	}
+	var factoryCalls atomic.Int32
+	factory := func() gssapi.ContextMechanism {
+		factoryCalls.Add(1)
+		return &stubSessionMechanism{oid: mechOID, maxSteps: 2, key: key}
+	}
+
+	session, resp, err := BootstrapHTTPSession(
+		context.Background(), srv.Client(), reqFactory, "HTTP/example.test", factory,
+		WithMaxBootstrapExchanges(5),
+	)
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	require.NoError(t, resp.Body.Close())
+	require.NotNil(t, session.Context())
+	require.NotNil(t, session.Conn())
+	assert.Equal(t, int32(2), round.Load(), "unauthenticated 401 Connection: close must not reset bootstrap")
+	assert.Equal(t, int32(1), factoryCalls.Load())
+
+	// Follow-up request on the authenticated keep-alive connection succeeds.
+	req, err := reqFactory(context.Background())
+	require.NoError(t, err)
+	resp2, err := session.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp2.Body.Close())
+	require.NoError(t, session.Close())
+}
+
 func TestBootstrapHTTPSessionConnectionChangeMidHandshakeRetriesCleanly(t *testing.T) {
 	t.Parallel()
 
@@ -190,16 +247,22 @@ func TestBootstrapHTTPSessionConnectionChangeMidHandshakeRetriesCleanly(t *testi
 		n := round.Add(1)
 		switch n {
 		case 1:
-			// Close connection after first 401 so round 2 opens a new TCP conn.
-			w.Header().Set("Connection", "close")
 			w.Header().Set(HTTPHeaderAuthResponse, "Negotiate")
 			w.WriteHeader(http.StatusUnauthorized)
 		case 2:
-			// Round 2 arrives on a new conn; BootstrapHTTPSession resets and retries.
-			w.Header().Set(HTTPHeaderAuthResponse, "Negotiate")
+			// Close connection after first authenticated leg so round 3 opens a new TCP conn.
+			w.Header().Set("Connection", "close")
+			w.Header().Set(HTTPHeaderAuthResponse, newStubSPNEGOResponse(t, NegStateAcceptIncomplete, mechOID, []byte("s1")))
 			w.WriteHeader(http.StatusUnauthorized)
 		case 3:
+			// Round 3 arrives on a new conn; BootstrapHTTPSession resets and retries.
 			w.Header().Set(HTTPHeaderAuthResponse, "Negotiate")
+			w.WriteHeader(http.StatusUnauthorized)
+		case 4:
+			w.Header().Set(HTTPHeaderAuthResponse, "Negotiate")
+			w.WriteHeader(http.StatusUnauthorized)
+		case 5:
+			w.Header().Set(HTTPHeaderAuthResponse, newStubSPNEGOResponse(t, NegStateAcceptIncomplete, mechOID, []byte("s1")))
 			w.WriteHeader(http.StatusUnauthorized)
 		default:
 			w.Header().Set(HTTPHeaderAuthResponse, newStubSPNEGOResponse(t, NegStateAcceptCompleted, mechOID, []byte("ok")))
@@ -214,7 +277,7 @@ func TestBootstrapHTTPSessionConnectionChangeMidHandshakeRetriesCleanly(t *testi
 	var factoryCalls atomic.Int32
 	factory := func() gssapi.ContextMechanism {
 		factoryCalls.Add(1)
-		return &stubSessionMechanism{oid: mechOID, maxSteps: 2, key: key}
+		return &stubSessionMechanism{oid: mechOID, maxSteps: 3, key: key}
 	}
 
 	session, resp, err := BootstrapHTTPSession(

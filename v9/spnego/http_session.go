@@ -272,16 +272,23 @@ func runBootstrapIteration(
 	if err != nil {
 		return nil, nil, false, err
 	}
-	if state.boundConn != nil && roundConn != state.boundConn {
-		if drainErr := drainBoundedBody(resp.Body, cfg.maxBodyBytes); drainErr != nil {
-			return nil, nil, false, drainErr
+	// Only bind the TCP connection once an authenticated SPNEGO token has been
+	// sent; servers such as Microsoft-HTTPAPI/2.0 routinely send Connection: close
+	// on the initial unauthenticated 401 challenge before any security context exists.
+	if state.sentToken {
+		if state.boundConn != nil && roundConn != state.boundConn {
+			if drainErr := drainBoundedBody(resp.Body, cfg.maxBodyBytes); drainErr != nil {
+				return nil, nil, false, drainErr
+			}
+			if resetErr := state.reset(factory); resetErr != nil {
+				return nil, nil, false, resetErr
+			}
+			return nil, nil, false, nil
 		}
-		if resetErr := state.reset(factory); resetErr != nil {
-			return nil, nil, false, resetErr
+		if state.boundConn == nil {
+			state.boundConn = roundConn
 		}
-		return nil, nil, false, nil
-	}
-	if state.boundConn == nil {
+	} else if resp.StatusCode != http.StatusUnauthorized && state.boundConn == nil {
 		state.boundConn = roundConn
 	}
 	session, done, stepErr := advanceBootstrapRound(clonedClient, resp, target, state, cfg)

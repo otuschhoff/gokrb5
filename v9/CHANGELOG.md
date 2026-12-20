@@ -1,5 +1,16 @@
 # Changelog
 
+## [v9.7.13] - 2026-12-20
+
+### Fixes
+
+- **SPNEGO HTTP session bootstrap connection binding** (`v9/spnego`):
+  - Deferred TCP connection binding in `BootstrapHTTPSession` until an
+    authenticated SPNEGO token has been sent (or a non-401 response is
+    received), preventing unnecessary bootstrap resets when servers such as
+    `Microsoft-HTTPAPI/2.0` send `Connection: close` on the initial
+    unauthenticated `401` challenge.
+
 ## [v9.7.12] - 2026-12-17
 
 ### Security, Panic Safety & Lint
